@@ -495,10 +495,6 @@ func TestFindBinaryEnvMatrix(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	bare := "mockagents"
-	if runtime.GOOS == "windows" {
-		bare = "mockagents.exe"
-	}
 	cases := []struct {
 		name, binary, bin, want string
 	}{
@@ -506,22 +502,23 @@ func TestFindBinaryEnvMatrix(t *testing.T) {
 		{"MOCKAGENTS_BIN only", "", b, b},
 		{"both: MOCKAGENTS_BINARY wins", a, b, a},
 		{"MOCKAGENTS_BINARY missing: MOCKAGENTS_BIN used", filepath.Join(dir, "nope"), b, b},
-		{"a directory is not a binary", dir, "", bare},
-		{"neither", "", "", bare},
+		{"a directory is not a binary", dir, "", ""},
+		{"neither", "", "", ""},
 	}
-	t.Chdir(t.TempDir()) // no ./mockagents in the working directory
+	t.Chdir(t.TempDir())
+	t.Setenv("PATH", "")
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("MOCKAGENTS_BINARY", tc.binary)
 			t.Setenv("MOCKAGENTS_BIN", tc.bin)
-			if got := FindBinary(); got != tc.want {
+			if got := findBinary(nil); got != tc.want {
 				t.Fatalf("FindBinary() = %q, want %q", got, tc.want)
 			}
 		})
 	}
 }
 
-func TestFindBinaryIgnoresParentDirectories(t *testing.T) {
+func TestFindBinaryRejectsWorkingDirectoryCandidates(t *testing.T) {
 	t.Setenv("MOCKAGENTS_BINARY", "")
 	t.Setenv("MOCKAGENTS_BIN", "")
 	name := "mockagents"
@@ -537,12 +534,67 @@ func TestFindBinaryIgnoresParentDirectories(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(nested)
-	if got := FindBinary(); got != name {
-		t.Fatalf("FindBinary() = %q, want the bare name (no ancestor search)", got)
+	t.Setenv("PATH", root)
+	if got := findBinary(nil); got != "" {
+		t.Fatalf("FindBinary() = %q, want no implicit parent-directory binary", got)
 	}
 	t.Chdir(root)
-	if got := FindBinary(); got != filepath.Join(root, name) {
-		t.Fatalf("FindBinary() = %q, want ./%s in the working directory", got, name)
+	locations := []trustedInstallLocation{{root: root, directory: root}}
+	for _, pathValue := range []string{root, "."} {
+		t.Setenv("PATH", pathValue)
+		if got := findBinary(locations); got != "" {
+			t.Fatalf("FindBinary() with PATH=%q = %q, want no working-directory binary", pathValue, got)
+		}
+	}
+	t.Setenv("MOCKAGENTS_BINARY", filepath.Join(root, name))
+	if got := findBinary(nil); got != filepath.Join(root, name) {
+		t.Fatalf("FindBinary() = %q, want explicit working-directory override", got)
+	}
+}
+
+func TestFindBinaryAcceptsTrustedInstallCandidate(t *testing.T) {
+	t.Setenv("MOCKAGENTS_BINARY", "")
+	t.Setenv("MOCKAGENTS_BIN", "")
+	name := "mockagents"
+	if runtime.GOOS == "windows" {
+		name = "mockagents.exe"
+	}
+	root := t.TempDir()
+	binDir := filepath.Join(root, "bin")
+	if err := os.Mkdir(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	installed := filepath.Join(binDir, name)
+	if err := os.WriteFile(installed, []byte("installed"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	resolved, err := filepath.EvalSymlinks(installed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	locations := []trustedInstallLocation{{root: root, directory: binDir}}
+	if got := findBinary(locations); got != resolved {
+		t.Fatalf("FindBinary() = %q, want trusted installed binary %q", got, resolved)
+	}
+}
+
+func TestFindBinaryRejectsCandidateOutsideTrustedRoot(t *testing.T) {
+	t.Setenv("MOCKAGENTS_BINARY", "")
+	t.Setenv("MOCKAGENTS_BIN", "")
+	name := "mockagents"
+	if runtime.GOOS == "windows" {
+		name = "mockagents.exe"
+	}
+	trustedRoot := t.TempDir()
+	outsideDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outsideDir, name), []byte("outside"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	locations := []trustedInstallLocation{{root: trustedRoot, directory: outsideDir}}
+	if got := findBinary(locations); got != "" {
+		t.Fatalf("FindBinary() = %q, want candidate outside trusted root rejected", got)
 	}
 }
 

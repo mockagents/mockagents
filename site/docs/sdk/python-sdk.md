@@ -124,6 +124,14 @@ server.stop()
 | `config_path` | | **Deprecated, ignored**: `mockagents start` has no project-config option. Passing it emits a `DeprecationWarning`. To serve specific YAML files, use `MockAgentServer.from_config(...)` below. |
 | `auto_download` | `False` | Download a matching server binary if none is found (also available as the `mockagents-install` console script) |
 
+Automatic discovery ignores `PATH`, searches fixed platform system and
+Homebrew install roots, then checks the versioned cache. Every cache reuse
+authenticates the retained release archive against the official checksum and
+compares its executable payload with the cached binary; missing or invalid
+verification fails closed. Explicit and system binaries work offline, while
+verified cache reuse requires checksum access. Set `binary_path` or an env
+override for a repository-local or custom installation.
+
 **Class methods:**
 
 ```python

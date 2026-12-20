@@ -4,9 +4,9 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { statSync } from "node:fs";
+import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { platform } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 
 import { MockAgentClient } from "./client.js";
 import { ConfigError, ServerError } from "./types.js";
@@ -256,25 +256,74 @@ export async function findFreePort(): Promise<number> {
 /**
  * Locate the `mockagents` binary. Honors `MOCKAGENTS_BINARY`, then
  * `MOCKAGENTS_BIN` (the same two names, in the same order, as the Python SDK
- * and the npx launcher), then `./mockagents` in the working directory, then
- * falls back to the bare name for a PATH lookup at spawn time.
+ * and the npx launcher), then searches fixed platform install directories.
  *
- * Parent directories are deliberately NOT searched: in a nested checkout that
- * silently ran whatever stale binary sat a few levels up. Point an env var at
- * a monorepo build instead.
+ * PATH is deliberately ignored. Working-directory and custom-install binaries
+ * are accepted only through an explicit `binaryPath` or env override.
  */
 export function findBinary(): string {
+  return findBinaryInTrustedLocations(trustedInstallLocations());
+}
+
+export interface TrustedInstallLocation {
+  root: string;
+  directory: string;
+}
+
+// Exported from this module for resolver regression tests, but not from the
+// package entry point. Production callers should use findBinary().
+export function findBinaryInTrustedLocations(locations: readonly TrustedInstallLocation[]): string {
   for (const name of ["MOCKAGENTS_BINARY", "MOCKAGENTS_BIN"]) {
     const envBin = process.env[name];
     if (envBin && isFile(envBin)) return envBin;
   }
 
   const binaryName = platform() === "win32" ? "mockagents.exe" : "mockagents";
-  const localRoot = join(process.cwd(), binaryName);
-  if (isFile(localRoot)) return localRoot;
+  let cwd: string;
+  try {
+    cwd = realpathSync(process.cwd());
+  } catch {
+    throw binaryNotFoundError();
+  }
+  for (const location of locations) {
+    let root: string;
+    let candidate: string;
+    try {
+      root = realpathSync(location.root);
+      candidate = realpathSync(join(location.directory, binaryName));
+    } catch {
+      continue;
+    }
+    if (
+      isAbsolute(root) &&
+      isWithinDirectory(candidate, root) &&
+      !isWithinDirectory(candidate, cwd) &&
+      isExecutableFile(candidate)
+    ) {
+      return candidate;
+    }
+  }
 
-  // Fall back to PATH lookup at spawn time.
-  return binaryName;
+  throw binaryNotFoundError();
+}
+
+function trustedInstallLocations(): readonly TrustedInstallLocation[] {
+  const location = (root: string): TrustedInstallLocation => ({ root, directory: join(root, "bin") });
+  switch (platform()) {
+    case "darwin":
+      return [location("/opt/homebrew"), location("/usr/local"), location("/usr")];
+    case "win32":
+      return [
+        location("C:\\Program Files\\MockAgents"),
+        location("C:\\Program Files (x86)\\MockAgents"),
+      ];
+    default:
+      return [
+        location("/home/linuxbrew/.linuxbrew"),
+        location("/usr/local"),
+        location("/usr"),
+      ];
+  }
 }
 
 function isFile(path: string): boolean {
@@ -283,6 +332,28 @@ function isFile(path: string): boolean {
   } catch {
     return false;
   }
+}
+
+function isExecutableFile(path: string): boolean {
+  if (!isFile(path)) return false;
+  if (platform() === "win32") return true;
+  try {
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isWithinDirectory(path: string, root: string): boolean {
+  const rel = relative(root, path);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+function binaryNotFoundError(): ServerError {
+  return new ServerError(
+    "mockagents binary not found in a trusted install directory; set binaryPath, MOCKAGENTS_BINARY, or MOCKAGENTS_BIN",
+  );
 }
 
 async function waitForHealth(baseUrl: string, timeoutMs: number, signal?: AbortSignal): Promise<void> {

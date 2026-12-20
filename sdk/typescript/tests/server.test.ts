@@ -1,10 +1,14 @@
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { findBinary, findFreePort, MockAgentServer } from "../src/server.js";
+import {
+  findBinaryInTrustedLocations,
+  findFreePort,
+  MockAgentServer,
+} from "../src/server.js";
 
 describe("MockAgentServer pure logic", () => {
   it("findFreePort returns a listenable port", async () => {
@@ -13,28 +17,20 @@ describe("MockAgentServer pure logic", () => {
     expect(port).toBeLessThan(65536);
   });
 
-  it("findBinary falls back to bare binary name", () => {
-    // We don't assert the binary exists — just that findBinary returns
-    // _some_ string we can pass to spawn.
-    const name = findBinary();
-    expect(typeof name).toBe("string");
-    expect(name.length).toBeGreaterThan(0);
-  });
-
   it("isRunning is false before start()", () => {
-    const server = new MockAgentServer({ agentsDir: "./examples" });
+    const server = new MockAgentServer({ agentsDir: "./examples", binaryPath: "unused" });
     expect(server.isRunning).toBe(false);
   });
 
   it("url reflects the configured port on IPv4 loopback", () => {
     // 127.0.0.1, not localhost: the binary binds IPv4 only (review K-19).
-    const server = new MockAgentServer({ agentsDir: "./examples", port: 12345 });
+    const server = new MockAgentServer({ agentsDir: "./examples", port: 12345, binaryPath: "unused" });
     expect(server.url).toBe("http://127.0.0.1:12345");
     expect(server.client().baseUrl).toBe("http://127.0.0.1:12345");
   });
 
   it("stop() is a no-op when never started", async () => {
-    const server = new MockAgentServer({ agentsDir: "./examples" });
+    const server = new MockAgentServer({ agentsDir: "./examples", binaryPath: "unused" });
     await server.stop(); // must not throw
     expect(server.isRunning).toBe(false);
   });
@@ -110,6 +106,7 @@ describe("findBinary discovery", () => {
   const saved = {
     binary: process.env.MOCKAGENTS_BINARY,
     bin: process.env.MOCKAGENTS_BIN,
+    path: process.env.PATH,
     cwd: process.cwd(),
   };
   let tmp: string | undefined;
@@ -119,6 +116,7 @@ describe("findBinary discovery", () => {
     for (const [key, value] of [
       ["MOCKAGENTS_BINARY", saved.binary],
       ["MOCKAGENTS_BIN", saved.bin],
+      ["PATH", saved.path],
     ] as const) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
@@ -131,15 +129,32 @@ describe("findBinary discovery", () => {
     tmp ??= mkdtempSync(join(tmpdir(), "ma-ts-bin-"));
     const p = join(tmp, name);
     writeFileSync(p, "x");
+    chmodSync(p, 0o755);
     return p;
   }
 
-  const cases: Array<{ name: string; binary?: string; bin?: string; want: "binary" | "bin" | "fallback" }> = [
+  function trustedFixture() {
+    tmp ??= mkdtempSync(join(tmpdir(), "ma-ts-bin-"));
+    const root = join(tmp, "trusted");
+    const directory = join(root, "bin");
+    mkdirSync(directory, { recursive: true });
+    const binary = join(directory, process.platform === "win32" ? "mockagents.exe" : "mockagents");
+    writeFileSync(binary, "installed");
+    chmodSync(binary, 0o755);
+    return { location: { root, directory }, binary };
+  }
+
+  const cases: Array<{
+    name: string;
+    binary?: string;
+    bin?: string;
+    want: "binary" | "bin" | "installed";
+  }> = [
     { name: "MOCKAGENTS_BINARY only", binary: "a", want: "binary" },
     { name: "MOCKAGENTS_BIN only", bin: "b", want: "bin" },
     { name: "both set: MOCKAGENTS_BINARY wins", binary: "a", bin: "b", want: "binary" },
     { name: "MOCKAGENTS_BINARY missing on disk: MOCKAGENTS_BIN used", binary: "missing", bin: "b", want: "bin" },
-    { name: "neither set", want: "fallback" },
+    { name: "neither set", want: "installed" },
   ];
   for (const c of cases) {
     it(c.name, () => {
@@ -147,24 +162,62 @@ describe("findBinary discovery", () => {
       delete process.env.MOCKAGENTS_BIN;
       const a = fakeFile("fake-a");
       const b = fakeFile("fake-b");
+      fakeFile(process.platform === "win32" ? "mockagents.exe" : "mockagents");
+      const installed = trustedFixture();
+      process.env.PATH = tmp!;
       if (c.binary) process.env.MOCKAGENTS_BINARY = c.binary === "missing" ? join(tmp!, "nope") : a;
       if (c.bin) process.env.MOCKAGENTS_BIN = b;
-      const got = findBinary();
+      const got = findBinaryInTrustedLocations([installed.location]);
       if (c.want === "binary") expect(got).toBe(a);
       else if (c.want === "bin") expect(got).toBe(b);
-      else expect(got).toMatch(/^mockagents(\.exe)?$/);
+      else expect(got).toBe(installed.binary);
     });
   }
 
-  it("does not pick up a binary from a parent directory", () => {
+  it("rejects working-directory candidates unless explicitly selected", () => {
     delete process.env.MOCKAGENTS_BINARY;
     delete process.env.MOCKAGENTS_BIN;
     const name = process.platform === "win32" ? "mockagents.exe" : "mockagents";
-    fakeFile(name); // <tmp>/mockagents — a stale "repo root" binary
+    const planted = fakeFile(name);
     const nested = join(tmp!, "sdk", "typescript");
     mkdirSync(nested, { recursive: true });
     process.chdir(nested);
-    expect(findBinary()).toBe(name);
+    process.env.PATH = tmp!;
+    const workspaceLocation = { root: tmp!, directory: tmp! };
+    expect(() => findBinaryInTrustedLocations([])).toThrow(/binary not found/);
+
+    process.chdir(tmp!);
+    process.env.PATH = ".";
+    expect(() => findBinaryInTrustedLocations([workspaceLocation])).toThrow(/binary not found/);
+
+    process.env.MOCKAGENTS_BINARY = planted;
+    expect(findBinaryInTrustedLocations([])).toBe(planted);
+  });
+
+  it("rejects candidates that resolve outside a trusted root", () => {
+    delete process.env.MOCKAGENTS_BINARY;
+    delete process.env.MOCKAGENTS_BIN;
+    tmp ??= mkdtempSync(join(tmpdir(), "ma-ts-bin-"));
+    const trustedRoot = join(tmp, "trusted");
+    const outside = join(tmp, "outside");
+    mkdirSync(trustedRoot);
+    mkdirSync(outside);
+    const binary = join(outside, process.platform === "win32" ? "mockagents.exe" : "mockagents");
+    writeFileSync(binary, "outside");
+    chmodSync(binary, 0o755);
+
+    expect(() =>
+      findBinaryInTrustedLocations([{ root: trustedRoot, directory: outside }]),
+    ).toThrow(/binary not found/);
+  });
+
+  it("fails closed when no trusted candidate exists", () => {
+    delete process.env.MOCKAGENTS_BINARY;
+    delete process.env.MOCKAGENTS_BIN;
+    process.env.PATH = tmp ?? "";
+    expect(() => findBinaryInTrustedLocations([])).toThrow(
+      /set binaryPath, MOCKAGENTS_BINARY, or MOCKAGENTS_BIN/,
+    );
   });
 });
 

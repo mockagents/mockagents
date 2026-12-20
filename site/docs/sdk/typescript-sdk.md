@@ -6,8 +6,9 @@ npm install -D @mockagents/sdk @mockagents/vitest
 
 ESM-only package, Node 18+ (uses the built-in `fetch`); there is no CommonJS
 build, so load it with `import`, not `require()`. The server manager expects
-the `mockagents` Go binary on `PATH` or at `./mockagents`, or pointed to by
-`MOCKAGENTS_BINARY` / `MOCKAGENTS_BIN`.
+the `mockagents` Go binary in a standard system or Homebrew install root, or
+pointed to by `binaryPath`, `MOCKAGENTS_BINARY`, or `MOCKAGENTS_BIN`. It does
+not search `PATH`.
 
 ## Start here: one line of setup
 
@@ -100,8 +101,10 @@ healthy, with its logs in the error, rather than waiting out the timeout.
 
 Binary discovery: `MOCKAGENTS_BINARY`, then `MOCKAGENTS_BIN` (the same names,
 in the same order, as the Python and Go SDKs and `npx mockagents`), then
-`./mockagents` in the working directory, then `PATH`. Parent directories are
-not searched; point an env var at a monorepo build instead.
+fixed platform system and Homebrew install roots. Resolved executables must
+remain within their trusted root. Discovery throws an actionable `ServerError`
+when no trusted candidate exists. Set `binaryPath` or an env override for a
+repository-local or custom installation.
 
 ## MockAgentClient
 

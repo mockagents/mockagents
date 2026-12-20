@@ -1,9 +1,10 @@
 """`mockagents` console entry point — resolve/download the binary and run it.
 
 Enables ``pipx run mockagents <args>`` (and a plain ``mockagents <args>`` after
-``pip install mockagents``): the Go binary is resolved on PATH / the SDK cache,
-downloaded from GitHub Releases on first use if absent (sha256-verified,
-fail-closed via ``_binary``), then executed with the passed arguments.
+``pip install mockagents``): the Go binary is resolved from trusted install
+roots or the verified SDK cache, downloaded from GitHub Releases on first use
+if absent (sha256-verified, fail-closed via ``_binary``), then executed with
+the passed arguments.
 
 This is distinct from ``mockagents-install`` (which only downloads/caches the
 binary and exits).

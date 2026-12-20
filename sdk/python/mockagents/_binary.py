@@ -4,9 +4,8 @@ The SDK drives the `mockagents` binary as a subprocess (see ``server.py``). A
 fresh ``pip install mockagents`` ships no binary, so this module resolves one:
 
 1. ``$MOCKAGENTS_BINARY`` if set,
-2. the binary on ``PATH``,
-3. ``./mockagents`` in the working directory,
-4. the SDK's per-user cache (populated by ``mockagents-install`` /
+2. the binary in a fixed platform install directory,
+3. the SDK's per-user cache (populated by ``mockagents-install`` /
    ``auto_download``).
 
 If none is found, :func:`ensure_binary` either downloads the matching release
@@ -78,6 +77,12 @@ def versioned_binary_path(version: str, root: Optional[Path] = None) -> Path:
     return (root or cache_dir()) / normalized / f"{os_tok}-{arch_tok}" / binary_filename()
 
 
+def versioned_archive_path(version: str, root: Optional[Path] = None) -> Path:
+    """Return the retained release archive used to authenticate cache reuse."""
+    os_tok, arch_tok = asset_os_arch()
+    return versioned_binary_path(version, root).with_name(_asset_name(version, os_tok, arch_tok))
+
+
 #: A console-script wrapper is a small stub; the real Go binary is tens of MB.
 #: Files above this size are never read looking for a wrapper marker.
 _MAX_WRAPPER_BYTES = 1024 * 1024
@@ -129,14 +134,56 @@ def _acceptable(path: str, skip: set) -> bool:
     )
 
 
+def _is_within_directory(path: Path, root: Path) -> bool:
+    try:
+        path.relative_to(root)
+        return True
+    except ValueError:
+        return False
+
+
+def _trusted_install_locations() -> tuple[tuple[Path, Path], ...]:
+    """Return fixed (trust root, binary directory) pairs for this platform."""
+    system = platform.system().lower()
+    if system == "darwin":
+        roots = (Path("/opt/homebrew"), Path("/usr/local"), Path("/usr"))
+    elif system == "windows":
+        roots = (Path(r"C:\Program Files\MockAgents"), Path(r"C:\Program Files (x86)\MockAgents"))
+    else:
+        roots = (Path("/home/linuxbrew/.linuxbrew"), Path("/usr/local"), Path("/usr"))
+    return tuple((root, root / "bin") for root in roots)
+
+
+def _find_installed_binary(name: str, skip: set, locations=None) -> Optional[str]:
+    selected_locations = _trusted_install_locations() if locations is None else locations
+    try:
+        cwd = Path.cwd().resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+    for root, directory in selected_locations:
+        try:
+            resolved_root = root.resolve(strict=True)
+            resolved = (directory / name).resolve(strict=True)
+        except (OSError, RuntimeError):
+            continue
+        if (
+            _is_within_directory(resolved, resolved_root)
+            and not _is_within_directory(resolved, cwd)
+            and os.access(resolved, os.X_OK)
+            and _acceptable(str(resolved), skip)
+        ):
+            return str(resolved)
+    return None
+
+
 def find_binary(exclude: Optional[list] = None, version: Optional[str] = None) -> Optional[str]:
     """Return a path to the mockagents Go binary, or ``None`` if not resolvable.
 
     Search order: ``$MOCKAGENTS_BINARY`` (or ``$MOCKAGENTS_BIN``, the name the
-    TypeScript SDK uses), ``PATH``, ``./mockagents(.exe)``, then the requested
-    version's SDK cache when ``version`` is supplied. ``exclude`` is a list of paths to ignore (the ``mockagents``
-    console-script launcher passes its own path so it never selects itself); a
-    PATH entry that is a Python console-script wrapper is also skipped.
+    TypeScript SDK uses), fixed platform install directories, then the requested
+    version's SDK cache when ``version`` is supplied. ``exclude`` is a list of
+    paths to ignore (the ``mockagents`` console-script launcher passes its own
+    path so it never selects itself). ``PATH`` is deliberately ignored.
     """
     skip = {os.path.realpath(p) for p in (exclude or []) if p}
 
@@ -147,25 +194,19 @@ def find_binary(exclude: Optional[list] = None, version: Optional[str] = None) -
     if explicit and Path(explicit).is_file():
         return str(Path(explicit).resolve())
 
-    # Scan PATH manually (not shutil.which, which only returns the first hit) so
-    # a self-named console-script wrapper can be skipped and a real Go binary
-    # later on PATH still found.
     name = binary_filename()
-    for d in os.environ.get("PATH", "").split(os.pathsep):
-        if not d:
-            continue
-        cand = os.path.join(d, name)
-        if os.access(cand, os.X_OK) and _acceptable(cand, skip):
-            return str(Path(cand).resolve())
-
-    for candidate in ("./mockagents", "./mockagents.exe", "mockagents.exe"):
-        if _acceptable(candidate, skip):
-            return str(Path(candidate).resolve())
+    installed = _find_installed_binary(name, skip)
+    if installed:
+        return installed
 
     if version:
         cached = versioned_binary_path(version)
-        if cached.is_file():
-            return str(cached)
+        if cached.is_file() and os.path.realpath(cached) not in skip:
+            try:
+                _verify_cached_binary(version, cached)
+            except BinaryNotFoundError:
+                return None
+            return str(cached.resolve())
 
     return None
 
@@ -203,13 +244,20 @@ def download_binary(version: str, dest_dir: Optional[Path] = None, *, verify: bo
         _verify_checksum(base, asset, data)
 
     out = versioned_binary_path(version, dest_dir)
+    archive_out = versioned_archive_path(version, dest_dir)
     out.parent.mkdir(parents=True, exist_ok=True)
     temp_dir = Path(tempfile.mkdtemp(prefix=".install-", dir=out.parent))
     temp_out = temp_dir / binary_filename()
+    temp_archive = temp_dir / asset
     try:
+        temp_archive.write_bytes(data)
         _extract_binary(asset, data, temp_out)
         if not _is_windows():
             temp_out.chmod(temp_out.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        # Publish the authenticated archive first and the executable last. A
+        # concurrent or interrupted reader either sees no binary or detects a
+        # binary/archive mismatch and fails closed.
+        os.replace(temp_archive, archive_out)
         os.replace(temp_out, out)
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
@@ -259,21 +307,55 @@ def _verify_checksum(base: str, asset: str, data: bytes) -> None:
         )
 
 
-def _extract_binary(asset: str, data: bytes, out: Path) -> None:
+def _verify_cached_binary(version: str, cached: Path) -> None:
+    """Authenticate a cached executable against the official release on every reuse."""
+    os_tok, arch_tok = asset_os_arch()
+    asset = _asset_name(version, os_tok, arch_tok)
+    archive = versioned_archive_path(version)
+    if not archive.is_file():
+        raise BinaryNotFoundError(
+            f"cached binary {cached} has no retained verified release archive; "
+            "refusing to reuse it."
+        )
+    try:
+        archive_data = archive.read_bytes()
+        cached_data = cached.read_bytes()
+    except OSError as exc:
+        raise BinaryNotFoundError(f"could not read cached binary verification data: {exc}") from exc
+
+    # The local archive is user-writable and is not trusted by itself. Fetching
+    # the official checksum on every lookup authenticates it before its binary
+    # payload is compared with the executable that will be launched.
+    _verify_checksum(_release_base(version), asset, archive_data)
+    try:
+        expected = _read_binary_from_archive(asset, archive_data)
+    except (OSError, tarfile.TarError, zipfile.BadZipFile) as exc:
+        raise BinaryNotFoundError(
+            f"could not inspect retained release archive {archive}: {exc}"
+        ) from exc
+    if hashlib.sha256(cached_data).digest() != hashlib.sha256(expected).digest():
+        raise BinaryNotFoundError(
+            f"cached binary {cached} does not match the verified {asset}; refusing to reuse it."
+        )
+
+
+def _read_binary_from_archive(asset: str, data: bytes) -> bytes:
     want = binary_filename()
     if asset.endswith(".zip"):
         with zipfile.ZipFile(io.BytesIO(data)) as zf:
             member = _match_member(zf.namelist(), want)
-            with zf.open(member) as src, open(out, "wb") as dst:
-                shutil.copyfileobj(src, dst)
-        return
+            return zf.read(member)
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
         member = _match_member(tf.getnames(), want)
         src = tf.extractfile(member)
         if src is None:
             raise BinaryNotFoundError(f"archive {asset} did not contain {want}")
-        with src, open(out, "wb") as dst:
-            shutil.copyfileobj(src, dst)
+        with src:
+            return src.read()
+
+
+def _extract_binary(asset: str, data: bytes, out: Path) -> None:
+    out.write_bytes(_read_binary_from_archive(asset, data))
 
 
 def _match_member(names, want: str) -> str:
@@ -290,8 +372,10 @@ def install_hint() -> str:
     return (
         "Install the mockagents binary with one of:\n"
         "  brew install mockagents/tap/mockagents\n"
-        "  go install github.com/mockagents/mockagents/cmd/mockagents@latest\n"
         "  docker run -p 8080:8080 mockagents/mockagents\n"
+        "For a custom install, select its absolute path explicitly:\n"
+        "  go install github.com/mockagents/mockagents/cmd/mockagents@latest\n"
+        "  export MOCKAGENTS_BINARY=/absolute/path/to/go/bin/mockagents\n"
         "Or let the SDK fetch it for you:\n"
         "  python -m mockagents.install              # download + cache the binary\n"
         "  MockAgentServer(..., auto_download=True)   # fetch on first use\n"
