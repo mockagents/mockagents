@@ -163,6 +163,44 @@ func TestTerminalTransitionIsFinal(t *testing.T) {
 	}
 }
 
+func TestCancelFinalizesRunBeforeSignalingContext(t *testing.T) {
+	e := newEngine(t)
+	e.Register(fn{"wait", func(ctx context.Context, _ *Exec) (any, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}})
+	r, err := e.Start("wait", nil, RunOptions{}, StartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Observe the run at the first cancellation signal, before the worker wakes.
+	snapshots := make(chan *Run, 1)
+	e.mu.Lock()
+	cancel := e.cancels[r.ID]
+	e.cancels[r.ID] = func(cause error) {
+		snapshot, _ := e.Store.Get(r.ID)
+		select {
+		case snapshots <- snapshot:
+		default:
+		}
+		cancel(cause)
+	}
+	e.mu.Unlock()
+
+	if ok, err := e.Cancel(r.ID, "test"); !ok || err != nil {
+		t.Fatalf("cancel = %v, %v", ok, err)
+	}
+	select {
+	case snapshot := <-snapshots:
+		if snapshot == nil || snapshot.Status != StatusFailed || snapshot.Error == nil || snapshot.Error.Code != CodeCancelled {
+			t.Fatalf("expected a cancelled run before signaling its context, got %+v", snapshot)
+		}
+	default:
+		t.Fatal("cancel did not signal the workflow context")
+	}
+}
+
 func TestStateFileRecoveryFailsInterruptedRuns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	e1 := newEngine(t)
