@@ -189,10 +189,10 @@ func (e *Engine) execute(ctx context.Context, def Definition, x *Exec) {
 	}()
 	wspan.End(err)
 	if err == nil {
-		e.finish(x.runID, StatusCompleted, out, nil)
+		e.finish(x.runID, StatusCompleted, out, nil, nil)
 		return
 	}
-	e.finish(x.runID, StatusFailed, out, e.classify(ctx, err, x))
+	e.finish(x.runID, StatusFailed, out, e.classify(ctx, err, x), nil)
 }
 
 // classify maps a workflow error to a RunError.
@@ -229,9 +229,20 @@ func (e *Engine) classify(ctx context.Context, err error, x *Exec) *RunError {
 
 // finish is the single terminal transition. Whoever arrives first (the
 // workflow goroutine, Cancel, or the watchdog) wins; later calls are no-ops.
-func (e *Engine) finish(id string, status Status, out any, runErr *RunError) bool {
+func (e *Engine) finish(id string, status Status, out any, runErr *RunError, cause error) bool {
 	if !e.Store.finish(id, status, out, runErr) {
 		return false
+	}
+	// Claim the terminal state before waking the worker, which may also call finish.
+	e.mu.Lock()
+	cancel := e.cancels[id]
+	delete(e.cancels, id)
+	e.mu.Unlock()
+	if cancel != nil {
+		if cause == nil {
+			cause = errors.New("run finished")
+		}
+		cancel(cause)
 	}
 	reason := "run " + string(status)
 	if runErr != nil {
@@ -243,13 +254,6 @@ func (e *Engine) finish(id string, status Status, out any, runErr *RunError) boo
 	e.Store.mu.Unlock()
 	if ent != nil {
 		ent.trace.CloseOpen(errors.New(reason))
-	}
-	e.mu.Lock()
-	cancel := e.cancels[id]
-	delete(e.cancels, id)
-	e.mu.Unlock()
-	if cancel != nil {
-		cancel(errors.New("run finished"))
 	}
 	run, _ := e.Store.Get(id)
 	code := ""
@@ -274,17 +278,11 @@ func (e *Engine) Cancel(id, reason string) (bool, error) {
 	if run.Terminal() {
 		return false, nil
 	}
-	msg := "cancelled by user"
+	cause := errCancelled
 	if reason != "" {
-		msg += ": " + reason
+		cause = fmt.Errorf("%w: %s", errCancelled, reason)
 	}
-	e.mu.Lock()
-	cancel := e.cancels[id]
-	e.mu.Unlock()
-	if cancel != nil {
-		cancel(fmt.Errorf("%w: %s", errCancelled, reason))
-	}
-	return e.finish(id, StatusFailed, nil, &RunError{Code: CodeCancelled, Message: msg}), nil
+	return e.finish(id, StatusFailed, nil, &RunError{Code: CodeCancelled, Message: cause.Error()}, cause), nil
 }
 
 // RunWatchdog checks in_progress runs every interval until ctx ends.
@@ -317,13 +315,7 @@ func (e *Engine) CheckStale(now time.Time) []string {
 			continue
 		}
 		re.Step = r.CurrentStep
-		e.mu.Lock()
-		cancel := e.cancels[r.ID]
-		e.mu.Unlock()
-		if cancel != nil {
-			cancel(fmt.Errorf("%w: %s", errWatchdog, re.Message))
-		}
-		if e.finish(r.ID, StatusFailed, nil, re) {
+		if e.finish(r.ID, StatusFailed, nil, re, fmt.Errorf("%w: %s", errWatchdog, re.Message)) {
 			e.Metrics.Inc("playground_watchdog_kills_total", "code", re.Code)
 			e.Logger.Warn("watchdog failed a run", "run", r.ID, "code", re.Code, "reason", re.Message)
 			killed = append(killed, r.ID)
@@ -364,13 +356,7 @@ func (e *Engine) Shutdown(ctx context.Context) {
 	e.closed = true
 	e.mu.Unlock()
 	for _, r := range e.Store.inProgress() {
-		e.mu.Lock()
-		cancel := e.cancels[r.ID]
-		e.mu.Unlock()
-		if cancel != nil {
-			cancel(errShutdown)
-		}
-		e.finish(r.ID, StatusFailed, nil, &RunError{Code: CodeShutdown, Message: "server shut down while the run was in progress", Step: r.CurrentStep})
+		e.finish(r.ID, StatusFailed, nil, &RunError{Code: CodeShutdown, Message: "server shut down while the run was in progress", Step: r.CurrentStep}, errShutdown)
 	}
 	done := make(chan struct{})
 	go func() { e.wg.Wait(); close(done) }()
