@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 )
@@ -18,7 +19,7 @@ import (
 type ServerOptions struct {
 	AgentsDir  string
 	Port       int    // 0 = auto-pick a free port
-	BinaryPath string // empty = auto-detect via FindBinary (env vars, ./mockagents, PATH)
+	BinaryPath string // empty = auto-detect via FindBinary (env vars, trusted install roots)
 	LogLevel   string // debug, info, warn, error (default: warn)
 }
 
@@ -44,6 +45,9 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	binary := opts.BinaryPath
 	if binary == "" {
 		binary = FindBinary()
+		if binary == "" {
+			return nil, errors.New("mockagents binary not found in a trusted install directory; set BinaryPath, MOCKAGENTS_BINARY, or MOCKAGENTS_BIN")
+		}
 	}
 	logLevel := opts.LogLevel
 	if logLevel == "" {
@@ -206,15 +210,23 @@ func FindFreePort() (int, error) {
 	return ln.Addr().(*net.TCPAddr).Port, nil
 }
 
+type trustedInstallLocation struct {
+	root      string
+	directory string
+}
+
 // FindBinary locates the mockagents binary. It honors MOCKAGENTS_BINARY, then
 // MOCKAGENTS_BIN (the same names, in the same order, as the Python SDK and
-// the npx launcher), then ./mockagents in the working directory, then falls
-// back to the bare binary name, which PATH lookup handles at spawn.
+// the npx launcher), then searches fixed platform install directories. It
+// returns an empty string when no trusted candidate exists.
 //
-// Parent directories are deliberately not searched: in a nested checkout
-// that silently ran whatever stale binary sat a few levels up. Point one of
-// the env vars at a monorepo build instead.
+// PATH is deliberately ignored. Working-directory and custom-install binaries
+// are accepted only through an explicit option or env override.
 func FindBinary() string {
+	return findBinary(trustedInstallLocations())
+}
+
+func findBinary(locations []trustedInstallLocation) string {
 	for _, key := range []string{"MOCKAGENTS_BINARY", "MOCKAGENTS_BIN"} {
 		if env := os.Getenv(key); env != "" && isRegularFile(env) {
 			return env
@@ -224,17 +236,73 @@ func FindBinary() string {
 	if runtime.GOOS == "windows" {
 		name = "mockagents.exe"
 	}
-	if cwd, err := os.Getwd(); err == nil {
-		if candidate := filepath.Join(cwd, name); isRegularFile(candidate) {
-			return candidate
+	cwd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	cwd, err = filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return ""
+	}
+	for _, location := range locations {
+		root, err := filepath.EvalSymlinks(location.root)
+		if err != nil || !filepath.IsAbs(root) {
+			continue
+		}
+		candidate := filepath.Join(location.directory, name)
+		resolved, err := filepath.EvalSymlinks(candidate)
+		if err != nil || !isWithinDirectory(resolved, root) || isWithinDirectory(resolved, cwd) || !isExecutableFile(resolved) {
+			continue
+		}
+		return resolved
+	}
+	return ""
+}
+
+func trustedInstallLocations() []trustedInstallLocation {
+	location := func(root string) trustedInstallLocation {
+		return trustedInstallLocation{root: root, directory: filepath.Join(root, "bin")}
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		return []trustedInstallLocation{
+			location("/opt/homebrew"),
+			location("/usr/local"),
+			location("/usr"),
+		}
+	case "windows":
+		return []trustedInstallLocation{
+			location(`C:\Program Files\MockAgents`),
+			location(`C:\Program Files (x86)\MockAgents`),
+		}
+	default:
+		return []trustedInstallLocation{
+			location("/home/linuxbrew/.linuxbrew"),
+			location("/usr/local"),
+			location("/usr"),
 		}
 	}
-	return name
 }
 
 func isRegularFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
+}
+
+func isExecutableFile(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	return runtime.GOOS == "windows" || info.Mode().Perm()&0o111 != 0
+}
+
+func isWithinDirectory(path, root string) bool {
+	rel, err := filepath.Rel(root, path)
+	if err != nil || filepath.IsAbs(rel) {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)))
 }
 
 // waitForHealth polls /api/v1/health until it returns 200, the timeout

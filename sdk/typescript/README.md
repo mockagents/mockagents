@@ -14,11 +14,12 @@ npm install @mockagents/sdk
 Requires Node.js **18 or later** (uses the built-in `fetch`). The package is
 **ESM-only**: load it with `import` (or `await import()` from CommonJS);
 `require("@mockagents/sdk")` is not supported. The
-`mockagents` Go binary must be on your `PATH` or at `./mockagents`, or pointed
-to by `MOCKAGENTS_BINARY` / `MOCKAGENTS_BIN` (parent directories are not
-searched) — install it
-with `go install github.com/mockagents/mockagents/cmd/mockagents@latest`
-or build it from the repo with `make build`.
+`mockagents` Go binary must be installed in a standard system or Homebrew root,
+or pointed to by `binaryPath`, `MOCKAGENTS_BINARY`, or `MOCKAGENTS_BIN`.
+`PATH`, repository-local builds, and custom install roots are never selected
+implicitly. Install it with
+`go install github.com/mockagents/mockagents/cmd/mockagents@latest` or build it
+from the repo with `make build`, then set `binaryPath`.
 
 ## Quick start
 

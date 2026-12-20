@@ -61,7 +61,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--mockagents-binary",
         action="store",
         default=None,
-        help="Path to the mockagents binary (default: auto-detect on PATH).",
+        help="Path to the mockagents binary (default: trusted install roots or verified cache).",
     )
     parser.addini(
         "mockagents_agents_dir",

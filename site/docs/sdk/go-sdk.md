@@ -71,8 +71,11 @@ the process on Windows, escalating to `Kill` after the timeout.
 
 `FindBinary` checks `MOCKAGENTS_BINARY`, then `MOCKAGENTS_BIN` (the same names,
 in the same order, as the Python and TypeScript SDKs and `npx mockagents`),
-then `./mockagents` in the working directory, then `PATH`. Parent directories
-are not searched; point an env var at a monorepo build instead.
+then fixed platform system and Homebrew install roots. It ignores `PATH`,
+resolves symlinks, and rejects candidates that leave their trusted root. It
+returns an empty string when no trusted candidate exists, and `NewServer`
+returns an actionable error. Set `BinaryPath` or an env override for a
+repository-local or custom installation.
 
 ## Client
 

@@ -12,11 +12,12 @@ go get github.com/mockagents/mockagents/sdk/go/mockagents
 ```
 
 Requires Go **1.26** or later. The `mockagents` Go binary must be
-available on your `PATH` or at `./mockagents`, or pointed to by
-`MOCKAGENTS_BINARY` / `MOCKAGENTS_BIN` (checked in that order; parent
-directories are not searched).
-Build it from the repo with `make build` or `go install
-github.com/mockagents/mockagents/cmd/mockagents@latest`.
+installed in a standard system or Homebrew root, or pointed to by
+`ServerOptions.BinaryPath`, `MOCKAGENTS_BINARY`, or `MOCKAGENTS_BIN` (checked
+in that order). `PATH` and repository-local builds are never selected
+implicitly. Build it with `make build` or `go install
+github.com/mockagents/mockagents/cmd/mockagents@latest`, then set `BinaryPath`
+when the result is outside a standard install root.
 
 ## Quick start
 

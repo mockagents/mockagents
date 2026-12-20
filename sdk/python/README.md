@@ -12,11 +12,15 @@ pip install mockagents
 Python 3.10 through 3.13 is supported. The package controls the MockAgents Go
 binary. Install it separately, set `MOCKAGENTS_BINARY=/absolute/path/mockagents`,
 or opt in to verified release downloads with `MOCKAGENTS_AUTO_DOWNLOAD=1`.
-Downloaded binaries are checksum verified and cached by requested version,
-operating system, and architecture. Publication into the cache is atomic, so
-concurrent or interrupted installs cannot expose a partial executable. Legacy
-unversioned entries are left untouched. An explicit binary path always
-overrides the cache.
+Automatic discovery checks fixed system and Homebrew install roots and ignores
+`PATH`; select a repository-local or custom build explicitly with
+`binary_path=...` or `MOCKAGENTS_BINARY`. Downloaded binaries and their release
+archives are cached by requested version, operating system, and architecture.
+Every cache reuse fetches the official release checksum, authenticates the
+retained archive, and verifies the executable against it. A missing checksum,
+legacy cache entry, or mismatch fails closed. Explicit and system-installed
+binaries remain available offline; verified cache reuse requires access to the
+release checksum. An explicit binary path always overrides the cache.
 
 ## Start a server
 

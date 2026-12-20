@@ -120,4 +120,4 @@ layer is not even wrapped, so tracing costs nothing. See
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `MOCKAGENTS_BINARY` | unset | Path to the `mockagents` binary that the Python, TypeScript and Go SDK server helpers and the `npx mockagents` launcher run. `MOCKAGENTS_BIN` is accepted as an alias; `MOCKAGENTS_BINARY` wins when both are set. Unset, the TypeScript and Go helpers try `./mockagents` and then `PATH`, the Python SDK tries `PATH` and then its versioned download cache, and the npx launcher uses its cache (never `PATH`, which holds the launcher itself). |
+| `MOCKAGENTS_BINARY` | unset | Explicit path to the `mockagents` binary that the Python, TypeScript and Go SDK server helpers and the `npx mockagents` launcher run. `MOCKAGENTS_BIN` is accepted as an alias; `MOCKAGENTS_BINARY` wins when both are set. Unset, the SDK helpers ignore `PATH` and search fixed platform system/Homebrew install roots; Python then checks its versioned cache by revalidating the retained release archive against the official checksum. The npx launcher uses its own cache (never `PATH`, which holds the launcher itself). |

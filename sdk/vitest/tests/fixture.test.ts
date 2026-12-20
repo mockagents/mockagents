@@ -7,7 +7,7 @@ import { MockAgentClient, MockAgentServer } from "@mockagents/sdk";
 import type { MockAgentsHandle, MockAgentServerLike } from "../src/core.js";
 import { mockagentsFixture } from "../src/index.js";
 
-const fakeServer = new MockAgentServer({ port: 6543 });
+const fakeServer = new MockAgentServer({ port: 6543, binaryPath: "unused" });
 const fakeClient = new MockAgentClient({ baseUrl: "http://127.0.0.1:6543" });
 
 const fakeHandle: MockAgentsHandle = {

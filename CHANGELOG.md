@@ -17,6 +17,12 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 ### Changed
 
+- Python, Go, TypeScript, and Vitest SDK launchers no longer discover a
+  `mockagents` executable from the current working directory or `PATH`.
+  Platform-specific system and Homebrew install roots still auto-resolve;
+  repository-local and custom installs now require an explicit binary option or
+  environment override. Python revalidates every cached executable against the
+  official release checksum before reuse.
 - **Unknown fields are now validation errors on every authoring path.** A
   misspelled or unsupported key used to be silently dropped by `validate`,
   `start`, `test`, the GUI validator, `mockagents add` and MCP management, so a

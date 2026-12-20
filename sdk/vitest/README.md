@@ -9,10 +9,12 @@ with no token spend and no code changes.
 npm install -D @mockagents/vitest @mockagents/sdk
 ```
 
-Requires Node.js **18+**. The `mockagents` Go binary must be on your `PATH`, at
-`./mockagents`, or pointed to by `MOCKAGENTS_BINARY` / `MOCKAGENTS_BIN` — install it with
-`go install github.com/mockagents/mockagents/cmd/mockagents@latest` or build it
-from the repo with `make build`.
+Requires Node.js **18+**. The `mockagents` Go binary must be installed in a
+standard system or Homebrew root, or pointed to by `binaryPath`,
+`MOCKAGENTS_BINARY`, or `MOCKAGENTS_BIN`. `PATH`, repository-local builds, and
+custom install roots are never selected implicitly. Install it with `go install
+github.com/mockagents/mockagents/cmd/mockagents@latest` or build it from the
+repo with `make build`, then set `binaryPath`.
 
 ## Quick start (Vitest) — green in 5 lines
 
