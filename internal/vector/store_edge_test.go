@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/mockagents/mockagents/internal/retention"
 )
 
 func mustCreate(t *testing.T, s *Store, name string, dim int, metric Metric) {
@@ -134,6 +136,62 @@ func TestPendingCollectionEmptyUpsertDoesNotFixDimension(t *testing.T) {
 	// Once learned, the dimension is enforced like a fixed collection.
 	if err := s.Upsert("p", []Point{{ID: "b", Vector: []float64{1, 2}}}); !errors.Is(err, ErrDimensionMismatch) {
 		t.Fatalf("err = %v, want ErrDimensionMismatch", err)
+	}
+}
+
+func TestProcessRetentionCapsCollectionsAndPoints(t *testing.T) {
+	limits := retention.DefaultLimits()
+	limits.Collections = 1
+	limits.VectorPoints = 1
+	store := &Store{}
+	store.SetRetentionBudget(retention.NewBudget(limits))
+
+	mustCreate(t, store, "docs", 1, Dot)
+	if err := store.CreateCollection("other", 1, Dot); !errors.Is(err, ErrRetentionLimit) {
+		t.Fatalf("second collection error = %v, want ErrRetentionLimit", err)
+	}
+	if err := store.Upsert("docs", []Point{{ID: "a", Vector: []float64{1}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Upsert("docs", []Point{{ID: "b", Vector: []float64{2}}}); !errors.Is(err, ErrRetentionLimit) {
+		t.Fatalf("second point error = %v, want ErrRetentionLimit", err)
+	}
+	if err := store.Upsert("docs", []Point{{ID: "a", Vector: []float64{3}}}); err != nil {
+		t.Fatalf("replacement should not consume another point slot: %v", err)
+	}
+	if _, err := store.Delete("docs", []string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Upsert("docs", []Point{{ID: "b", Vector: []float64{2}}}); err != nil {
+		t.Fatalf("deleted point capacity was not reusable: %v", err)
+	}
+	if err := store.DeleteCollection("docs"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreateCollection("other", 1, Dot); err != nil {
+		t.Fatalf("deleted collection capacity was not reusable: %v", err)
+	}
+}
+
+func TestProcessRetentionRejectsOversizedReplacementAtomically(t *testing.T) {
+	limits := retention.DefaultLimits()
+	limits.Bytes = 800
+	store := &Store{}
+	store.SetRetentionBudget(retention.NewBudget(limits))
+
+	mustCreate(t, store, "docs", 1, Dot)
+	if err := store.Upsert("docs", []Point{{ID: "a", Vector: []float64{1}}}); err != nil {
+		t.Fatal(err)
+	}
+	err := store.Upsert("docs", []Point{{
+		ID: "a", Vector: []float64{2}, Metadata: map[string]any{"payload": strings.Repeat("x", 1_000)},
+	}})
+	if !errors.Is(err, ErrRetentionLimit) {
+		t.Fatalf("oversized replacement error = %v, want ErrRetentionLimit", err)
+	}
+	points, err := store.Fetch("docs", []string{"a"})
+	if err != nil || len(points) != 1 || points[0].Vector[0] != 1 || points[0].Metadata != nil {
+		t.Fatalf("rejected replacement mutated stored point: points=%+v err=%v", points, err)
 	}
 }
 

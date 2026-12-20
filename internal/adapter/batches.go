@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mockagents/mockagents/internal/engine"
+	"github.com/mockagents/mockagents/internal/retention"
 )
 
 // ProtocolOpenAIBatches is the wire-protocol label recorded for the OpenAI
@@ -43,7 +44,14 @@ const (
 	// maxBatchDelayMs caps the simulated processing delay so a bad header value
 	// can't park a batch in_progress effectively forever.
 	maxBatchDelayMs = 600000 // 10 minutes
+	// maxBatchResultBytes bounds the combined generated output and error JSONL.
+	// The processing reservation also covers the line index and custom-id set.
+	maxBatchResultBytes       = 16 << 20
+	batchRequestIndexOverhead = int64(maxBatchRequests * 64)
+	maxBatchCustomIDBytes     = 256
 )
+
+var errBatchResultTooLarge = fmt.Errorf("%w: generated batch results exceed %d bytes", retention.ErrBudgetExceeded, maxBatchResultBytes)
 
 // --- wire types ---
 
@@ -194,33 +202,59 @@ func (st *batchState) cancel(now time.Time) (status string, terminal bool) {
 // batchStore is the in-memory, per-tenant batch store (bounded FIFO), mirroring
 // fileStore's isolation so one tenant never lists another's batches.
 type batchStore struct {
-	mu    sync.Mutex
-	m     map[string]map[string]*batchState
-	order map[string][]string
+	mu     sync.Mutex
+	m      map[string]map[string]*batchState
+	order  map[string][]string
+	budget *retention.Budget
 }
 
-func newBatchStore() *batchStore {
+func newBatchStore(budgets ...*retention.Budget) *batchStore {
 	return &batchStore{
-		m:     make(map[string]map[string]*batchState),
-		order: make(map[string][]string),
+		m:      make(map[string]map[string]*batchState),
+		order:  make(map[string][]string),
+		budget: selectRetentionBudget(budgets),
 	}
 }
 
-func (s *batchStore) put(tenant string, st *batchState) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	byID := s.m[tenant]
-	if byID == nil {
-		byID = make(map[string]*batchState)
-		s.m[tenant] = byID
+type batchStorePlan struct {
+	byID  map[string]*batchState
+	order []string
+	delta retention.Usage
+}
+
+func (s *batchStore) planPutLocked(tenant string, st *batchState) batchStorePlan {
+	current := s.m[tenant]
+	next := make(map[string]*batchState, len(current)+1)
+	for id, state := range current {
+		next[id] = state
 	}
-	byID[st.base.ID] = st
-	s.order[tenant] = append(s.order[tenant], st.base.ID)
-	for len(s.order[tenant]) > maxBatchesPerTenant {
-		oldest := s.order[tenant][0]
-		s.order[tenant] = s.order[tenant][1:]
-		delete(byID, oldest)
+	order := append([]string(nil), s.order[tenant]...)
+	if _, exists := next[st.base.ID]; !exists {
+		order = append(order, st.base.ID)
 	}
+	next[st.base.ID] = st
+	for len(order) > maxBatchesPerTenant {
+		oldest := order[0]
+		order = order[1:]
+		delete(next, oldest)
+	}
+	return batchStorePlan{
+		byID: next, order: order,
+		delta: batchMapRetentionUsage(next).Sub(batchMapRetentionUsage(current)),
+	}
+}
+
+func (s *batchStore) applyPlanLocked(tenant string, plan batchStorePlan) {
+	s.m[tenant] = plan.byID
+	s.order[tenant] = plan.order
+}
+
+func batchMapRetentionUsage(states map[string]*batchState) retention.Usage {
+	var usage retention.Usage
+	for _, state := range states {
+		usage = usage.Add(batchRetentionUsage(state))
+	}
+	return usage
 }
 
 func (s *batchStore) get(tenant, id string) (*batchState, bool) {
@@ -272,9 +306,41 @@ type BatchesHandler struct {
 func NewBatchesHandler(files *fileStore, endpoints map[string]http.HandlerFunc) *BatchesHandler {
 	return &BatchesHandler{
 		files:     files,
-		store:     newBatchStore(),
+		store:     newBatchStore(files.budget),
 		endpoints: endpoints,
 	}
+}
+
+// commitCreate applies the batch record, generated files, and both FIFO
+// evictions only after one budget decision. Retained state is committed in the
+// same budget critical section while the request reservation remains charged
+// until response serialization completes.
+func (h *BatchesHandler) commitCreate(
+	tenant string,
+	st *batchState,
+	generatedFiles []*fileEntry,
+	reservation *retention.Reservation,
+) error {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	h.files.mu.Lock()
+	defer h.files.mu.Unlock()
+
+	batchPlan := h.store.planPutLocked(tenant, st)
+	filePlan := h.files.planPutManyLocked(tenant, generatedFiles)
+	delta := batchPlan.delta.Add(filePlan.delta)
+	var err error
+	if reservation != nil {
+		err = reservation.Commit(delta)
+	} else {
+		err = h.store.budget.Adjust(tenant, delta)
+	}
+	if err != nil {
+		return err
+	}
+	h.store.applyPlanLocked(tenant, batchPlan)
+	h.files.applyPlanLocked(tenant, filePlan)
+	return nil
 }
 
 // Name identifies this adapter in logs and diagnostics.
@@ -282,10 +348,17 @@ func (h *BatchesHandler) Name() string { return "openai-batches" }
 
 // Routes returns the Batch routes mounted through the adapter Registry.
 func (h *BatchesHandler) Routes() []Route {
+	reservedResult := func(next http.HandlerFunc) http.HandlerFunc {
+		return withInFlightBudgetFloor(
+			h.files.budget, 0, retention.DefaultTenantMaxBytes, writeRetentionError, next,
+		)
+	}
 	return []Route{
-		{Pattern: "POST /v1/batches", Handler: h.HandleCreate},
-		{Pattern: "GET /v1/batches", Handler: h.HandleList},
-		{Pattern: "GET /v1/batches/{id}", Handler: h.HandleRetrieve},
+		{Pattern: "POST /v1/batches", Handler: withInFlightBudget(
+			h.files.budget, maxDecodeBodyBytes, writeRetentionError, h.HandleCreate,
+		)},
+		{Pattern: "GET /v1/batches", Handler: reservedResult(h.HandleList)},
+		{Pattern: "GET /v1/batches/{id}", Handler: reservedResult(h.HandleRetrieve)},
 		{Pattern: "POST /v1/batches/{id}/cancel", Handler: h.HandleCancel},
 	}
 }
@@ -317,7 +390,7 @@ func (h *BatchesHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, ok := h.endpoints[req.Endpoint]; !ok {
 		writeError(w, http.StatusBadRequest, "invalid_request_error",
-			fmt.Sprintf("unsupported endpoint %q; supported endpoints are %s", req.Endpoint, h.supportedEndpoints()))
+			fmt.Sprintf("unsupported endpoint; supported endpoints are %s", h.supportedEndpoints()))
 		return
 	}
 	completionWindow := req.CompletionWindow
@@ -338,11 +411,33 @@ func (h *BatchesHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	reservation := requestReservation(r)
+	processingBytes := int64(len(inputFile.data)) + 2*maxBatchResultBytes + batchRequestIndexOverhead
+	if reservation == nil {
+		reservation, err = h.files.budget.Reserve(tenant, processingBytes)
+		if err != nil {
+			writeRetentionError(w, err)
+			return
+		}
+		defer reservation.Release()
+	} else if err := reservation.Grow(processingBytes); err != nil {
+		writeRetentionError(w, err)
+		return
+	}
+
 	// Process the whole input file eagerly: deterministic and fast, so the work
 	// is done before the create response returns and every later poll just
 	// reads the stored result.
-	outBytes, errBytes, counts, perr := h.process(tenant, req.Endpoint, inputFile.data)
+	outBytes, errBytes, counts, perr := h.process(r.Context(), tenant, req.Endpoint, inputFile.data)
 	if perr != nil {
+		if errors.Is(perr, retention.ErrBudgetExceeded) {
+			writeRetentionError(w, perr)
+			return
+		}
+		if errors.Is(perr, context.Canceled) || errors.Is(perr, context.DeadlineExceeded) {
+			writeError(w, http.StatusRequestTimeout, "server_error", "batch processing canceled")
+			return
+		}
 		writeError(w, http.StatusBadRequest, "invalid_request_error", perr.Error())
 		return
 	}
@@ -352,14 +447,18 @@ func (h *BatchesHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 	// whose every line failed validation has no output, and the real API omits
 	// output_file_id in that case (the error file carries the failures).
 	outFileID := ""
+	generatedFiles := make([]*fileEntry, 0, 2)
 	if len(outBytes) > 0 {
-		outFileID = h.putGeneratedFile(tenant, "batch_output", "batch_"+generateID()+"_output.jsonl", outBytes)
+		entry := newGeneratedFile("batch_output", "batch_"+generateID()+"_output.jsonl", outBytes)
+		outFileID = entry.ID
+		generatedFiles = append(generatedFiles, entry)
 	}
 	errFileID := ""
 	if len(errBytes) > 0 {
-		errFileID = h.putGeneratedFile(tenant, "batch_output", "batch_"+generateID()+"_errors.jsonl", errBytes)
+		entry := newGeneratedFile("batch_output", "batch_"+generateID()+"_errors.jsonl", errBytes)
+		errFileID = entry.ID
+		generatedFiles = append(generatedFiles, entry)
 	}
-
 	expires := now.Add(batchExpiryWindow).Unix()
 	st := &batchState{
 		base: Batch{
@@ -379,7 +478,10 @@ func (h *BatchesHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 		outputFileID: outFileID,
 		errorFileID:  errFileID,
 	}
-	h.store.put(tenant, st)
+	if err := h.commitCreate(tenant, st, generatedFiles, reservation); err != nil {
+		writeRetentionError(w, err)
+		return
+	}
 
 	writeJSON(w, http.StatusOK, st.render(now))
 }
@@ -446,7 +548,7 @@ func (h *BatchesHandler) HandleCancel(w http.ResponseWriter, r *http.Request) {
 // process replays every line of input through the batch's endpoint, returning
 // the output JSONL, the error JSONL (empty if none), the tallies, and a
 // hard error only when the whole batch is invalid (empty / too many requests).
-func (h *BatchesHandler) process(tenant, endpoint string, input []byte) (out, errOut []byte, counts BatchRequestCounts, err error) {
+func (h *BatchesHandler) process(ctx context.Context, tenant, endpoint string, input []byte) (out, errOut []byte, counts BatchRequestCounts, err error) {
 	lines := splitJSONLines(input)
 	if len(lines) == 0 {
 		return nil, nil, counts, errors.New("input file has no requests")
@@ -459,13 +561,18 @@ func (h *BatchesHandler) process(tenant, endpoint string, input []byte) (out, er
 	seen := make(map[string]bool, len(lines))
 
 	for _, raw := range lines {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, counts, err
+		}
 		counts.Total++
 		var in batchInputLine
 		if jerr := json.Unmarshal(raw, &in); jerr != nil {
-			writeJSONL(&errBuf, batchOutputLine{
+			if err := writeJSONLBounded(&errBuf, outBuf.Len(), batchOutputLine{
 				ID:    "batch_req_" + generateID(),
 				Error: &batchOutputError{Code: "invalid_json", Message: "line is not valid JSON"},
-			})
+			}); err != nil {
+				return nil, nil, counts, err
+			}
 			counts.Failed++
 			continue
 		}
@@ -477,17 +584,26 @@ func (h *BatchesHandler) process(tenant, endpoint string, input []byte) (out, er
 			seen[in.CustomID] = true
 		}
 		if !ok {
-			writeJSONL(&errBuf, batchOutputLine{
+			customID := in.CustomID
+			if len(customID) > maxBatchCustomIDBytes {
+				customID = ""
+			}
+			if err := writeJSONLBounded(&errBuf, outBuf.Len(), batchOutputLine{
 				ID:       "batch_req_" + generateID(),
-				CustomID: in.CustomID,
+				CustomID: customID,
 				Error:    &batchOutputError{Code: "invalid_request", Message: reason},
-			})
+			}); err != nil {
+				return nil, nil, counts, err
+			}
 			counts.Failed++
 			continue
 		}
 
-		status, body := h.dispatch(tenant, endpoint, in.Body)
-		writeJSONL(&outBuf, batchOutputLine{
+		status, body, dispatchErr := h.dispatch(ctx, tenant, endpoint, in.Body)
+		if dispatchErr != nil {
+			return nil, nil, counts, dispatchErr
+		}
+		if err := writeJSONLBounded(&outBuf, errBuf.Len(), batchOutputLine{
 			ID:       "batch_req_" + generateID(),
 			CustomID: in.CustomID,
 			Response: &batchOutputResp{
@@ -495,7 +611,9 @@ func (h *BatchesHandler) process(tenant, endpoint string, input []byte) (out, er
 				RequestID:  "req_" + generateID(),
 				Body:       body,
 			},
-		})
+		}); err != nil {
+			return nil, nil, counts, err
+		}
 		if status/100 == 2 {
 			counts.Completed++
 		} else {
@@ -513,14 +631,17 @@ func validateInputLine(in batchInputLine, endpoint string, seen map[string]bool)
 	if in.CustomID == "" {
 		return "missing custom_id", false
 	}
+	if len(in.CustomID) > maxBatchCustomIDBytes {
+		return fmt.Sprintf("custom_id exceeds the limit of %d bytes", maxBatchCustomIDBytes), false
+	}
 	if seen[in.CustomID] {
 		return fmt.Sprintf("duplicate custom_id %q", in.CustomID), false
 	}
 	if in.Method != "" && !strings.EqualFold(in.Method, http.MethodPost) {
-		return fmt.Sprintf("method must be POST, got %q", in.Method), false
+		return "method must be POST", false
 	}
 	if in.URL != endpoint {
-		return fmt.Sprintf("request url %q must match the batch endpoint %q", in.URL, endpoint), false
+		return "request url must match the batch endpoint", false
 	}
 	if len(bytes.TrimSpace(in.Body)) == 0 {
 		return "request body is required", false
@@ -531,29 +652,39 @@ func validateInputLine(in batchInputLine, endpoint string, seen map[string]bool)
 // dispatch replays one request body through the live endpoint handler and
 // returns its HTTP status and (whitespace-trimmed) JSON body. Routing through
 // the real handler guarantees a batched request is identical to the
-// synchronous one. The sub-request runs on a detached context carrying only the
-// tenant (so a client disconnect mid-create can't abort the batch) and a fresh
-// RequestMeta (so it never clobbers the batch's own log annotation).
-func (h *BatchesHandler) dispatch(tenant, endpoint string, body json.RawMessage) (int, json.RawMessage) {
+// synchronous one. The sub-request context carries only tenant and cancellation
+// (so it cannot clobber the batch's RequestMeta, but disconnects stop work).
+func (h *BatchesHandler) dispatch(ctx context.Context, tenant, endpoint string, body json.RawMessage) (int, json.RawMessage, error) {
 	handler := h.endpoints[endpoint]
 	// Batched requests can never stream: an SSE response would write event text
 	// into the captured body and break the output JSONL framing (and the real
 	// Batch API rejects streaming too). Force stream off before dispatching.
 	body = disableStreaming(body)
-	ctx := engine.WithTenantID(context.Background(), tenant)
-	subReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	subCtx, cancel := context.WithCancel(engine.WithTenantID(context.Background(), tenant))
+	stopCancel := context.AfterFunc(ctx, cancel)
+	defer func() {
+		stopCancel()
+		cancel()
+	}()
+	subReq, err := http.NewRequestWithContext(subCtx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		b, _ := json.Marshal(map[string]any{"error": map[string]string{
 			"type": "server_error", "message": "could not build sub-request",
 		}})
-		return http.StatusInternalServerError, b
+		return http.StatusInternalServerError, b, nil
 	}
 	subReq.Header.Set("Content-Type", "application/json")
 	subReq.ContentLength = int64(len(body))
 	subReq, _ = engine.WithRequestMeta(subReq)
 
-	rec := &batchResponseRecorder{}
+	rec := &batchResponseRecorder{limit: maxBatchResultBytes}
 	serveSubrequest(h.SubrequestMiddleware, handler, rec, subReq)
+	if rec.overflow {
+		return 0, nil, errBatchResultTooLarge
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, nil, err
+	}
 
 	status := rec.status
 	if status == 0 {
@@ -567,7 +698,7 @@ func (h *BatchesHandler) dispatch(tenant, endpoint string, body json.RawMessage)
 	if len(out) == 0 {
 		out = json.RawMessage("null")
 	}
-	return status, out
+	return status, out, nil
 }
 
 // disableStreaming forces "stream":false on a request body so a batched line
@@ -589,9 +720,10 @@ func disableStreaming(body json.RawMessage) json.RawMessage {
 	return body
 }
 
-// putGeneratedFile stores a batch-generated file and returns its id.
-func (h *BatchesHandler) putGeneratedFile(tenant, purpose, filename string, data []byte) string {
-	e := &fileEntry{
+// newGeneratedFile builds a batch output entry. The caller commits all output
+// and error entries with the batch record so retention is all-or-nothing.
+func newGeneratedFile(purpose, filename string, data []byte) *fileEntry {
+	return &fileEntry{
 		ID:        "file-" + generateID(),
 		Bytes:     int64(len(data)),
 		CreatedAt: time.Now().Unix(),
@@ -599,8 +731,6 @@ func (h *BatchesHandler) putGeneratedFile(tenant, purpose, filename string, data
 		Purpose:   purpose,
 		data:      data,
 	}
-	h.files.put(tenant, e)
-	return e.ID
 }
 
 // supportedEndpoints renders the configured endpoint paths for an error message.
@@ -620,9 +750,11 @@ func (h *BatchesHandler) supportedEndpoints() string {
 // network or the server's outer middleware (httptest is test-only; this keeps
 // the shipped binary free of it).
 type batchResponseRecorder struct {
-	header http.Header
-	body   bytes.Buffer
-	status int
+	header   http.Header
+	body     bytes.Buffer
+	status   int
+	limit    int64
+	overflow bool
 }
 
 func (rec *batchResponseRecorder) Header() http.Header {
@@ -632,7 +764,13 @@ func (rec *batchResponseRecorder) Header() http.Header {
 	return rec.header
 }
 
-func (rec *batchResponseRecorder) Write(b []byte) (int, error) { return rec.body.Write(b) }
+func (rec *batchResponseRecorder) Write(b []byte) (int, error) {
+	if rec.limit > 0 && int64(rec.body.Len()+len(b)) > rec.limit {
+		rec.overflow = true
+		return 0, errBatchResultTooLarge
+	}
+	return rec.body.Write(b)
+}
 
 func (rec *batchResponseRecorder) WriteHeader(status int) {
 	if rec.status == 0 {
@@ -663,6 +801,19 @@ func writeJSONL(buf *bytes.Buffer, v any) {
 	}
 	buf.Write(b)
 	buf.WriteByte('\n')
+}
+
+func writeJSONLBounded(buf *bytes.Buffer, otherLen int, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	if int64(buf.Len()+otherLen+len(b)+1) > maxBatchResultBytes {
+		return errBatchResultTooLarge
+	}
+	buf.Write(b)
+	buf.WriteByte('\n')
+	return nil
 }
 
 // parseBatchDelay reads the optional simulated-processing-delay header (ms),

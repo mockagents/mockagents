@@ -3,6 +3,7 @@ package adapter
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/mockagents/mockagents/internal/engine"
+	"github.com/mockagents/mockagents/internal/retention"
 	"github.com/mockagents/mockagents/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -343,7 +345,8 @@ func TestResponses_StreamingToolCallEvents(t *testing.T) {
 func TestResponses_StoreEvictionBounded(t *testing.T) {
 	// The store is a bounded FIFO: after pushing past the cap, the oldest id
 	// is evicted (returns not-found) while the newest is retained.
-	s := newResponseStore()
+	budget := retention.NewBudget(retention.DefaultLimits())
+	s := newResponseStore(budget)
 	first := "resp_first"
 	s.put("tenant-a", first, storedResponse{msgs: []engine.RequestMessage{{Role: "user", Content: "x"}}, turns: 1})
 	for i := 0; i < maxStoredResponses; i++ {
@@ -351,6 +354,150 @@ func TestResponses_StoreEvictionBounded(t *testing.T) {
 	}
 	_, ok := s.get("tenant-a", first)
 	assert.False(t, ok, "oldest entry should have been evicted")
+	assert.Zero(t, budget.ScopedSnapshot("tenant-a"), "cross-tenant eviction must release the owner's budget")
+}
+
+func TestResponses_ProcessBudgetRejectsHistoryAtomically(t *testing.T) {
+	firstKey := responseKey{tenant: "tenant-a", id: "one"}
+	first := storedResponse{msgs: []engine.RequestMessage{{Role: "user", Content: "payload"}}}
+	limits := retention.DefaultLimits()
+	limits.Bytes = responseRetentionUsage(firstKey, first).Bytes
+	store := newResponseStore(retention.NewBudget(limits))
+	if err := store.put(firstKey.tenant, firstKey.id, first); err != nil {
+		t.Fatal(err)
+	}
+
+	secondKey := responseKey{tenant: "tenant-b", id: "two"}
+	if err := store.put(secondKey.tenant, secondKey.id, first); !errors.Is(err, retention.ErrBudgetExceeded) {
+		t.Fatalf("second history error = %v, want ErrBudgetExceeded", err)
+	}
+	if _, ok := store.get(secondKey.tenant, secondKey.id); ok {
+		t.Fatal("rejected response history remained reachable")
+	}
+	store.delete(firstKey.tenant, firstKey.id)
+	if err := store.put(secondKey.tenant, secondKey.id, first); err != nil {
+		t.Fatalf("deleted history capacity was not reusable: %v", err)
+	}
+}
+
+func TestResponses_CombinedRejectionPreservesConversationAndFIFO(t *testing.T) {
+	oldItem := normalizeItem(conversationItem{ID: "item-old", Type: "message", Role: "user", Content: json.RawMessage(`"old"`)})
+	newItem := normalizeItem(conversationItem{ID: "item-new", Type: "message", Role: "user", Content: json.RawMessage(`"new"`)})
+	conversation := &conversationState{id: "conv-one", items: []conversationItem{oldItem}}
+	oldKey := responseKey{tenant: "tenant-a", id: "old"}
+	newKey := responseKey{tenant: "tenant-a", id: "new"}
+	oldResponse := storedResponse{msgs: []engine.RequestMessage{{Role: "user", Content: "old"}}, turns: 1}
+	newResponse := storedResponse{msgs: []engine.RequestMessage{{Role: "user", Content: "new"}}, turns: 2}
+	limits := retention.DefaultLimits()
+	limits.Bytes = conversation.retentionUsageLocked().Bytes +
+		responseRetentionUsage(newKey, newResponse).Bytes + conversationItemRetentionUsage(newItem).Bytes - 1
+	budget := retention.NewBudget(limits)
+	conversations := newConversationStore(budget)
+	require.NoError(t, conversations.put("tenant-a", conversation))
+	responses := newResponseStore(budget)
+	responses.maxEntries = 1
+	require.NoError(t, responses.put(oldKey.tenant, oldKey.id, oldResponse))
+	before := budget.Snapshot()
+	h := &ResponsesHandler{store: responses, convStore: conversations}
+
+	err := h.commitTurn("tenant-a", newKey.id, newResponse, true, conversation, []conversationItem{newItem}, nil)
+	require.ErrorIs(t, err, retention.ErrBudgetExceeded)
+	_, oldExists := responses.get(oldKey.tenant, oldKey.id)
+	_, newExists := responses.get(newKey.tenant, newKey.id)
+	assert.True(t, oldExists, "failed combined mutation must not evict prior response history")
+	assert.False(t, newExists, "failed combined mutation must not store new response history")
+	assert.Equal(t, []conversationItem{oldItem}, conversation.listItems())
+	assert.Zero(t, conversation.turnCount(), "failed combined mutation must not advance turns")
+	assert.Equal(t, before, budget.Snapshot(), "failed combined mutation must preserve accounting")
+}
+
+func TestResponses_ReplayMemoryReservedBeforeMaterialization(t *testing.T) {
+	t.Run("previous response", func(t *testing.T) {
+		key := responseKey{id: "resp-prior"}
+		prior := storedResponse{msgs: []engine.RequestMessage{{Role: "user", Content: strings.Repeat("x", 64)}}, turns: 1}
+		body := `{"model":"gpt-4o","input":"next","previous_response_id":"resp-prior"}`
+		limits := retention.DefaultLimits()
+		limits.Bytes = responseRetentionUsage(key, prior).Bytes +
+			int64(len(body))*6 + responseReplayBytes(prior.msgs) - 1
+		limits.Anonymous.Bytes = limits.Bytes
+		budget := retention.NewBudget(limits)
+		h := NewResponsesHandler(testEngine(responsesAgent()), nil)
+		h.store = newResponseStore(budget)
+		require.NoError(t, h.store.put(key.tenant, key.id, prior))
+
+		rec := httptest.NewRecorder()
+		h.Routes()[0].Handler(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body)))
+
+		assert.Equal(t, http.StatusInsufficientStorage, rec.Code)
+		_, ok := h.store.get(key.tenant, key.id)
+		assert.True(t, ok, "rejected replay must preserve prior response history")
+		assert.Zero(t, budget.InFlightSnapshot(), "rejected replay must release request capacity")
+	})
+
+	t.Run("conversation", func(t *testing.T) {
+		item := normalizeItem(conversationItem{
+			ID: "item-prior", Type: "message", Role: "user", Content: json.RawMessage(`"history"`),
+		})
+		conversation := &conversationState{id: "conv-prior", items: []conversationItem{item}}
+		body := `{"model":"gpt-4o","input":"next","conversation":"conv-prior"}`
+		limits := retention.DefaultLimits()
+		limits.Bytes = conversation.retentionUsageLocked().Bytes +
+			int64(len(body))*6 + conversationReplayBytes(conversation.items) - 1
+		limits.Anonymous.Bytes = limits.Bytes
+		budget := retention.NewBudget(limits)
+		conversations := newConversationStore(budget)
+		require.NoError(t, conversations.put("", conversation))
+		h := NewResponsesHandler(testEngine(responsesAgent()), conversations)
+
+		rec := httptest.NewRecorder()
+		h.Routes()[0].Handler(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body)))
+
+		assert.Equal(t, http.StatusInsufficientStorage, rec.Code)
+		assert.Equal(t, []conversationItem{item}, conversation.listItems())
+		assert.Zero(t, budget.InFlightSnapshot(), "rejected replay must release request capacity")
+	})
+}
+
+type inFlightObservingWriter struct {
+	header  http.Header
+	status  int
+	onWrite func()
+}
+
+func (w *inFlightObservingWriter) Header() http.Header { return w.header }
+
+func (w *inFlightObservingWriter) WriteHeader(status int) { w.status = status }
+
+func (w *inFlightObservingWriter) Write(p []byte) (int, error) {
+	w.onWrite()
+	return len(p), nil
+}
+
+func TestInFlightBudgetSurvivesCommitThroughSerialization(t *testing.T) {
+	limits := retention.DefaultLimits()
+	limits.Bytes = 2
+	limits.Anonymous.Bytes = 2
+	budget := retention.NewBudget(limits)
+	sawWrite := false
+	writer := &inFlightObservingWriter{header: make(http.Header)}
+	writer.onWrite = func() {
+		sawWrite = true
+		assert.Equal(t, int64(1), budget.InFlightSnapshot(), "serialization must retain the transient lease")
+	}
+	handler := withInFlightBudgetFactor(
+		budget, 1, 0, 1,
+		func(_ http.ResponseWriter, err error) { require.NoError(t, err) },
+		func(w http.ResponseWriter, r *http.Request) {
+			require.NoError(t, requestReservation(r).Commit(retention.Usage{Bytes: 1}))
+			writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		},
+	)
+
+	handler(writer, httptest.NewRequest(http.MethodPost, "/inert", strings.NewReader("x")))
+
+	assert.True(t, sawWrite)
+	assert.Equal(t, http.StatusOK, writer.status)
+	assert.Zero(t, budget.InFlightSnapshot(), "handler return must release the transient lease")
 }
 
 func TestResponses_TenantRetention(t *testing.T) {

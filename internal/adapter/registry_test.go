@@ -91,6 +91,43 @@ func TestDefaultRegistry(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistrySharesProcessRetentionBudget(t *testing.T) {
+	reg := DefaultRegistry(testEngine())
+	var files *FilesHandler
+	var conversations *ConversationsHandler
+	var responses *ResponsesHandler
+	var anthropicBatches *AnthropicBatchesHandler
+	var batches *BatchesHandler
+	var qdrant *QdrantHandler
+	for _, candidate := range reg.Adapters() {
+		switch adapter := candidate.(type) {
+		case *FilesHandler:
+			files = adapter
+		case *ConversationsHandler:
+			conversations = adapter
+		case *ResponsesHandler:
+			responses = adapter
+		case *AnthropicBatchesHandler:
+			anthropicBatches = adapter
+		case *BatchesHandler:
+			batches = adapter
+		case *QdrantHandler:
+			qdrant = adapter
+		}
+	}
+	require.NotNil(t, files)
+	require.NotNil(t, conversations)
+	require.NotNil(t, responses)
+	require.NotNil(t, anthropicBatches)
+	require.NotNil(t, batches)
+	require.NotNil(t, qdrant)
+	assert.Same(t, files.store.budget, conversations.store.budget)
+	assert.Same(t, files.store.budget, responses.store.budget)
+	assert.Same(t, files.store.budget, anthropicBatches.store.budget)
+	assert.Same(t, files.store.budget, batches.store.budget)
+	assert.Same(t, files.store.budget, qdrant.Store.RetentionBudget())
+}
+
 // fakeAdapter stands in for a future third provider, proving a new
 // adapter mounts through the registry boundary with no changes to the
 // server's route wiring (REF-05).

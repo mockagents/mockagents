@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/mockagents/mockagents/internal/engine"
+	"github.com/mockagents/mockagents/internal/retention"
 	"github.com/mockagents/mockagents/internal/types"
 	"github.com/mockagents/mockagents/internal/vector"
 )
@@ -73,18 +74,23 @@ func DefaultRegistryWithServiceFaults(eng *engine.Engine, vectorStore *vector.St
 	if vectorStore == nil {
 		vectorStore = &vector.Store{}
 	}
+	// Stateful provider routes intentionally remain wire-compatible and open,
+	// so every retained copy shares one process ceiling below the deployment
+	// memory limit. Vector fixtures loaded before route construction are adopted.
+	budget := retention.NewBudget(retention.DefaultLimits())
+	vectorStore.SetRetentionBudget(budget)
 	oai := &OpenAIHandler{Engine: eng}
 	emb := &EmbeddingsHandler{}
 	// Responses + Conversations share one store: a client creates a conversation
 	// via /v1/conversations, then drives a multi-turn loop by passing its id on
 	// each /v1/responses call (NF-02; the post-Assistants stateful stack).
-	conversations := newConversationStore()
+	conversations := newConversationStore(budget)
 	resp := NewResponsesHandler(eng, conversations)
 	anthropic := &AnthropicHandler{Engine: eng}
 	// Files + Batch share one in-memory file store: a client uploads a request
 	// JSONL via /v1/files, the batch processor reads it and writes its
 	// output/error files back through the same store (A-08).
-	files := newFileStore()
+	files := newFileStore(budget)
 	batches := NewBatchesHandler(files, map[string]http.HandlerFunc{
 		"/v1/chat/completions": oai.HandleChatCompletions,
 		"/v1/embeddings":       emb.HandleEmbeddings,
@@ -93,7 +99,7 @@ func DefaultRegistryWithServiceFaults(eng *engine.Engine, vectorStore *vector.St
 	// Anthropic Message Batches replay each inline request through the live
 	// /v1/messages handler (A-08; the inline, file-free sibling of the OpenAI
 	// Batch API).
-	anthropicBatches := NewAnthropicBatchesHandler(anthropic.HandleMessages)
+	anthropicBatches := NewAnthropicBatchesHandler(anthropic.HandleMessages, budget)
 	tavily, _ := NewTavilySearchService(search)
 	return NewRegistry(
 		oai,

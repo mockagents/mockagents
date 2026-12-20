@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mockagents/mockagents/internal/engine"
+	"github.com/mockagents/mockagents/internal/retention"
 	"github.com/mockagents/mockagents/internal/types"
 )
 
@@ -164,9 +165,11 @@ type responseFunctionCallItem struct {
 // bounded FIFO (oldest evicted past maxStoredResponses) so a long-running
 // mock cannot grow without limit.
 type responseStore struct {
-	mu    sync.Mutex
-	m     map[responseKey]storedResponse
-	order []responseKey
+	mu         sync.Mutex
+	m          map[responseKey]storedResponse
+	order      []responseKey
+	budget     *retention.Budget
+	maxEntries int
 }
 
 // storedResponse is one response's replayable thread plus how many turns the
@@ -181,8 +184,12 @@ type responseKey struct{ tenant, id string }
 
 const maxStoredResponses = 1024
 
-func newResponseStore() *responseStore {
-	return &responseStore{m: make(map[responseKey]storedResponse)}
+func newResponseStore(budgets ...*retention.Budget) *responseStore {
+	return &responseStore{
+		m:          make(map[responseKey]storedResponse),
+		budget:     selectRetentionBudget(budgets),
+		maxEntries: maxStoredResponses,
+	}
 }
 
 func (s *responseStore) get(tenant, id string) (storedResponse, bool) {
@@ -192,19 +199,151 @@ func (s *responseStore) get(tenant, id string) (storedResponse, bool) {
 	return r, ok
 }
 
-func (s *responseStore) put(tenant, id string, r storedResponse) {
+// replaySnapshot selects and charges a response history while holding the same
+// store lock, then copies the message slice only after the reservation succeeds.
+// Nested values are immutable after insertion and remain shared by the snapshot.
+func (s *responseStore) replaySnapshot(
+	tenant, id string,
+	reservation *retention.Reservation,
+) (storedResponse, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.m[responseKey{tenant, id}]
+	if !ok {
+		return storedResponse{}, false, nil
+	}
+	if err := reservation.Grow(responseReplayBytes(r.msgs)); err != nil {
+		return storedResponse{}, true, err
+	}
+	r.msgs = append([]engine.RequestMessage(nil), r.msgs...)
+	return r, true, nil
+}
+
+func (s *responseStore) put(tenant, id string, r storedResponse) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	plan := s.planPutLocked(tenant, id, r)
+	if err := s.budget.AdjustMany(plan.deltas); err != nil {
+		return err
+	}
+	s.applyPlanLocked(plan)
+	return nil
+}
+
+type responseStorePlan struct {
+	key    responseKey
+	value  storedResponse
+	exists bool
+	evict  *responseKey
+	deltas map[string]retention.Usage
+}
+
+func (s *responseStore) planPutLocked(tenant, id string, r storedResponse) responseStorePlan {
+	key := responseKey{tenant, id}
+	deltas := map[string]retention.Usage{
+		tenant: responseRetentionUsage(key, r),
+	}
+	old, exists := s.m[key]
+	var evict *responseKey
+	if exists {
+		deltas[tenant] = deltas[tenant].Sub(responseRetentionUsage(key, old))
+	} else if len(s.order) >= s.maxEntries {
+		oldest := s.order[0]
+		deltas[oldest.tenant] = deltas[oldest.tenant].Sub(responseRetentionUsage(oldest, s.m[oldest]))
+		evict = &oldest
+	}
+	return responseStorePlan{key: key, value: r, exists: exists, evict: evict, deltas: deltas}
+}
+
+func (s *responseStore) applyPlanLocked(plan responseStorePlan) {
+	if !plan.exists {
+		if plan.evict != nil {
+			s.order = s.order[1:]
+			delete(s.m, *plan.evict)
+		}
+		s.order = append(s.order, plan.key)
+	}
+	s.m[plan.key] = plan.value
+}
+
+func (s *responseStore) delete(tenant, id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key := responseKey{tenant, id}
-	if _, exists := s.m[key]; !exists {
-		s.order = append(s.order, key)
-		for len(s.order) > maxStoredResponses {
-			oldest := s.order[0]
-			s.order = s.order[1:]
-			delete(s.m, oldest)
+	response, ok := s.m[key]
+	if !ok {
+		return
+	}
+	delete(s.m, key)
+	for i, candidate := range s.order {
+		if candidate == key {
+			s.order = append(s.order[:i:i], s.order[i+1:]...)
+			break
 		}
 	}
-	s.m[key] = r
+	s.budget.Release(tenant, responseRetentionUsage(key, response))
+}
+
+var errConversationChanged = errors.New("conversation was deleted or replaced during response processing")
+
+// commitTurn makes the standalone Responses history and conversation append a
+// single budgeted mutation. FIFO evictions and turn increments happen only
+// after the combined reservation succeeds.
+func (h *ResponsesHandler) commitTurn(
+	tenant, responseID string,
+	response storedResponse,
+	storeResponse bool,
+	conv *conversationState,
+	conversationItems []conversationItem,
+	reservation *retention.Reservation,
+) error {
+	if !storeResponse && conv == nil {
+		return nil
+	}
+	if conv != nil {
+		h.convStore.mu.Lock()
+		defer h.convStore.mu.Unlock()
+	}
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	if conv != nil {
+		conv.mu.Lock()
+		defer conv.mu.Unlock()
+		if !conv.active || h.convStore.m[tenant][conv.id] != conv {
+			return errConversationChanged
+		}
+	}
+
+	deltas := make(map[string]retention.Usage)
+	var responsePlan responseStorePlan
+	if storeResponse {
+		responsePlan = h.store.planPutLocked(tenant, responseID, response)
+		for scope, delta := range responsePlan.deltas {
+			deltas[scope] = deltas[scope].Add(delta)
+		}
+	}
+	var conversationPlan conversationAppendPlan
+	if conv != nil {
+		conversationPlan = conv.planAppendLocked(conversationItems)
+		deltas[tenant] = deltas[tenant].Add(conversationPlan.delta)
+	}
+	var err error
+	if reservation != nil {
+		err = reservation.CommitMany(deltas)
+	} else {
+		err = h.store.budget.AdjustMany(deltas)
+	}
+	if err != nil {
+		return err
+	}
+	if storeResponse {
+		h.store.applyPlanLocked(responsePlan)
+	}
+	if conv != nil {
+		conv.items = conversationPlan.next
+		conv.turns++
+	}
+	return nil
 }
 
 // --- Handler ---
@@ -229,7 +368,11 @@ type ResponsesHandler struct {
 // conv is the shared conversation store (NF-02); pass nil to disable the
 // conversation param.
 func NewResponsesHandler(eng *engine.Engine, conv *conversationStore) *ResponsesHandler {
-	return &ResponsesHandler{Engine: eng, store: newResponseStore(), convStore: conv}
+	var budget *retention.Budget
+	if conv != nil {
+		budget = conv.budget
+	}
+	return &ResponsesHandler{Engine: eng, store: newResponseStore(budget), convStore: conv}
 }
 
 // Name identifies this adapter in logs and diagnostics.
@@ -238,7 +381,9 @@ func (h *ResponsesHandler) Name() string { return "openai-responses" }
 // Routes returns the Responses-API route mounted through the adapter Registry.
 func (h *ResponsesHandler) Routes() []Route {
 	return []Route{
-		{Pattern: "POST /v1/responses", Handler: h.HandleResponses},
+		{Pattern: "POST /v1/responses", Handler: withInFlightBudget(
+			h.store.budget, maxDecodeBodyBytes, writeRetentionError, h.HandleResponses,
+		)},
 	}
 }
 
@@ -274,6 +419,17 @@ func (h *ResponsesHandler) HandleResponses(w http.ResponseWriter, r *http.Reques
 	}
 
 	tenant := engine.TenantIDFromContext(r.Context())
+	reservation := requestReservation(r)
+	if reservation == nil {
+		// Internal batch dispatch invokes the handler directly rather than through
+		// Routes. Give that path its own lease before it can materialize history.
+		reservation, err = h.store.budget.Reserve(tenant, 0)
+		if err != nil {
+			writeRetentionError(w, err)
+			return
+		}
+		defer reservation.Release()
+	}
 
 	// Resolve an optional conversation reference (NF-02). It is mutually
 	// exclusive with previous_response_id, matching the real API.
@@ -318,13 +474,22 @@ func (h *ResponsesHandler) HandleResponses(w http.ResponseWriter, r *http.Reques
 	}
 	switch {
 	case conv != nil:
-		messages = append(messages, conv.messages()...)
-		priorTurns = conv.turnCount()
+		var replay []engine.RequestMessage
+		replay, priorTurns, err = conv.replayMessages(reservation)
+		if err != nil {
+			writeRetentionError(w, err)
+			return
+		}
+		messages = append(messages, replay...)
 	case req.PreviousResponseID != nil && *req.PreviousResponseID != "":
-		prior, ok := h.store.get(tenant, *req.PreviousResponseID)
+		prior, ok, replayErr := h.store.replaySnapshot(tenant, *req.PreviousResponseID, reservation)
 		if !ok {
 			writeError(w, http.StatusNotFound, "invalid_request_error",
 				fmt.Sprintf("Previous response with id '%s' not found.", *req.PreviousResponseID))
+			return
+		}
+		if replayErr != nil {
+			writeRetentionError(w, replayErr)
 			return
 		}
 		for _, m := range prior.msgs {
@@ -417,23 +582,34 @@ func (h *ResponsesHandler) HandleResponses(w http.ResponseWriter, r *http.Reques
 		}
 		stored = append(stored, engine.RequestMessage{Role: "assistant", ToolCalls: echoed})
 	}
-	if boolOr(req.Store, true) {
-		h.store.put(tenant, respID, storedResponse{msgs: stored, turns: priorTurns + 1})
-	}
-
 	// When this turn referenced a conversation, append the new input + the
 	// assistant output to it so the next turn replays them (the thread-replacement
 	// behavior). This is independent of `store`: a conversation's items have their
 	// own lifecycle, so `store:false` still records them (store only governs
 	// retention of the standalone Response object).
+	var appended []conversationItem
 	if conv != nil {
-		appended := make([]conversationItem, 0, len(inputMsgs)+1)
+		appended = make([]conversationItem, 0, len(inputMsgs)+1)
 		for _, m := range inputMsgs {
 			appended = append(appended, userMessageItem(m.Role, m.Content))
 		}
 		appended = append(appended, assistantItemsFromResponse(resp)...)
-		conv.appendItems(appended)
-		conv.addTurn()
+	}
+	if err := h.commitTurn(
+		tenant,
+		respID,
+		storedResponse{msgs: stored, turns: priorTurns + 1},
+		boolOr(req.Store, true),
+		conv,
+		appended,
+		reservation,
+	); err != nil {
+		if errors.Is(err, errConversationChanged) {
+			writeConversationNotFound(w, convID)
+			return
+		}
+		writeRetentionError(w, err)
+		return
 	}
 
 	inputTokens := sumMessageTokens(messages)

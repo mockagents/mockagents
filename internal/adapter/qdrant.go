@@ -29,14 +29,22 @@ func NewQdrantHandler(store *vector.Store) *QdrantHandler {
 func (h *QdrantHandler) Name() string { return "qdrant" }
 
 func (h *QdrantHandler) Routes() []Route {
+	reserved := func(next http.HandlerFunc) http.HandlerFunc {
+		return withInFlightBudget(h.Store.RetentionBudget(), maxDecodeBodyBytes,
+			func(w http.ResponseWriter, err error) { h.writeStoreError(w, err) }, next)
+	}
+	reservedResult := func(next http.HandlerFunc) http.HandlerFunc {
+		return withInFlightBudgetFloor(h.Store.RetentionBudget(), maxDecodeBodyBytes, 7*vector.MaxResultBytes,
+			func(w http.ResponseWriter, err error) { h.writeStoreError(w, err) }, next)
+	}
 	return []Route{
-		{Pattern: "PUT /collections/{collection}", Handler: h.CreateCollection},
+		{Pattern: "PUT /collections/{collection}", Handler: reserved(h.CreateCollection)},
 		{Pattern: "GET /collections/{collection}", Handler: h.GetCollection},
 		{Pattern: "DELETE /collections/{collection}", Handler: h.DeleteCollection},
-		{Pattern: "PUT /collections/{collection}/points", Handler: h.UpsertPoints},
-		{Pattern: "POST /collections/{collection}/points", Handler: h.FetchPoints},
-		{Pattern: "POST /collections/{collection}/points/delete", Handler: h.DeletePoints},
-		{Pattern: "POST /collections/{collection}/points/search", Handler: h.SearchPoints},
+		{Pattern: "PUT /collections/{collection}/points", Handler: reserved(h.UpsertPoints)},
+		{Pattern: "POST /collections/{collection}/points", Handler: reservedResult(h.FetchPoints)},
+		{Pattern: "POST /collections/{collection}/points/delete", Handler: reserved(h.DeletePoints)},
+		{Pattern: "POST /collections/{collection}/points/search", Handler: reservedResult(h.SearchPoints)},
 	}
 }
 
@@ -79,7 +87,9 @@ func (h *QdrantHandler) CreateCollection(w http.ResponseWriter, r *http.Request)
 	}
 	metric, err := qdrantMetric(req.Vectors.Distance)
 	if err == nil {
-		err = h.Store.CreateCollection(qdrantCollectionKey(r), req.Vectors.Size, metric)
+		err = h.Store.CreateCollectionForScope(
+			engine.TenantIDFromContext(r.Context()), qdrantCollectionKey(r), req.Vectors.Size, metric,
+		)
 	}
 	if err != nil {
 		h.writeStoreError(w, err)
@@ -246,6 +256,8 @@ func (h *QdrantHandler) writeStoreError(w http.ResponseWriter, err error) {
 		status = http.StatusNotFound
 	} else if errors.Is(err, vector.ErrCollectionExists) {
 		status = http.StatusConflict
+	} else if errors.Is(err, vector.ErrRetentionLimit) {
+		status = http.StatusInsufficientStorage
 	}
 	writeQdrantError(w, status, err.Error())
 }

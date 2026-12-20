@@ -23,15 +23,23 @@ func NewChromaHandler(s *vector.Store) *ChromaHandler {
 func (h *ChromaHandler) Name() string { return ProtocolChroma }
 func (h *ChromaHandler) Routes() []Route {
 	const p = "/api/v2/tenants/{tenant}/databases/{database}/collections/{collection}"
+	reserved := func(next http.HandlerFunc) http.HandlerFunc {
+		return withInFlightBudget(h.Store.RetentionBudget(), maxDecodeBodyBytes,
+			func(w http.ResponseWriter, err error) { h.err(w, err) }, next)
+	}
+	reservedResult := func(next http.HandlerFunc) http.HandlerFunc {
+		return withInFlightBudgetFloor(h.Store.RetentionBudget(), maxDecodeBodyBytes, 7*vector.MaxResultBytes,
+			func(w http.ResponseWriter, err error) { h.err(w, err) }, next)
+	}
 	return []Route{
 		{Pattern: "GET /api/v2/heartbeat", Handler: h.Heartbeat}, {Pattern: "GET " + p, Handler: h.GetCollection},
 		{Pattern: "GET /api/v2/tenants/{tenant}/databases/{database}/collections", Handler: h.ListCollections},
-		{Pattern: "POST /api/v2/tenants/{tenant}/databases/{database}/collections", Handler: h.CreateCollection},
+		{Pattern: "POST /api/v2/tenants/{tenant}/databases/{database}/collections", Handler: reserved(h.CreateCollection)},
 		{Pattern: "GET /api/v2/tenants/{tenant}/databases/{database}/collections_count", Handler: h.CountCollections},
 		{Pattern: "DELETE " + p, Handler: h.DeleteCollection},
-		{Pattern: "POST " + p + "/add", Handler: h.Add}, {Pattern: "POST " + p + "/upsert", Handler: h.Upsert},
-		{Pattern: "POST " + p + "/get", Handler: h.Get}, {Pattern: "POST " + p + "/query", Handler: h.Query},
-		{Pattern: "POST " + p + "/delete", Handler: h.Delete}, {Pattern: "GET " + p + "/count", Handler: h.Count},
+		{Pattern: "POST " + p + "/add", Handler: reserved(h.Add)}, {Pattern: "POST " + p + "/upsert", Handler: reserved(h.Upsert)},
+		{Pattern: "POST " + p + "/get", Handler: reservedResult(h.Get)}, {Pattern: "POST " + p + "/query", Handler: reservedResult(h.Query)},
+		{Pattern: "POST " + p + "/delete", Handler: reserved(h.Delete)}, {Pattern: "GET " + p + "/count", Handler: h.Count},
 	}
 }
 
@@ -90,7 +98,7 @@ func (h *ChromaHandler) CreateCollection(w http.ResponseWriter, r *http.Request)
 		h.err(w, e)
 		return
 	}
-	e = h.Store.CreatePendingCollection(key, metric)
+	e = h.Store.CreatePendingCollectionForScope(engine.TenantIDFromContext(r.Context()), key, metric)
 	if e != nil && q.GetOrCreate && errors.Is(e, vector.ErrCollectionExists) {
 		e = nil
 	}
@@ -142,12 +150,12 @@ func (h *ChromaHandler) write(w http.ResponseWriter, r *http.Request, upsert boo
 		ids[i] = "s:" + id
 	}
 	if !upsert {
-		old, e := h.Store.Fetch(h.key(r), ids)
+		exists, e := h.Store.HasAny(h.key(r), ids)
 		if e != nil {
 			h.err(w, e)
 			return
 		}
-		if len(old) > 0 {
+		if exists {
 			h.err(w, errors.New("record id already exists"))
 			return
 		}
@@ -234,10 +242,16 @@ func (h *ChromaHandler) Query(w http.ResponseWriter, r *http.Request) {
 	embeds := [][][]float64{}
 	docs := [][]any{}
 	uris := [][]any{}
+	var resultBytes int64
 	for _, v := range q.QueryEmbeddings {
 		res, x := h.Store.QueryWithInfo(h.key(r), vectorChaosQuery(r, vector.Query{Vector: v, TopK: q.NResults, Filter: f}))
 		if x != nil {
 			h.err(w, x)
+			return
+		}
+		resultBytes += vector.ResultBytes(res.Matches)
+		if resultBytes > vector.MaxResultBytes {
+			h.err(w, vector.ErrResultTooLarge)
 			return
 		}
 		stampVectorChaos(w, res)
@@ -408,6 +422,8 @@ func (h *ChromaHandler) err(w http.ResponseWriter, e error) {
 	s := 400
 	if errors.Is(e, vector.ErrCollectionNotFound) {
 		s = 404
+	} else if errors.Is(e, vector.ErrRetentionLimit) {
+		s = http.StatusInsufficientStorage
 	}
 	writeJSON(w, s, map[string]any{"error": e.Error(), "message": e.Error()})
 }

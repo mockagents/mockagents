@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mockagents/mockagents/internal/engine"
+	"github.com/mockagents/mockagents/internal/retention"
 )
 
 // ProtocolOpenAIConversations is the wire-protocol label recorded for the OpenAI
@@ -98,6 +99,9 @@ type conversationState struct {
 	createdAt int64
 	metadata  map[string]any
 	items     []conversationItem
+	budget    *retention.Budget
+	scope     string
+	active    bool
 	// turns counts Responses hops that referenced this conversation, so
 	// turn_number scenarios advance across them (review E-01).
 	turns int
@@ -108,13 +112,6 @@ func (st *conversationState) turnCount() int {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return st.turns
-}
-
-// addTurn records one more Responses turn on this conversation.
-func (st *conversationState) addTurn() {
-	st.mu.Lock()
-	st.turns++
-	st.mu.Unlock()
 }
 
 func (st *conversationState) wire() Conversation {
@@ -129,19 +126,45 @@ func (st *conversationState) wire() Conversation {
 
 // appendItems adds items (assigning ids/objects), evicting the oldest past the
 // cap. It is used both by the items API and by the Responses turn-append.
-func (st *conversationState) appendItems(items []conversationItem) []conversationItem {
+func (st *conversationState) appendItems(items []conversationItem) ([]conversationItem, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	plan := st.planAppendLocked(items)
+	if st.active {
+		if err := st.budget.Adjust(st.scope, plan.delta); err != nil {
+			return nil, err
+		}
+	}
+	st.items = plan.next
+	return plan.added, nil
+}
+
+type conversationAppendPlan struct {
+	added []conversationItem
+	next  []conversationItem
+	delta retention.Usage
+}
+
+func (st *conversationState) planAppendLocked(items []conversationItem) conversationAppendPlan {
 	added := make([]conversationItem, 0, len(items))
 	for _, it := range items {
 		it = normalizeItem(it)
-		st.items = append(st.items, it)
 		added = append(added, it)
 	}
-	if len(st.items) > maxConversationItems {
-		st.items = st.items[len(st.items)-maxConversationItems:]
+	evictCount := max(0, len(st.items)+len(added)-maxConversationItems)
+	evictedOld := min(evictCount, len(st.items))
+	droppedAdded := max(0, evictCount-len(st.items))
+	var delta retention.Usage
+	for _, item := range st.items[:evictedOld] {
+		delta = delta.Sub(conversationItemRetentionUsage(item))
 	}
-	return added
+	for _, item := range added[droppedAdded:] {
+		delta = delta.Add(conversationItemRetentionUsage(item))
+	}
+	next := make([]conversationItem, 0, len(st.items)-evictedOld+len(added)-droppedAdded)
+	next = append(next, st.items[evictedOld:]...)
+	next = append(next, added[droppedAdded:]...)
+	return conversationAppendPlan{added: added, next: next, delta: delta}
 }
 
 func (st *conversationState) listItems() []conversationItem {
@@ -169,24 +192,50 @@ func (st *conversationState) deleteItem(itemID string) bool {
 	for i, it := range st.items {
 		if it.ID == itemID {
 			st.items = append(st.items[:i:i], st.items[i+1:]...)
+			if st.active {
+				st.budget.Release(st.scope, conversationItemRetentionUsage(it))
+			}
 			return true
 		}
 	}
 	return false
 }
 
-func (st *conversationState) setMetadata(md map[string]any) {
+func (st *conversationState) setMetadata(md map[string]any) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	if st.active {
+		delta := retention.Usage{Bytes: retention.EstimateValue(md) - retention.EstimateValue(st.metadata)}
+		if err := st.budget.Adjust(st.scope, delta); err != nil {
+			return err
+		}
+	}
 	st.metadata = md
+	return nil
 }
 
-// messages flattens the conversation's items into engine messages for replay as
-// prior turns, reusing the same item→message mapping as parseResponsesInput.
-func (st *conversationState) messages() []engine.RequestMessage {
+func (st *conversationState) retentionUsageLocked() retention.Usage {
+	usage := retention.Usage{
+		Bytes:         conversationRetentionOverhead + int64(len(st.id)) + retention.EstimateValue(st.metadata),
+		Conversations: 1,
+	}
+	for _, item := range st.items {
+		usage = usage.Add(conversationItemRetentionUsage(item))
+	}
+	return usage
+}
+
+// replayMessages charges the selected item snapshot before flattening its raw
+// JSON into engine messages. Selection, sizing, conversion, and turn count all
+// share the state lock, so a concurrent append cannot create an uncharged or
+// internally inconsistent replay.
+func (st *conversationState) replayMessages(reservation *retention.Reservation) ([]engine.RequestMessage, int, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return conversationItemsToMessages(st.items)
+	if err := reservation.Grow(conversationReplayBytes(st.items)); err != nil {
+		return nil, 0, err
+	}
+	return conversationItemsToMessages(st.items), st.turns, nil
 }
 
 // conversationStore is the in-memory, per-tenant conversation store (bounded
@@ -194,33 +243,57 @@ func (st *conversationState) messages() []engine.RequestMessage {
 // another's conversations. Shared between ConversationsHandler and
 // ResponsesHandler (the Responses `conversation` param reads + appends here).
 type conversationStore struct {
-	mu    sync.Mutex
-	m     map[string]map[string]*conversationState
-	order map[string][]string
+	mu     sync.Mutex
+	m      map[string]map[string]*conversationState
+	order  map[string][]string
+	budget *retention.Budget
 }
 
-func newConversationStore() *conversationStore {
+func newConversationStore(budgets ...*retention.Budget) *conversationStore {
 	return &conversationStore{
-		m:     make(map[string]map[string]*conversationState),
-		order: make(map[string][]string),
+		m:      make(map[string]map[string]*conversationState),
+		order:  make(map[string][]string),
+		budget: selectRetentionBudget(budgets),
 	}
 }
 
-func (s *conversationStore) put(tenant string, st *conversationState) {
+func (s *conversationStore) put(tenant string, st *conversationState) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	byID := s.m[tenant]
 	if byID == nil {
 		byID = make(map[string]*conversationState)
-		s.m[tenant] = byID
 	}
-	byID[st.id] = st
-	s.order[tenant] = append(s.order[tenant], st.id)
-	for len(s.order[tenant]) > maxConversationsPerTenant {
+	var evicted *conversationState
+	if len(s.order[tenant]) >= maxConversationsPerTenant {
+		evicted = byID[s.order[tenant][0]]
+	}
+	if evicted != nil {
+		evicted.mu.Lock()
+		defer evicted.mu.Unlock()
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.budget = s.budget
+	st.scope = tenant
+	delta := st.retentionUsageLocked()
+	if evicted != nil {
+		delta = delta.Sub(evicted.retentionUsageLocked())
+	}
+	if err := s.budget.Adjust(tenant, delta); err != nil {
+		return err
+	}
+	if evicted != nil {
+		evicted.active = false
 		oldest := s.order[tenant][0]
 		s.order[tenant] = s.order[tenant][1:]
 		delete(byID, oldest)
 	}
+	st.active = true
+	s.m[tenant] = byID
+	byID[st.id] = st
+	s.order[tenant] = append(s.order[tenant], st.id)
+	return nil
 }
 
 func (s *conversationStore) get(tenant, id string) (*conversationState, bool) {
@@ -237,6 +310,13 @@ func (s *conversationStore) delete(tenant, id string) bool {
 	if _, ok := byID[id]; !ok {
 		return false
 	}
+	st := byID[id]
+	st.mu.Lock()
+	if st.active {
+		s.budget.Release(tenant, st.retentionUsageLocked())
+		st.active = false
+	}
+	st.mu.Unlock()
 	delete(byID, id)
 	if order := s.order[tenant]; len(order) > 0 {
 		for i, oid := range order {
@@ -269,14 +349,22 @@ func (h *ConversationsHandler) Name() string { return "openai-conversations" }
 
 // Routes returns the Conversations routes mounted through the adapter Registry.
 func (h *ConversationsHandler) Routes() []Route {
+	reserved := func(next http.HandlerFunc) http.HandlerFunc {
+		return withInFlightBudget(h.store.budget, maxDecodeBodyBytes, writeRetentionError, next)
+	}
+	reservedResult := func(next http.HandlerFunc) http.HandlerFunc {
+		return withInFlightBudgetFloor(
+			h.store.budget, 0, retention.DefaultTenantMaxBytes, writeRetentionError, next,
+		)
+	}
 	return []Route{
-		{Pattern: "POST /v1/conversations", Handler: h.HandleCreate},
-		{Pattern: "GET /v1/conversations/{id}", Handler: h.HandleRetrieve},
-		{Pattern: "POST /v1/conversations/{id}", Handler: h.HandleUpdate},
+		{Pattern: "POST /v1/conversations", Handler: reserved(h.HandleCreate)},
+		{Pattern: "GET /v1/conversations/{id}", Handler: reservedResult(h.HandleRetrieve)},
+		{Pattern: "POST /v1/conversations/{id}", Handler: reserved(h.HandleUpdate)},
 		{Pattern: "DELETE /v1/conversations/{id}", Handler: h.HandleDelete},
-		{Pattern: "GET /v1/conversations/{id}/items", Handler: h.HandleListItems},
-		{Pattern: "POST /v1/conversations/{id}/items", Handler: h.HandleCreateItems},
-		{Pattern: "GET /v1/conversations/{id}/items/{item_id}", Handler: h.HandleGetItem},
+		{Pattern: "GET /v1/conversations/{id}/items", Handler: reservedResult(h.HandleListItems)},
+		{Pattern: "POST /v1/conversations/{id}/items", Handler: reserved(h.HandleCreateItems)},
+		{Pattern: "GET /v1/conversations/{id}/items/{item_id}", Handler: reservedResult(h.HandleGetItem)},
 		{Pattern: "DELETE /v1/conversations/{id}/items/{item_id}", Handler: h.HandleDeleteItem},
 	}
 }
@@ -300,9 +388,15 @@ func (h *ConversationsHandler) HandleCreate(w http.ResponseWriter, r *http.Reque
 		metadata:  req.Metadata,
 	}
 	if len(req.Items) > 0 {
-		st.appendItems(req.Items)
+		if _, err := st.appendItems(req.Items); err != nil {
+			writeRetentionError(w, err)
+			return
+		}
 	}
-	h.store.put(tenant, st)
+	if err := h.store.put(tenant, st); err != nil {
+		writeRetentionError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, st.wire())
 }
 
@@ -332,7 +426,10 @@ func (h *ConversationsHandler) HandleUpdate(w http.ResponseWriter, r *http.Reque
 	}
 	defer r.Body.Close()
 	if req.Metadata != nil {
-		st.setMetadata(*req.Metadata)
+		if err := st.setMetadata(*req.Metadata); err != nil {
+			writeRetentionError(w, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, st.wire())
 }
@@ -397,7 +494,11 @@ func (h *ConversationsHandler) HandleCreateItems(w http.ResponseWriter, r *http.
 		writeError(w, http.StatusBadRequest, "invalid_request_error", "items is required and must not be empty")
 		return
 	}
-	added := st.appendItems(req.Items)
+	added, err := st.appendItems(req.Items)
+	if err != nil {
+		writeRetentionError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, itemListEnvelope(added, false))
 }
 

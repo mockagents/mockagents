@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mockagents/mockagents/internal/retention"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -199,6 +200,34 @@ func TestConversation_ItemsCRUD(t *testing.T) {
 	dreq2.SetPathValue("item_id", "nope")
 	rig.conv.HandleDeleteItem(d2, dreq2)
 	assert.Equal(t, http.StatusNotFound, d2.Code)
+}
+
+func TestConversation_ProcessBudgetRejectsItemAtomically(t *testing.T) {
+	limits := retention.DefaultLimits()
+	limits.Bytes = 1_024
+	store := newConversationStore(retention.NewBudget(limits))
+	rig := &convRig{
+		conv:  NewConversationsHandler(store),
+		resp:  NewResponsesHandler(testEngine(responsesAgent()), store),
+		store: store,
+	}
+	conversation := rig.create(t, "", ``)
+
+	large := fmt.Sprintf(`{"items":[{"type":"message","role":"user","content":%q}]}`, strings.Repeat("x", 2_000))
+	req := httptest.NewRequest("POST", "/v1/conversations/"+conversation.ID+"/items", strings.NewReader(large))
+	req.SetPathValue("id", conversation.ID)
+	rec := httptest.NewRecorder()
+	rig.conv.HandleCreateItems(rec, req)
+	assert.Equal(t, http.StatusInsufficientStorage, rec.Code, rec.Body.String())
+	assert.Empty(t, rig.listItems(t, "", conversation.ID), "rejected content must not be retained")
+
+	req = httptest.NewRequest("POST", "/v1/conversations/"+conversation.ID+"/items",
+		strings.NewReader(`{"items":[{"type":"message","role":"user","content":"ok"}]}`))
+	req.SetPathValue("id", conversation.ID)
+	rec = httptest.NewRecorder()
+	rig.conv.HandleCreateItems(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Len(t, rig.listItems(t, "", conversation.ID), 1, "ordinary content remains supported")
 }
 
 func TestConversation_RespondsTurnAccumulatesState(t *testing.T) {
