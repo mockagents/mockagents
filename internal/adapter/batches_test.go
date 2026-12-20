@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,9 +12,59 @@ import (
 	"time"
 
 	"github.com/mockagents/mockagents/internal/engine"
+	"github.com/mockagents/mockagents/internal/retention"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestBatchCommitAccountsRecordMetadataAndFilesAtomically(t *testing.T) {
+	generated := newGeneratedFile("batch_output", "out.jsonl", []byte("result"))
+	state := &batchState{base: Batch{
+		ID: "batch-one", Object: "batch", Endpoint: "/v1/embeddings", InputFileID: "file-input",
+		CompletionWindow: "24h",
+	}, outputFileID: generated.ID}
+	limits := retention.DefaultLimits()
+	limits.Bytes = batchRetentionUsage(state).Bytes + fileRetentionUsage(generated).Bytes + 1
+	budget := retention.NewBudget(limits)
+	files := newFileStore(budget)
+	h := NewBatchesHandler(files, nil)
+	reservation, err := budget.Reserve("", 1)
+	require.NoError(t, err)
+	defer reservation.Release()
+
+	state.base.Metadata = map[string]any{"trace": "metadata"}
+	err = h.commitCreate("", state, []*fileEntry{generated}, reservation)
+	require.ErrorIs(t, err, retention.ErrBudgetExceeded)
+	assert.Empty(t, h.store.m[""], "failed record reservation must preserve the batch store")
+	assert.Empty(t, files.m[""], "failed record reservation must preserve the file store")
+	assert.Equal(t, int64(1), budget.InFlightSnapshot(), "failed commit must keep its reservation active")
+
+	state.base.Metadata = nil
+	require.NoError(t, h.commitCreate("", state, []*fileEntry{generated}, reservation))
+	assert.Same(t, state, h.store.m[""][state.base.ID])
+	assert.Same(t, generated, files.m[""][generated.ID])
+	assert.Equal(t, int64(1), budget.InFlightSnapshot(), "successful commit must preserve live transient usage")
+	reservation.Release()
+	assert.Zero(t, budget.InFlightSnapshot(), "handler return must release transient usage")
+}
+
+func TestBatchResponseRecorderBoundsGeneratedBody(t *testing.T) {
+	recorder := &batchResponseRecorder{limit: 3}
+	_, err := recorder.Write([]byte("four"))
+	assert.True(t, errors.Is(err, retention.ErrBudgetExceeded))
+	assert.True(t, recorder.overflow)
+	assert.Zero(t, recorder.body.Len(), "overflowing result bytes must not be buffered")
+}
+
+func TestBatchInputRejectsOversizedCustomID(t *testing.T) {
+	in := batchInputLine{
+		CustomID: strings.Repeat("x", maxBatchCustomIDBytes+1), Method: http.MethodPost,
+		URL: "/v1/embeddings", Body: json.RawMessage(`{"input":"ok"}`),
+	}
+	reason, ok := validateInputLine(in, "/v1/embeddings", map[string]bool{})
+	assert.False(t, ok)
+	assert.Contains(t, reason, "custom_id exceeds")
+}
 
 // withTenant returns r's context with the tenant id set, as the auth/tenancy
 // middleware would in multi-tenant mode.
@@ -48,8 +99,9 @@ func newBatchTestRig() *batchTestRig {
 func (rig *batchTestRig) uploadInput(t *testing.T, tenant string, lines ...string) string {
 	t.Helper()
 	data := []byte(strings.Join(lines, "\n") + "\n")
-	id := rig.batches.putGeneratedFile(tenant, "batch", "in.jsonl", data)
-	return id
+	entry := newGeneratedFile("batch", "in.jsonl", data)
+	require.NoError(t, rig.files.put(tenant, entry))
+	return entry.ID
 }
 
 func chatLine(customID, content string) string {
@@ -252,8 +304,9 @@ func TestBatch_UnsupportedEndpoint(t *testing.T) {
 
 func TestBatch_EmptyInput(t *testing.T) {
 	rig := newBatchTestRig()
-	id := rig.batches.putGeneratedFile("", "batch", "empty.jsonl", []byte("\n\n  \n"))
-	rec := rig.create(t, "", id, "/v1/chat/completions", nil)
+	entry := newGeneratedFile("batch", "empty.jsonl", []byte("\n\n  \n"))
+	require.NoError(t, rig.files.put("", entry))
+	rec := rig.create(t, "", entry.ID, "/v1/chat/completions", nil)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "no requests")
 }

@@ -530,7 +530,9 @@ func registerVectorCollections(results []*config.VectorCollectionLoadResult, log
 			continue
 		}
 		name := vector.ScopedCollectionName(def.Metadata.TenantID, def.Metadata.Name)
-		if err := store.CreateCollection(name, def.Spec.Dimension, vector.Metric(strings.ToLower(def.Spec.Metric))); err != nil {
+		if err := store.CreateCollectionForScope(
+			def.Metadata.TenantID, name, def.Spec.Dimension, vector.Metric(strings.ToLower(def.Spec.Metric)),
+		); err != nil {
 			logger.Warn("skipping vector collection", "file", result.FilePath, "error", err)
 			continue
 		}

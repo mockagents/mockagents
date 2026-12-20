@@ -10,8 +10,27 @@ import (
 	"testing"
 
 	"github.com/mockagents/mockagents/internal/engine"
+	"github.com/mockagents/mockagents/internal/retention"
 	"github.com/mockagents/mockagents/internal/vector"
 )
+
+func TestQdrantRetentionLimitIsInsufficientStorage(t *testing.T) {
+	limits := retention.DefaultLimits()
+	limits.Collections = 0
+	store := &vector.Store{}
+	store.SetRetentionBudget(retention.NewBudget(limits))
+	handler := NewQdrantHandler(store)
+	req := httptest.NewRequest(http.MethodPut, "/collections/docs", bytes.NewBufferString(`{"vectors":{"size":2,"distance":"Cosine"}}`))
+	req.SetPathValue("collection", "docs")
+	rec := httptest.NewRecorder()
+	handler.CreateCollection(rec, req)
+	if rec.Code != http.StatusInsufficientStorage {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if got := store.Collections(); len(got) != 0 {
+		t.Fatalf("rejected collection was retained: %+v", got)
+	}
+}
 
 func TestQdrantEuclidWireDistanceAndThreshold(t *testing.T) {
 	mux := qdrantMux()

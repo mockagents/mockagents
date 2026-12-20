@@ -3,14 +3,28 @@ package adapter
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/mockagents/mockagents/internal/retention"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type readSpy struct {
+	read bool
+	data *bytes.Reader
+}
+
+func (s *readSpy) Read(p []byte) (int, error) {
+	s.read = true
+	return s.data.Read(p)
+}
+
+func (s *readSpy) Close() error { return nil }
 
 // uploadFile posts a multipart file upload to the FilesHandler and returns the
 // recorder. A blank purpose omits the field entirely (to exercise the missing
@@ -73,6 +87,54 @@ func TestFiles_UploadRoundTrip(t *testing.T) {
 	h.HandleContent(crr, creq)
 	require.Equal(t, http.StatusOK, crr.Code)
 	assert.Equal(t, content, crr.Body.Bytes())
+}
+
+func TestFiles_ProcessBudgetRejectsWithoutRetention(t *testing.T) {
+	limits := retention.DefaultLimits()
+	limits.Bytes = 1
+	store := newFileStore(retention.NewBudget(limits))
+	h := NewFilesHandler(store)
+
+	rec := uploadFile(t, h, "payload.jsonl", "batch", []byte("x"), true)
+	assert.Equal(t, http.StatusInsufficientStorage, rec.Code, rec.Body.String())
+	assert.Empty(t, store.list(""), "a rejected upload must not remain reachable")
+}
+
+func TestFiles_InFlightBudgetRejectsBeforeMultipartParsing(t *testing.T) {
+	limits := retention.DefaultLimits()
+	limits.Bytes = 4
+	store := newFileStore(retention.NewBudget(limits))
+	h := NewFilesHandler(store)
+	body := &readSpy{data: bytes.NewReader([]byte("12345"))}
+	req := httptest.NewRequest(http.MethodPost, "/v1/files", body)
+	req.ContentLength = 5
+	rec := httptest.NewRecorder()
+
+	h.Routes()[0].Handler(rec, req)
+
+	assert.Equal(t, http.StatusInsufficientStorage, rec.Code, rec.Body.String())
+	assert.False(t, body.read, "reservation rejection must precede multipart parsing")
+	assert.Zero(t, store.budget.InFlightSnapshot(), "failed reservation must not leak capacity")
+}
+
+func TestFiles_DeletedCapacityIsReusableAcrossTenants(t *testing.T) {
+	first := &fileEntry{ID: "one", Filename: "one.jsonl", data: []byte("payload")}
+	limits := retention.DefaultLimits()
+	limits.Bytes = fileRetentionUsage(first).Bytes
+	store := newFileStore(retention.NewBudget(limits))
+	if err := store.put("tenant-a", first); err != nil {
+		t.Fatal(err)
+	}
+	second := &fileEntry{ID: "two", Filename: "two.jsonl", data: []byte("payload")}
+	if err := store.put("tenant-b", second); !errors.Is(err, retention.ErrBudgetExceeded) {
+		t.Fatalf("second tenant error = %v, want ErrBudgetExceeded", err)
+	}
+	if !store.delete("tenant-a", first.ID) {
+		t.Fatal("first file was not deleted")
+	}
+	if err := store.put("tenant-b", second); err != nil {
+		t.Fatalf("deleted capacity was not reusable: %v", err)
+	}
 }
 
 func TestFiles_UploadMissingPurpose(t *testing.T) {

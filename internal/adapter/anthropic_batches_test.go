@@ -3,11 +3,14 @@ package adapter
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/mockagents/mockagents/internal/retention"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,6 +28,33 @@ func newAnthropicBatchTestRig() *anthropicBatchTestRig {
 	return &anthropicBatchTestRig{
 		messages: h,
 		batches:  NewAnthropicBatchesHandler(h.HandleMessages),
+	}
+}
+
+func TestAnthropicBatches_ProcessBudgetRejectsResultsAtomically(t *testing.T) {
+	first := &anthropicBatchState{
+		base: AnthropicBatch{ID: "one"}, results: []byte("result"), customIDs: []string{"request"}, resultsURL: "/one",
+	}
+	limits := retention.DefaultLimits()
+	limits.Bytes = anthropicBatchRetentionUsage(first).Bytes
+	store := newAnthropicBatchStore(retention.NewBudget(limits))
+	if err := store.put("tenant-a", first); err != nil {
+		t.Fatal(err)
+	}
+	second := &anthropicBatchState{
+		base: AnthropicBatch{ID: "two"}, results: []byte("result"), customIDs: []string{"request"}, resultsURL: "/two",
+	}
+	if err := store.put("tenant-b", second); !errors.Is(err, retention.ErrBudgetExceeded) {
+		t.Fatalf("second batch error = %v, want ErrBudgetExceeded", err)
+	}
+	if _, ok := store.get("tenant-b", second.base.ID); ok {
+		t.Fatal("rejected batch remained reachable")
+	}
+	if !store.delete("tenant-a", first.base.ID) {
+		t.Fatal("first batch was not deleted")
+	}
+	if err := store.put("tenant-b", second); err != nil {
+		t.Fatalf("deleted results capacity was not reusable: %v", err)
 	}
 }
 
@@ -186,6 +216,7 @@ func TestAnthropicBatch_Validation(t *testing.T) {
 	}{
 		{"empty", nil},
 		{"missing custom_id", []anthropicBatchRequestItem{batchItem("", msgParams("x"))}},
+		{"oversized custom_id", []anthropicBatchRequestItem{batchItem(strings.Repeat("x", maxBatchCustomIDBytes+1), msgParams("x"))}},
 		{"missing params", []anthropicBatchRequestItem{{CustomID: "a"}}},
 		{"duplicate custom_id", []anthropicBatchRequestItem{
 			batchItem("dup", msgParams("a")),

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mockagents/mockagents/internal/engine"
+	"github.com/mockagents/mockagents/internal/retention"
 )
 
 // ProtocolAnthropicBatches is the wire-protocol label recorded for the Anthropic
@@ -33,7 +34,8 @@ const (
 	// Anthropic's per-batch cap and keeping the eager in-memory processing bounded.
 	maxAnthropicBatchRequests = 100000
 	// maxAnthropicBatchesPerTenant bounds stored batches per tenant (FIFO eviction).
-	maxAnthropicBatchesPerTenant = 256
+	maxAnthropicBatchesPerTenant       = 256
+	anthropicBatchRequestIndexOverhead = int64(maxAnthropicBatchRequests * 64)
 	// anthropicBatchExpiryWindow is the fixed expires_at offset (Anthropic batch
 	// results are retained 29 days). The mock never actually expires them; this
 	// only populates the wire field.
@@ -210,33 +212,62 @@ func (st *anthropicBatchState) hasEnded(now time.Time) bool {
 // anthropicBatchStore is the in-memory, per-tenant batch store (bounded FIFO),
 // mirroring batchStore's isolation so one tenant never lists another's batches.
 type anthropicBatchStore struct {
-	mu    sync.Mutex
-	m     map[string]map[string]*anthropicBatchState
-	order map[string][]string
+	mu     sync.Mutex
+	m      map[string]map[string]*anthropicBatchState
+	order  map[string][]string
+	budget *retention.Budget
 }
 
-func newAnthropicBatchStore() *anthropicBatchStore {
+func newAnthropicBatchStore(budgets ...*retention.Budget) *anthropicBatchStore {
 	return &anthropicBatchStore{
-		m:     make(map[string]map[string]*anthropicBatchState),
-		order: make(map[string][]string),
+		m:      make(map[string]map[string]*anthropicBatchState),
+		order:  make(map[string][]string),
+		budget: selectRetentionBudget(budgets),
 	}
 }
 
-func (s *anthropicBatchStore) put(tenant string, st *anthropicBatchState) {
+func (s *anthropicBatchStore) put(tenant string, st *anthropicBatchState) error {
+	return s.putReserved(tenant, st, nil)
+}
+
+func (s *anthropicBatchStore) putReserved(
+	tenant string,
+	st *anthropicBatchState,
+	reservation *retention.Reservation,
+) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	byID := s.m[tenant]
 	if byID == nil {
 		byID = make(map[string]*anthropicBatchState)
-		s.m[tenant] = byID
 	}
-	byID[st.base.ID] = st
-	s.order[tenant] = append(s.order[tenant], st.base.ID)
-	for len(s.order[tenant]) > maxAnthropicBatchesPerTenant {
+	delta := anthropicBatchRetentionUsage(st)
+	if old, exists := byID[st.base.ID]; exists {
+		delta = delta.Sub(anthropicBatchRetentionUsage(old))
+	} else if len(s.order[tenant]) >= maxAnthropicBatchesPerTenant {
 		oldest := s.order[tenant][0]
-		s.order[tenant] = s.order[tenant][1:]
-		delete(byID, oldest)
+		delta = delta.Sub(anthropicBatchRetentionUsage(byID[oldest]))
 	}
+	var err error
+	if reservation != nil {
+		err = reservation.Commit(delta)
+	} else {
+		err = s.budget.Adjust(tenant, delta)
+	}
+	if err != nil {
+		return err
+	}
+	if _, exists := byID[st.base.ID]; !exists {
+		if len(s.order[tenant]) >= maxAnthropicBatchesPerTenant {
+			oldest := s.order[tenant][0]
+			s.order[tenant] = s.order[tenant][1:]
+			delete(byID, oldest)
+		}
+		s.order[tenant] = append(s.order[tenant], st.base.ID)
+	}
+	s.m[tenant] = byID
+	byID[st.base.ID] = st
+	return nil
 }
 
 func (s *anthropicBatchStore) get(tenant, id string) (*anthropicBatchState, bool) {
@@ -253,6 +284,7 @@ func (s *anthropicBatchStore) delete(tenant, id string) bool {
 	if _, ok := byID[id]; !ok {
 		return false
 	}
+	state := byID[id]
 	delete(byID, id)
 	if order := s.order[tenant]; len(order) > 0 {
 		for i, oid := range order {
@@ -262,6 +294,7 @@ func (s *anthropicBatchStore) delete(tenant, id string) bool {
 			}
 		}
 	}
+	s.budget.Release(tenant, anthropicBatchRetentionUsage(state))
 	return true
 }
 
@@ -297,8 +330,8 @@ type AnthropicBatchesHandler struct {
 
 // NewAnthropicBatchesHandler builds a handler that replays batched requests
 // through messages (the live POST /v1/messages handler).
-func NewAnthropicBatchesHandler(messages http.HandlerFunc) *AnthropicBatchesHandler {
-	return &AnthropicBatchesHandler{messages: messages, store: newAnthropicBatchStore()}
+func NewAnthropicBatchesHandler(messages http.HandlerFunc, budgets ...*retention.Budget) *AnthropicBatchesHandler {
+	return &AnthropicBatchesHandler{messages: messages, store: newAnthropicBatchStore(budgets...)}
 }
 
 // Name identifies this adapter in logs and diagnostics.
@@ -306,13 +339,26 @@ func (h *AnthropicBatchesHandler) Name() string { return "anthropic-batches" }
 
 // Routes returns the Message Batches routes mounted through the adapter Registry.
 func (h *AnthropicBatchesHandler) Routes() []Route {
+	reservedResults := withInFlightBudgetFloor(
+		h.store.budget, 0, maxBatchResultBytes,
+		func(w http.ResponseWriter, err error) {
+			writeAnthropicError(w, http.StatusInsufficientStorage, "api_error", err.Error())
+		},
+		h.HandleResults,
+	)
 	return []Route{
-		{Pattern: "POST /v1/messages/batches", Handler: h.HandleCreate},
+		{Pattern: "POST /v1/messages/batches", Handler: withInFlightBudget(
+			h.store.budget, maxDecodeBodyBytes,
+			func(w http.ResponseWriter, err error) {
+				writeAnthropicError(w, http.StatusInsufficientStorage, "api_error", err.Error())
+			},
+			h.HandleCreate,
+		)},
 		{Pattern: "GET /v1/messages/batches", Handler: h.HandleList},
 		{Pattern: "GET /v1/messages/batches/{id}", Handler: h.HandleRetrieve},
 		{Pattern: "POST /v1/messages/batches/{id}/cancel", Handler: h.HandleCancel},
 		{Pattern: "DELETE /v1/messages/batches/{id}", Handler: h.HandleDelete},
-		{Pattern: "GET /v1/messages/batches/{id}/results", Handler: h.HandleResults},
+		{Pattern: "GET /v1/messages/batches/{id}/results", Handler: reservedResults},
 	}
 }
 
@@ -347,11 +393,39 @@ func (h *AnthropicBatchesHandler) HandleCreate(w http.ResponseWriter, r *http.Re
 		writeAnthropicError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return
 	}
+	processingBytes := 2*maxBatchResultBytes + anthropicBatchRequestIndexOverhead
+	reservation := requestReservation(r)
+	if reservation == nil {
+		for _, item := range req.Requests {
+			processingBytes += int64(len(item.CustomID) + len(item.Params))
+		}
+		reservation, err = h.store.budget.Reserve(tenant, processingBytes)
+		if err != nil {
+			writeAnthropicError(w, http.StatusInsufficientStorage, "api_error", err.Error())
+			return
+		}
+		defer reservation.Release()
+	} else if err := reservation.Grow(processingBytes); err != nil {
+		writeAnthropicError(w, http.StatusInsufficientStorage, "api_error", err.Error())
+		return
+	}
 
 	// Process the whole batch eagerly: deterministic and fast, so the work is
 	// done before the create response returns and every later poll/results read
 	// just serves the stored result.
-	results, succeeded, errored := h.process(tenant, req.Requests)
+	results, succeeded, errored, processErr := h.process(r.Context(), tenant, req.Requests)
+	if processErr != nil {
+		if errors.Is(processErr, retention.ErrBudgetExceeded) {
+			writeAnthropicError(w, http.StatusInsufficientStorage, "api_error", processErr.Error())
+			return
+		}
+		if errors.Is(processErr, context.Canceled) || errors.Is(processErr, context.DeadlineExceeded) {
+			writeAnthropicError(w, http.StatusRequestTimeout, "api_error", "batch processing canceled")
+			return
+		}
+		writeAnthropicError(w, http.StatusInternalServerError, "api_error", processErr.Error())
+		return
+	}
 
 	now := time.Now()
 	id := "msgbatch_" + generateID()
@@ -375,7 +449,10 @@ func (h *AnthropicBatchesHandler) HandleCreate(w http.ResponseWriter, r *http.Re
 		customIDs:  customIDs,
 		resultsURL: batchResultsURL(r, id),
 	}
-	h.store.put(tenant, st)
+	if err := h.store.putReserved(tenant, st, reservation); err != nil {
+		writeAnthropicError(w, http.StatusInsufficientStorage, "api_error", err.Error())
+		return
+	}
 
 	writeJSON(w, http.StatusOK, st.render(now))
 }
@@ -489,10 +566,20 @@ func (h *AnthropicBatchesHandler) HandleResults(w http.ResponseWriter, r *http.R
 
 // process replays every request's params through /v1/messages, returning the
 // results JSONL and the succeeded/errored tallies.
-func (h *AnthropicBatchesHandler) process(tenant string, requests []anthropicBatchRequestItem) (results []byte, succeeded, errored int) {
+func (h *AnthropicBatchesHandler) process(
+	ctx context.Context,
+	tenant string,
+	requests []anthropicBatchRequestItem,
+) (results []byte, succeeded, errored int, err error) {
 	var buf bytes.Buffer
 	for _, item := range requests {
-		status, body := h.dispatch(tenant, item.Params)
+		if err := ctx.Err(); err != nil {
+			return nil, succeeded, errored, err
+		}
+		status, body, dispatchErr := h.dispatch(ctx, tenant, item.Params)
+		if dispatchErr != nil {
+			return nil, succeeded, errored, dispatchErr
+		}
 		line := anthropicBatchResultLine{CustomID: item.CustomID}
 		if status/100 == 2 {
 			line.Result = anthropicBatchResult{Type: "succeeded", Message: body}
@@ -501,40 +588,56 @@ func (h *AnthropicBatchesHandler) process(tenant string, requests []anthropicBat
 			line.Result = anthropicBatchResult{Type: "errored", Error: body}
 			errored++
 		}
-		writeJSONL(&buf, line)
+		if err := writeJSONLBounded(&buf, 0, line); err != nil {
+			return nil, succeeded, errored, err
+		}
 	}
-	return buf.Bytes(), succeeded, errored
+	return buf.Bytes(), succeeded, errored, nil
 }
 
 // dispatch replays one request's params through the live /v1/messages handler
 // and returns its HTTP status and (whitespace-trimmed) JSON body. Routing through
 // the real handler guarantees a batched request is identical to the synchronous
-// one. The sub-request runs on a detached context carrying only the tenant (so a
-// client disconnect mid-create can't abort the batch) and a fresh RequestMeta (so
-// it never clobbers the batch's own log annotation). A placeholder API key is set
-// because /v1/messages enforces an inline key — the batch itself is already
-// authorized, so its replayed requests inherit that authorization.
-func (h *AnthropicBatchesHandler) dispatch(tenant string, params json.RawMessage) (int, json.RawMessage) {
+// one. The sub-request context carries only tenant and cancellation (so it cannot
+// clobber the batch's RequestMeta, but disconnects stop work). A placeholder API
+// key is set because /v1/messages enforces an inline key — the batch itself is
+// already authorized, so its replayed requests inherit that authorization.
+func (h *AnthropicBatchesHandler) dispatch(
+	ctx context.Context,
+	tenant string,
+	params json.RawMessage,
+) (int, json.RawMessage, error) {
 	// Batched requests can never stream: an SSE response would write event text
 	// into the captured body and break the JSONL framing (and the real Batch API
 	// rejects streaming too). Force stream off before dispatching.
 	body := disableStreaming(params)
-	ctx := engine.WithTenantID(context.Background(), tenant)
-	subReq, err := http.NewRequestWithContext(ctx, http.MethodPost, "/v1/messages", bytes.NewReader(body))
+	subCtx, cancel := context.WithCancel(engine.WithTenantID(context.Background(), tenant))
+	stopCancel := context.AfterFunc(ctx, cancel)
+	defer func() {
+		stopCancel()
+		cancel()
+	}()
+	subReq, err := http.NewRequestWithContext(subCtx, http.MethodPost, "/v1/messages", bytes.NewReader(body))
 	if err != nil {
 		b, _ := json.Marshal(anthropicErrorEnvelope{
 			Type:  "error",
 			Error: anthropicErrorBody{Type: "api_error", Message: "could not build sub-request"},
 		})
-		return http.StatusInternalServerError, b
+		return http.StatusInternalServerError, b, nil
 	}
 	subReq.Header.Set("Content-Type", "application/json")
 	subReq.Header.Set("X-Api-Key", "mockagents-batch")
 	subReq.ContentLength = int64(len(body))
 	subReq, _ = engine.WithRequestMeta(subReq)
 
-	rec := &batchResponseRecorder{}
+	rec := &batchResponseRecorder{limit: maxBatchResultBytes}
 	serveSubrequest(h.SubrequestMiddleware, h.messages, rec, subReq)
+	if rec.overflow {
+		return 0, nil, errBatchResultTooLarge
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, nil, err
+	}
 
 	status := rec.status
 	if status == 0 {
@@ -548,7 +651,7 @@ func (h *AnthropicBatchesHandler) dispatch(tenant string, params json.RawMessage
 	if len(out) == 0 {
 		out = json.RawMessage("null")
 	}
-	return status, out
+	return status, out, nil
 }
 
 // --- helpers ---
@@ -566,6 +669,9 @@ func validateAnthropicBatch(requests []anthropicBatchRequestItem) (reason string
 	for _, it := range requests {
 		if it.CustomID == "" {
 			return "each request requires a custom_id", false
+		}
+		if len(it.CustomID) > maxBatchCustomIDBytes {
+			return fmt.Sprintf("custom_id exceeds the limit of %d bytes", maxBatchCustomIDBytes), false
 		}
 		if seen[it.CustomID] {
 			return fmt.Sprintf("duplicate custom_id %q; custom_id values must be unique within a batch", it.CustomID), false

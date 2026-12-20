@@ -24,11 +24,19 @@ func NewPineconeHandler(store *vector.Store) *PineconeHandler {
 }
 func (h *PineconeHandler) Name() string { return "pinecone" }
 func (h *PineconeHandler) Routes() []Route {
+	reserved := func(next http.HandlerFunc) http.HandlerFunc {
+		return withInFlightBudget(h.Store.RetentionBudget(), maxDecodeBodyBytes,
+			func(w http.ResponseWriter, err error) { h.writeError(w, err) }, next)
+	}
+	reservedResult := func(next http.HandlerFunc) http.HandlerFunc {
+		return withInFlightBudgetFloor(h.Store.RetentionBudget(), maxDecodeBodyBytes, 7*vector.MaxResultBytes,
+			func(w http.ResponseWriter, err error) { h.writeError(w, err) }, next)
+	}
 	return []Route{
-		{Pattern: "POST /pinecone/{index}/vectors/upsert", Handler: h.Upsert},
-		{Pattern: "POST /pinecone/{index}/query", Handler: h.Query},
-		{Pattern: "GET /pinecone/{index}/vectors/fetch", Handler: h.Fetch},
-		{Pattern: "POST /pinecone/{index}/vectors/delete", Handler: h.Delete},
+		{Pattern: "POST /pinecone/{index}/vectors/upsert", Handler: reserved(h.Upsert)},
+		{Pattern: "POST /pinecone/{index}/query", Handler: reservedResult(h.Query)},
+		{Pattern: "GET /pinecone/{index}/vectors/fetch", Handler: reservedResult(h.Fetch)},
+		{Pattern: "POST /pinecone/{index}/vectors/delete", Handler: reserved(h.Delete)},
 		{Pattern: "POST /pinecone/{index}/describe_index_stats", Handler: h.DescribeIndexStats},
 	}
 }
@@ -115,10 +123,7 @@ func (h *PineconeHandler) Query(w http.ResponseWriter, r *http.Request) {
 			item["metadata"] = match.Metadata
 		}
 		if req.IncludeValues {
-			points, _ := h.Store.Fetch(key, []string{match.ID})
-			if len(points) == 1 {
-				item["values"] = points[0].Vector
-			}
+			item["values"] = match.Vector
 		}
 		matches[i] = item
 	}
@@ -211,7 +216,9 @@ func (h *PineconeHandler) namespaceKey(r *http.Request, namespace string, create
 	if err != nil {
 		return "", err
 	}
-	if err := h.Store.CreateCollection(key, cfg.Dimension, cfg.Metric); err != nil && !errors.Is(err, vector.ErrCollectionExists) {
+	if err := h.Store.CreateCollectionForScope(
+		engine.TenantIDFromContext(r.Context()), key, cfg.Dimension, cfg.Metric,
+	); err != nil && !errors.Is(err, vector.ErrCollectionExists) {
 		return "", err
 	}
 	return key, nil
@@ -223,10 +230,14 @@ func (h *PineconeHandler) stamp(r *http.Request) {
 }
 func (h *PineconeHandler) writeError(w http.ResponseWriter, err error) {
 	status := http.StatusBadRequest
+	code := "INVALID_ARGUMENT"
 	if errors.Is(err, vector.ErrCollectionNotFound) {
 		status = http.StatusNotFound
+	} else if errors.Is(err, vector.ErrRetentionLimit) {
+		status = http.StatusInsufficientStorage
+		code = "RESOURCE_EXHAUSTED"
 	}
-	writeJSON(w, status, map[string]any{"code": "INVALID_ARGUMENT", "message": err.Error()})
+	writeJSON(w, status, map[string]any{"code": code, "message": err.Error()})
 }
 
 func pineconeFilter(in map[string]any) (map[string]any, error) {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mockagents/mockagents/internal/engine"
+	"github.com/mockagents/mockagents/internal/retention"
 )
 
 // ProtocolOpenAIFiles is the wire-protocol label recorded for the OpenAI Files
@@ -53,37 +54,82 @@ type fileEntry struct {
 // (the same isolation the agent registry enforces). The zero value is not
 // usable — construct with newFileStore.
 type fileStore struct {
-	mu    sync.Mutex
-	m     map[string]map[string]*fileEntry // tenant -> id -> entry
-	order map[string][]string              // tenant -> insertion order (FIFO)
+	mu     sync.Mutex
+	m      map[string]map[string]*fileEntry // tenant -> id -> entry
+	order  map[string][]string              // tenant -> insertion order (FIFO)
+	budget *retention.Budget
 }
 
-func newFileStore() *fileStore {
+func newFileStore(budgets ...*retention.Budget) *fileStore {
 	return &fileStore{
-		m:     make(map[string]map[string]*fileEntry),
-		order: make(map[string][]string),
+		m:      make(map[string]map[string]*fileEntry),
+		order:  make(map[string][]string),
+		budget: selectRetentionBudget(budgets),
 	}
 }
 
 // put stores e for tenant, evicting the tenant's oldest file once the per-tenant
 // cap is exceeded so a long-lived mock can't grow without bound.
-func (s *fileStore) put(tenant string, e *fileEntry) {
+func (s *fileStore) put(tenant string, e *fileEntry) error {
+	return s.putMany(tenant, []*fileEntry{e})
+}
+
+// putMany applies a batch of generated files atomically so a capacity failure
+// cannot leave a batch referencing only some of its output files.
+func (s *fileStore) putMany(tenant string, entries []*fileEntry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	plan := s.planPutManyLocked(tenant, entries)
+	if err := s.budget.Adjust(tenant, plan.delta); err != nil {
+		return err
+	}
+	s.applyPlanLocked(tenant, plan)
+	return nil
+}
+
+type fileStorePlan struct {
+	byID  map[string]*fileEntry
+	order []string
+	delta retention.Usage
+}
+
+func (s *fileStore) planPutManyLocked(tenant string, entries []*fileEntry) fileStorePlan {
 	byID := s.m[tenant]
-	if byID == nil {
-		byID = make(map[string]*fileEntry)
-		s.m[tenant] = byID
+	nextByID := make(map[string]*fileEntry, len(byID)+len(entries))
+	for id, entry := range byID {
+		nextByID[id] = entry
 	}
-	if _, exists := byID[e.ID]; !exists {
-		s.order[tenant] = append(s.order[tenant], e.ID)
-		for len(s.order[tenant]) > maxFilesPerTenant {
-			oldest := s.order[tenant][0]
-			s.order[tenant] = s.order[tenant][1:]
-			delete(byID, oldest)
+	nextOrder := append([]string(nil), s.order[tenant]...)
+	for _, entry := range entries {
+		if entry == nil {
+			continue
 		}
+		if _, exists := nextByID[entry.ID]; !exists {
+			nextOrder = append(nextOrder, entry.ID)
+		}
+		nextByID[entry.ID] = entry
 	}
-	byID[e.ID] = e
+	for len(nextOrder) > maxFilesPerTenant {
+		oldest := nextOrder[0]
+		nextOrder = nextOrder[1:]
+		delete(nextByID, oldest)
+	}
+	oldUsage := fileMapRetentionUsage(byID)
+	newUsage := fileMapRetentionUsage(nextByID)
+	return fileStorePlan{byID: nextByID, order: nextOrder, delta: newUsage.Sub(oldUsage)}
+}
+
+func (s *fileStore) applyPlanLocked(tenant string, plan fileStorePlan) {
+	s.m[tenant] = plan.byID
+	s.order[tenant] = plan.order
+}
+
+func fileMapRetentionUsage(entries map[string]*fileEntry) retention.Usage {
+	var usage retention.Usage
+	for _, entry := range entries {
+		usage = usage.Add(fileRetentionUsage(entry))
+	}
+	return usage
 }
 
 // get returns the file for (tenant, id) and whether it was found.
@@ -121,6 +167,7 @@ func (s *fileStore) delete(tenant, id string) bool {
 	if _, ok := byID[id]; !ok {
 		return false
 	}
+	entry := byID[id]
 	delete(byID, id)
 	if order := s.order[tenant]; len(order) > 0 {
 		for i, oid := range order {
@@ -130,6 +177,7 @@ func (s *fileStore) delete(tenant, id string) bool {
 			}
 		}
 	}
+	s.budget.Release(tenant, fileRetentionUsage(entry))
 	return true
 }
 
@@ -180,7 +228,9 @@ func (h *FilesHandler) Name() string { return "openai-files" }
 // Routes returns the Files routes mounted through the adapter Registry.
 func (h *FilesHandler) Routes() []Route {
 	return []Route{
-		{Pattern: "POST /v1/files", Handler: h.HandleUpload},
+		{Pattern: "POST /v1/files", Handler: withInFlightBudgetFactor(
+			h.store.budget, maxFileBytes+(1<<20), 0, 2, writeRetentionError, h.HandleUpload,
+		)},
 		{Pattern: "GET /v1/files", Handler: h.HandleList},
 		{Pattern: "GET /v1/files/{id}", Handler: h.HandleRetrieve},
 		{Pattern: "GET /v1/files/{id}/content", Handler: h.HandleContent},
@@ -254,7 +304,10 @@ func (h *FilesHandler) HandleUpload(w http.ResponseWriter, r *http.Request) {
 		Purpose:   purpose,
 		data:      data,
 	}
-	h.store.put(tenant, e)
+	if err := h.store.put(tenant, e); err != nil {
+		writeRetentionError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, e.wire())
 }
 
