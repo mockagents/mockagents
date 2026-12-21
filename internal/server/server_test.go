@@ -417,14 +417,33 @@ func TestServer_GracefulShutdown(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// TestReloadAgent_GatedInMultiTenant covers F-HD-001: in multi-tenant mode
-// the reload route is now behind RequireRole(Editor), so an anonymous
-// caller is refused (401) while an admin (editor+) still reloads.
+// TestReloadAgent_GatedInMultiTenant covers both the route floor and the
+// ownership boundary: editors may reload their own tenant's agents, while a
+// shared global agent requires the platform role.
 func TestReloadAgent_GatedInMultiTenant(t *testing.T) {
-	// A global agent (no tenant_id) so the on-disk file's empty tenant
-	// matches the registered one (F-HD-002 tenant match).
 	global := testFullAgent("gate-bot", "gate-model")
-	_, addr, adminKey := setupTenantServer(t, global)
+	global.Spec.Behavior.Chaos = &types.ChaosConfig{
+		Errors: &types.ChaosErrorConfig{FailFirst: 1, StatusCode: http.StatusServiceUnavailable},
+	}
+	tenantAgent := testFullAgent("tenant-bot", "tenant-model")
+	tenantAgent.Metadata.TenantID = "ten_acme"
+	srv, addr, adminKey := setupTenantServer(t, global, tenantAgent)
+
+	admin, err := srv.config.TenancyStore.Resolve(t.Context(), adminKey)
+	require.NoError(t, err)
+	editorKey, err := srv.config.TenancyStore.CreateAPIKey(t.Context(), admin.TenantID, "editor", tenancy.RoleEditor)
+	require.NoError(t, err)
+	platformKey, err := srv.config.TenancyStore.CreateAPIKey(t.Context(), admin.TenantID, "platform", tenancy.RolePlatform)
+	require.NoError(t, err)
+
+	// setupTenantServer's generic fixture omits ownership metadata. Restore it
+	// here so a legitimate tenant-owned reload exercises the same owner check as
+	// a production file.
+	require.NoError(t, os.WriteFile(
+		filepath.Join(srv.config.AgentsDir, "tenant-bot.yaml"),
+		[]byte(yamlWithTenant("tenant-bot", "tenant-model", admin.TenantID)),
+		0o644,
+	))
 
 	// Anonymous reload → 401 (the route is gated now).
 	req, _ := http.NewRequest("POST", addr+"/api/v1/agents/gate-bot/reload", nil)
@@ -433,11 +452,32 @@ func TestReloadAgent_GatedInMultiTenant(t *testing.T) {
 	resp.Body.Close()
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode, "anonymous reload must be 401")
 
-	// Admin (editor+) reload still works.
+	// Consume the global agent's fail-first allowance before the denied reload.
+	require.NotNil(t, engine.AsChaosError(srv.engine.Chaos.Before(t.Context(), global)))
+
+	// An editor can see the global fallback but cannot mutate or reset it.
 	req2, _ := http.NewRequest("POST", addr+"/api/v1/agents/gate-bot/reload", nil)
-	req2.Header.Set("Authorization", "Bearer "+adminKey)
+	req2.Header.Set("Authorization", "Bearer "+editorKey.Plaintext)
 	resp2, err := http.DefaultClient.Do(req2)
 	require.NoError(t, err)
 	resp2.Body.Close()
-	assert.Equal(t, http.StatusOK, resp2.StatusCode, "admin reload should succeed")
+	assert.Equal(t, http.StatusNotFound, resp2.StatusCode, "editor must not reload a global agent")
+	assert.NoError(t, srv.engine.Chaos.Before(t.Context(), global),
+		"denied global reload must not reset shared fail-first state")
+
+	// The same editor retains legitimate reload access to its tenant-owned agent.
+	req3, _ := http.NewRequest("POST", addr+"/api/v1/agents/tenant-bot/reload", nil)
+	req3.Header.Set("Authorization", "Bearer "+editorKey.Plaintext)
+	resp3, err := http.DefaultClient.Do(req3)
+	require.NoError(t, err)
+	resp3.Body.Close()
+	assert.Equal(t, http.StatusOK, resp3.StatusCode, "editor should reload its tenant-owned agent")
+
+	// A platform operator can still reload the shared global definition.
+	req4, _ := http.NewRequest("POST", addr+"/api/v1/agents/gate-bot/reload", nil)
+	req4.Header.Set("Authorization", "Bearer "+platformKey.Plaintext)
+	resp4, err := http.DefaultClient.Do(req4)
+	require.NoError(t, err)
+	resp4.Body.Close()
+	assert.Equal(t, http.StatusOK, resp4.StatusCode, "platform reload of global agent should succeed")
 }

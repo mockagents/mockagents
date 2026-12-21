@@ -99,6 +99,14 @@ self-escalate. Roles gate the control-plane routes:
 | `GET  /api/v1/tenants`                    | platform |
 | `POST /api/v1/tenants`, `DELETE ...`      | platform |
 
+Agent reload has an additional ownership check beyond the role floor. An
+`editor` (or higher tenant role) may reload an agent owned by the caller's own
+tenant. Shared global agents are visible as fallbacks, but only a `platform`
+caller may reload them in multi-tenant mode. Targets outside the caller's
+reload scope return `404` so the mutation endpoint does not disclose foreign
+agent names. In the default single-tenant mode there is no role gate, and
+reload remains available for the unowned global agents used by that mode.
+
 **The LLM endpoints (`/v1/chat/completions`, `/v1/messages`, `/v1/models`,
 `/v1/engines/*`) deliberately remain unauthenticated** — clients send their own
 provider API keys which MockAgents ignores, and forcing a second layer of

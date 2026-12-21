@@ -248,8 +248,8 @@ func (h *Handlers) GetAgent(w http.ResponseWriter, r *http.Request) {
 }
 
 // ReloadAgent re-reads an agent's YAML from disk, validates, and replaces in-memory.
-// Tenant-scoped: a caller from tenant A cannot reload tenant B's
-// agents, even if they know the name.
+// Tenant-scoped: a caller from tenant A cannot reload tenant B's agents, and
+// only a platform caller may reload a shared global agent.
 func (h *Handlers) ReloadAgent(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	tenantID := callerTenantID(r)
@@ -263,7 +263,22 @@ func (h *Handlers) ReloadAgent(w http.ResponseWriter, r *http.Request) {
 	h.agentWriteMu.Lock()
 	defer h.agentWriteMu.Unlock()
 
-	existing := h.Engine.Registry.GetForTenant(name, tenantID)
+	// A reload is a mutation, so visibility is not authority: authenticated
+	// tenant callers resolve only their own bucket rather than falling back to a
+	// shared global agent. Platform callers retain the global fallback for
+	// operational reloads. A request without a principal is single-tenant mode,
+	// where the empty owner preserves the existing global-agent behavior.
+	principal := tenancy.PrincipalFrom(r.Context())
+	existing := h.Engine.Registry.GetOwnedForTenant(name, "")
+	if principal != nil {
+		existing = nil
+		if tenantID != "" {
+			existing = h.Engine.Registry.GetOwnedForTenant(name, tenantID)
+		}
+		if existing == nil && principal.Role == tenancy.RolePlatform {
+			existing = h.Engine.Registry.GetOwnedForTenant(name, "")
+		}
+	}
 	if existing == nil {
 		writeError(w, http.StatusNotFound, fmt.Sprintf("agent %q not found", name))
 		return

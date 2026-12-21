@@ -498,6 +498,19 @@ export function can(identity: Identity | null, capability: string): boolean {
   return identity?.capabilities.includes(capability) ?? false;
 }
 
+/** Whether the current identity may reload this particular agent. The route
+ * capability establishes the editor floor; ownership then narrows that broad
+ * capability to the same target the server accepts. Shared global agents need
+ * the platform role in multi-tenant mode, while local mode has no role gate. */
+export function canReloadAgent(identity: Identity | null, ownerTenantId: unknown): boolean {
+  if (!identity || typeof ownerTenantId !== "string") return false;
+  if (!can(identity, "agents.reload.write")) return false;
+  if (identity.mode === "local") return ownerTenantId === "";
+  if (!identity.authenticated) return false;
+  if (ownerTenantId === "") return identity.role === "platform";
+  return identity.tenant_id === ownerTenantId;
+}
+
 // --- Tenancy (multi-tenant mode only) -------------------------------
 
 export interface Tenant {
