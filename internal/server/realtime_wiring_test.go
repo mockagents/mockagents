@@ -4,6 +4,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/mockagents/mockagents/internal/adapter"
+	"github.com/mockagents/mockagents/internal/quota"
 )
 
 // Round-7 R7-20: the browser WebSocket credential (Sec-WebSocket-Protocol
@@ -42,5 +45,18 @@ func TestRealtimeBrowserAuthLift(t *testing.T) {
 	// Other paths are untouched.
 	if lifted := run("/v1/chat/completions", "", "openai-insecure-api-key.mak_secret123"); lifted != "" {
 		t.Errorf("non-realtime path lifted: %q", lifted)
+	}
+}
+
+func TestRealtimeAnonymousGenerationUsesQuota(t *testing.T) {
+	enf := quota.NewEnforcer(quota.Config{RatePerSec: 0.001, RateBurst: 1})
+	s := &Server{config: Config{QuotaEnforcer: enf}}
+	rt := &adapter.RealtimeHandler{}
+	s.wireRealtime(rt)
+	if err := rt.CheckQuota(""); err != nil {
+		t.Fatalf("first anonymous generation was rejected: %v", err)
+	}
+	if err := rt.CheckQuota(""); err == nil {
+		t.Fatal("second anonymous generation bypassed the configured rate quota")
 	}
 }

@@ -3,6 +3,7 @@ package adapter
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,11 +24,51 @@ import (
 // the socket plumbing (accept → read loop → write the session's events).
 const ProtocolOpenAIRealtime = "openai-realtime"
 
-// realtimeReadLimit bounds a single inbound WebSocket frame. Realtime audio is
-// sent as base64 input_audio_buffer.append frames, which are larger than the
-// coder/websocket default (32 KiB), so the limit is raised — while still capping
-// a single frame so a client can't force an unbounded allocation.
-const realtimeReadLimit = 16 << 20 // 16 MiB
+// realtimeReadLimit bounds each allocation before JSON decoding. Four MiB is
+// enough for the session's complete 2 MiB decoded-audio buffer in one base64
+// append while preventing the former near-16 MiB frame amplification.
+const realtimeReadLimit = 4 << 20
+
+const (
+	// Every admitted socket reserves one full per-session retention allowance.
+	// The ratio is therefore an enforceable process-wide retained-state budget,
+	// independent of whether traffic is authenticated or quotas are configured.
+	maxProcessRealtimeRetainedBytes = 48 << 20
+	maxRealtimeSessions             = maxProcessRealtimeRetainedBytes / realtime.MaxSessionRetainedBytes
+	authenticatedSessionReserve     = 2
+	maxAnonymousRealtimeSessions    = maxRealtimeSessions - authenticatedSessionReserve
+
+	anonymousConnectRate  = 1.0
+	anonymousConnectBurst = 4
+	anonymousEventRate    = 50.0
+	anonymousEventBurst   = 100
+	maxAnonymousSources   = 1024
+	maxMintedConfigBytes  = 8 << 20
+	maxRealtimeModelBytes = 4 << 10
+)
+
+type realtimeRateBucket struct {
+	tokens float64
+	last   time.Time
+}
+
+func (b *realtimeRateBucket) allow(now time.Time, rate float64, burst int) bool {
+	if b.last.IsZero() {
+		b.last = now
+		b.tokens = float64(burst)
+	} else if elapsed := now.Sub(b.last).Seconds(); elapsed > 0 {
+		b.tokens += elapsed * rate
+		if b.tokens > float64(burst) {
+			b.tokens = float64(burst)
+		}
+		b.last = now
+	}
+	if b.tokens < 1 {
+		return false
+	}
+	b.tokens--
+	return true
+}
 
 // realtimePaceInterval is the inter-event delay for paced response emission on
 // VAD-enabled sessions (Phase 2): small enough to keep tests fast, non-zero so
@@ -67,19 +108,31 @@ type RealtimeHandler struct {
 	// upgrades, so a page on any origin could otherwise open the socket as an
 	// SSO-logged-in operator's tenant and spend its quota (audit H-04).
 	TenantForConnection func(r *http.Request) string
+	// AuthenticatedForConnection classifies reservation eligibility from
+	// server-verified request context. The adapter deliberately does not infer
+	// authentication from raw credential headers or client-selected values.
+	AuthenticatedForConnection func(r *http.Request) bool
 	// conns tracks open sockets so the server can close them on shutdown:
 	// hijacked connections are invisible to http.Server.Shutdown, so without
 	// this a single connected client held every rollout for the full grace
 	// period (audit M-34).
-	connsMu sync.Mutex
-	conns   map[*websocket.Conn]struct{}
+	connsMu         sync.Mutex
+	conns           map[*websocket.Conn]struct{}
+	active          int // includes handshakes that reserved a slot before Accept
+	activeAnonymous int
+	// Anonymous admission is keyed by the immediate network peer, never an
+	// attacker-selected forwarding header. The map is bounded so source churn
+	// cannot turn the limiter itself into an allocation sink.
+	anonymousMu      sync.Mutex
+	anonymousSources map[string]*realtimeRateBucket
 	// minted retains the session config supplied at ephemeral-key mint time
 	// (POST /v1/realtime/client_secrets), keyed by the ek_ value, so a connect
 	// presenting that key comes up with the configuration the client paid for
 	// — the GA browser flow sets everything at mint and sends no
 	// session.update.
-	mintedMu sync.Mutex
-	minted   map[string]mintedSession
+	mintedMu    sync.Mutex
+	minted      map[string]mintedSession
+	mintedBytes int
 }
 
 type mintedSession struct {
@@ -87,8 +140,8 @@ type mintedSession struct {
 	expiresAt int64           // unix seconds — resolution fails after expiry
 }
 
-// maxMintedSessions bounds the mint store; past the cap new mints are simply
-// not retained (the key still works for connecting — it just seeds nothing).
+// maxMintedSessions complements maxMintedConfigBytes: past either cap new
+// mints are not retained (the key still connects, but seeds no configuration).
 const maxMintedSessions = 1024
 
 func (h *RealtimeHandler) rememberMinted(key string, cfg json.RawMessage, expiresAt int64) {
@@ -103,13 +156,16 @@ func (h *RealtimeHandler) rememberMinted(key string, cfg json.RawMessage, expire
 	now := time.Now().Unix()
 	for k, v := range h.minted {
 		if v.expiresAt < now {
+			h.mintedBytes -= len(v.config)
 			delete(h.minted, k)
 		}
 	}
-	if len(h.minted) >= maxMintedSessions {
+	if len(cfg) > realtime.MaxSessionConfigBytes || len(h.minted) >= maxMintedSessions ||
+		h.mintedBytes+len(cfg) > maxMintedConfigBytes {
 		return
 	}
 	h.minted[key] = mintedSession{config: cfg, expiresAt: expiresAt}
+	h.mintedBytes += len(cfg)
 }
 
 func (h *RealtimeHandler) mintedConfig(key string) (json.RawMessage, bool) {
@@ -120,6 +176,10 @@ func (h *RealtimeHandler) mintedConfig(key string) (json.RawMessage, bool) {
 	defer h.mintedMu.Unlock()
 	m, ok := h.minted[key]
 	if !ok || m.expiresAt < time.Now().Unix() {
+		if ok {
+			h.mintedBytes -= len(m.config)
+			delete(h.minted, key)
+		}
 		return nil, false
 	}
 	return m.config, true
@@ -363,6 +423,32 @@ func (h *RealtimeHandler) HandleLegacySession(w http.ResponseWriter, r *http.Req
 // server events the session produces.
 func (h *RealtimeHandler) HandleConnect(w http.ResponseWriter, r *http.Request) {
 	stampProtocol(r, ProtocolOpenAIRealtime)
+	if len(r.URL.Query().Get("model")) > maxRealtimeModelBytes {
+		http.Error(w, "Realtime model identifier is too large", http.StatusBadRequest)
+		return
+	}
+	tenant := engine.TenantIDFromContext(r.Context())
+	if h.TenantForConnection != nil {
+		tenant = h.TenantForConnection(r)
+	}
+	authenticated := false
+	if h.AuthenticatedForConnection != nil {
+		authenticated = h.AuthenticatedForConnection(r)
+	}
+	if tenant == "" {
+		authenticated = false
+		if !h.allowAnonymousConnection(r, time.Now()) {
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "anonymous Realtime connection rate exceeded", http.StatusTooManyRequests)
+			return
+		}
+	}
+	if !h.acquireConnection(authenticated) {
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "Realtime session capacity exceeded", http.StatusServiceUnavailable)
+		return
+	}
+	defer h.releaseConnection(authenticated)
 
 	// A GA browser client presents its ephemeral key either as a bearer token
 	// or embedded in a subprotocol offer ("openai-insecure-api-key.<key>").
@@ -405,10 +491,6 @@ func (h *RealtimeHandler) HandleConnect(w http.ResponseWriter, r *http.Request) 
 	c.SetReadLimit(realtimeReadLimit)
 
 	ctx := r.Context()
-	tenant := engine.TenantIDFromContext(ctx)
-	if h.TenantForConnection != nil {
-		tenant = h.TenantForConnection(r)
-	}
 	sess := realtime.NewSession("sess_"+generateID(), r.URL.Query().Get("model"), h.generator(tenant))
 	sess.SetExpiry(time.Now().Add(h.sessionTTL()).Unix()) // reported as session.expires_at
 	// ?intent=transcription connects an input-transcription-only session (a
@@ -471,6 +553,7 @@ func (h *RealtimeHandler) HandleConnect(w http.ResponseWriter, r *http.Request) 
 	// P-07).
 	expiry := time.NewTimer(h.sessionTTL())
 	defer expiry.Stop()
+	anonymousEvents := realtimeRateBucket{}
 
 	for {
 		var timerC <-chan time.Time
@@ -483,6 +566,16 @@ func (h *RealtimeHandler) HandleConnect(w http.ResponseWriter, r *http.Request) 
 		var events []realtime.Event
 		select {
 		case data := <-frames:
+			if tenant == "" && !anonymousEvents.allow(time.Now(), anonymousEventRate, anonymousEventBurst) {
+				if timer != nil {
+					timer.Stop()
+				}
+				_ = writeEvent(ctx, c, realtime.Event{"type": "error", "event_id": "event_" + generateID(), "error": map[string]any{
+					"type": "server_error", "code": "rate_limit_exceeded",
+					"message": "anonymous Realtime event rate exceeded", "param": nil, "event_id": nil}})
+				_ = c.Close(websocket.StatusPolicyViolation, "anonymous event rate exceeded")
+				return
+			}
 			var ce realtime.ClientEvent
 			if err := json.Unmarshal(data, &ce); err != nil {
 				// GA error shape for an unparseable frame: code invalid_json;
@@ -614,6 +707,72 @@ func originPatterns(allowed []string) []string {
 		return nil
 	}
 	return patterns
+}
+
+func (h *RealtimeHandler) acquireConnection(authenticated bool) bool {
+	h.connsMu.Lock()
+	defer h.connsMu.Unlock()
+	if h.active >= maxRealtimeSessions {
+		return false
+	}
+	if !authenticated && h.activeAnonymous >= maxAnonymousRealtimeSessions {
+		return false
+	}
+	h.active++
+	if !authenticated {
+		h.activeAnonymous++
+	}
+	return true
+}
+
+func (h *RealtimeHandler) releaseConnection(authenticated bool) {
+	h.connsMu.Lock()
+	defer h.connsMu.Unlock()
+	if h.active == 0 {
+		return
+	}
+	h.active--
+	if !authenticated && h.activeAnonymous > 0 {
+		h.activeAnonymous--
+	}
+}
+
+func realtimeSource(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && host != "" {
+		return host
+	}
+	if r.RemoteAddr != "" {
+		return r.RemoteAddr
+	}
+	return "unknown"
+}
+
+func (h *RealtimeHandler) allowAnonymousConnection(r *http.Request, now time.Time) bool {
+	source := realtimeSource(r)
+	h.anonymousMu.Lock()
+	defer h.anonymousMu.Unlock()
+	if h.anonymousSources == nil {
+		h.anonymousSources = make(map[string]*realtimeRateBucket)
+	}
+	bucket := h.anonymousSources[source]
+	if bucket == nil {
+		if len(h.anonymousSources) >= maxAnonymousSources {
+			// Fully-refilled buckets carry no active rate state and are safe to
+			// discard. If source churn still fills the bounded table, deny the
+			// unseen source instead of allocating beyond the cap.
+			for key, candidate := range h.anonymousSources {
+				if now.Sub(candidate.last) >= time.Duration(anonymousConnectBurst)*time.Second {
+					delete(h.anonymousSources, key)
+				}
+			}
+			if len(h.anonymousSources) >= maxAnonymousSources {
+				return false
+			}
+		}
+		bucket = &realtimeRateBucket{}
+		h.anonymousSources[source] = bucket
+	}
+	return bucket.allow(now, anonymousConnectRate, anonymousConnectBurst)
 }
 
 func (h *RealtimeHandler) track(c *websocket.Conn) {

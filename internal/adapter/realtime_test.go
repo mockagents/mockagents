@@ -61,6 +61,53 @@ func pcmB64(ms int, amplitude int16) string {
 	return base64.StdEncoding.EncodeToString(buf)
 }
 
+func TestRealtimeAdmissionLimits(t *testing.T) {
+	start := time.Unix(1_700_000_000, 0)
+	var events realtimeRateBucket
+	for i := 0; i < anonymousEventBurst; i++ {
+		require.True(t, events.allow(start, anonymousEventRate, anonymousEventBurst))
+	}
+	require.False(t, events.allow(start, anonymousEventRate, anonymousEventBurst), "burst must be finite")
+	require.True(t, events.allow(start.Add(time.Second), anonymousEventRate, anonymousEventBurst), "tokens must refill")
+	req := httptest.NewRequest(http.MethodGet, "/v1/realtime", nil)
+	req.RemoteAddr = "192.0.2.10:12345"
+	connections := &RealtimeHandler{}
+	for i := 0; i < anonymousConnectBurst; i++ {
+		require.True(t, connections.allowAnonymousConnection(req, start))
+	}
+	require.False(t, connections.allowAnonymousConnection(req, start), "one source must not reconnect without limit")
+	require.True(t, connections.allowAnonymousConnection(req, start.Add(time.Second)), "source tokens must refill")
+
+	h := &RealtimeHandler{}
+	for i := 0; i < maxAnonymousRealtimeSessions; i++ {
+		require.True(t, h.acquireConnection(false), "anonymous session %d", i)
+	}
+	require.False(t, h.acquireConnection(false), "anonymous sessions must not consume the authenticated reserve")
+	for i := 0; i < authenticatedSessionReserve; i++ {
+		require.True(t, h.acquireConnection(true), "authenticated reservation %d", i)
+	}
+	require.False(t, h.acquireConnection(true), "total retained-state reservation must be finite")
+	for i := 0; i < authenticatedSessionReserve; i++ {
+		h.releaseConnection(true)
+	}
+	for i := 0; i < maxAnonymousRealtimeSessions; i++ {
+		h.releaseConnection(false)
+	}
+	require.Zero(t, h.active)
+	require.Zero(t, h.activeAnonymous)
+	require.True(t, h.acquireConnection(false), "released reservation must admit a legitimate reconnect")
+	h.releaseConnection(false)
+
+	failed := &RealtimeHandler{}
+	failedReq := httptest.NewRequest(http.MethodGet, "/v1/realtime", nil)
+	failedReq.RemoteAddr = "192.0.2.20:23456"
+	failed.HandleConnect(httptest.NewRecorder(), failedReq)
+	require.Zero(t, failed.active, "failed handshake must release the total reservation")
+	require.Zero(t, failed.activeAnonymous, "failed handshake must release the anonymous reservation")
+	require.LessOrEqual(t, maxRealtimeSessions*realtimeReadLimit+maxProcessRealtimeRetainedBytes,
+		80<<20, "bounded frames and retained state must leave headroom under the chart memory limit")
+}
+
 // A server-VAD voice turn over the wire: enable turn detection, stream speech
 // then silence, and receive speech_started → speech_stopped → auto-commit →
 // auto-response without ever sending commit or response.create.

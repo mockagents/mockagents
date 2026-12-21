@@ -153,10 +153,18 @@ type Session struct {
 	cfg          sessionConfig
 	generate     Generator
 	history      []engine.RequestMessage
-	audioBuffer  bool
-	counter      int
-	expiresAt    int64  // unix seconds; emitted in the session object when > 0
-	lastItemID   string // id of the conversation's current tail item ("" → previous_item_id is null)
+	// historyBytes and itemBytes account for every retained representation of
+	// client-controlled conversation state. retainedBytes also includes the
+	// uncommitted decoded audio buffer. Keeping the accounting beside the state
+	// it bounds avoids count-only limits that permit a few very large items to
+	// exhaust the process.
+	historyBytes  []int
+	itemBytes     map[string]int
+	retainedBytes int
+	audioBuffer   bool
+	counter       int
+	expiresAt     int64  // unix seconds; emitted in the session object when > 0
+	lastItemID    string // id of the conversation's current tail item ("" → previous_item_id is null)
 	// itemOrder is the conversation's item ids in conversation order (inserts
 	// honored), so deleting the tail item can repair lastItemID instead of
 	// leaving it dangling at an id the server itself rejects.
@@ -231,6 +239,21 @@ type Session struct {
 // their bytes are dropped.
 const maxBufferedAudioBytes = 2 << 20
 
+// MaxSessionRetainedBytes is the hard byte budget for conversation items,
+// engine history, and uncommitted audio retained by one Realtime session.
+// The adapter reserves at most eight concurrent sessions, so this 6 MiB
+// limit also gives the transport a conservative process-wide retained-state
+// ceiling below the chart's 256 MiB default memory limit.
+const MaxSessionRetainedBytes = 6 << 20
+
+// MaxSessionConfigBytes bounds the cumulative effective session configuration
+// retained across repeated session.update events and ephemeral-key seeding.
+const MaxSessionConfigBytes = 512 << 10
+
+// maxClientEventIDBytes prevents the correlation handle itself from becoming
+// an untracked retained copy of an otherwise bounded client frame.
+const maxClientEventIDBytes = 4 << 10
+
 // markAudioWindow records where the detected turn's audio window begins
 // (speech onset minus prefix padding, expressed as an offset into the
 // buffered audio). A VAD-initiated commit slices the buffer there — GA
@@ -248,9 +271,28 @@ func (s *Session) markAudioWindow(keepMs float64) {
 // rememberItem indexes a completed conversation item for later retrieve /
 // delete / truncate, and returns it for inline use.
 func (s *Session) rememberItem(item map[string]any) map[string]any {
-	if id, _ := item["id"].(string); id != "" {
-		s.items[id] = item
+	id, _ := item["id"].(string)
+	if id == "" {
+		return item
 	}
+	sz := retainedValueBytes(item)
+	old, replacing := s.itemBytes[id]
+	growth := sz - old
+	if growth < 0 {
+		growth = 0
+	}
+	itemEvictions := 0
+	if !replacing && len(s.items) >= maxSessionItems {
+		itemEvictions = len(s.items) - maxSessionItems + 1
+	}
+	if !s.makeRetainedRoomWithLimits(growth, id, itemEvictions, 0) {
+		// Server-generated output can be larger than the client-input limit.
+		// It may still be emitted, but it must never become durable session
+		// state outside the byte budget. Failed admission leaves all previously
+		// retained conversation state unchanged.
+		return item
+	}
+	s.retainItem(item, id, sz)
 	s.enforceBounds()
 	return item
 }
@@ -265,15 +307,244 @@ const (
 	maxSessionHistory = 4096
 )
 
-// enforceBounds drops the oldest items and history entries past the caps.
-func (s *Session) enforceBounds() {
-	for len(s.items) > maxSessionItems && len(s.itemOrder) > 0 {
-		oldest := s.itemOrder[0]
-		s.itemOrder = s.itemOrder[1:]
-		delete(s.items, oldest)
+// retainedValueBytes conservatively accounts for payload bytes plus container
+// and string headers. Repeated references are intentionally counted each time:
+// tool outputs retained in both items and history consume both budgets even if
+// Go happens to share their current backing string.
+func retainedValueBytes(v any) int {
+	const (
+		scalarOverhead = 16
+		containerBase  = 48
+	)
+	switch x := v.(type) {
+	case nil:
+		return scalarOverhead
+	case string:
+		return scalarOverhead + len(x)
+	case json.RawMessage:
+		return scalarOverhead + len(x)
+	case []byte:
+		return scalarOverhead + len(x)
+	case []any:
+		n := containerBase + len(x)*scalarOverhead
+		for _, value := range x {
+			n += retainedValueBytes(value)
+		}
+		return n
+	case map[string]any:
+		n := containerBase
+		for key, value := range x {
+			n += scalarOverhead + len(key) + retainedValueBytes(value)
+		}
+		return n
+	default:
+		return scalarOverhead
 	}
-	if over := len(s.history) - maxSessionHistory; over > 0 {
-		s.history = append(s.history[:0:0], s.history[over:]...)
+}
+
+func historyMessageBytes(m engine.RequestMessage) int {
+	return 64 + len(m.Role) + len(m.Content)
+}
+
+func sessionConfigBytes(cfg sessionConfig) int {
+	n := len(cfg.sessionType) + len(cfg.model) + len(cfg.voice) + len(cfg.instructions)
+	for _, modality := range cfg.outputModalities {
+		n += 16 + len(modality)
+	}
+	for _, raw := range []json.RawMessage{
+		cfg.tools, cfg.toolChoice, cfg.maxOutputTokens, cfg.transcription,
+		cfg.turnDetection, cfg.inputFormat, cfg.outputFormat, cfg.tracing,
+		cfg.truncation, cfg.prompt, cfg.include, cfg.noiseReduction,
+	} {
+		n += 16 + len(raw)
+	}
+	return n
+}
+
+// RetainedBytes reports the tracked conversation-state footprint. It is
+// primarily useful to keep byte-bound regression tests at the same boundary as
+// production enforcement.
+func (s *Session) RetainedBytes() int { return s.retainedBytes }
+
+func (s *Session) retainHistory(message engine.RequestMessage, sz int) {
+	s.history = append(s.history, message)
+	s.historyBytes = append(s.historyBytes, sz)
+	s.retainedBytes += sz
+}
+
+func (s *Session) appendHistory(message engine.RequestMessage) bool {
+	sz := historyMessageBytes(message)
+	historyEvictions := 0
+	if len(s.history) >= maxSessionHistory {
+		historyEvictions = len(s.history) - maxSessionHistory + 1
+	}
+	if !s.makeRetainedRoomWithLimits(sz, "", 0, historyEvictions) {
+		return false
+	}
+	s.retainHistory(message, sz)
+	return true
+}
+
+func (s *Session) dropOldestHistory() bool {
+	if len(s.history) == 0 {
+		return false
+	}
+	s.retainedBytes -= s.historyBytes[0]
+	last := len(s.history) - 1
+	copy(s.history, s.history[1:])
+	s.history[last] = engine.RequestMessage{}
+	s.history = s.history[:last]
+	copy(s.historyBytes, s.historyBytes[1:])
+	s.historyBytes[last] = 0
+	s.historyBytes = s.historyBytes[:last]
+	return true
+}
+
+func (s *Session) retainItem(item map[string]any, id string, sz int) {
+	old := s.itemBytes[id]
+	s.items[id] = item
+	s.itemBytes[id] = sz
+	s.retainedBytes += sz - old
+}
+
+func (s *Session) forgetItem(id string) {
+	if sz := s.itemBytes[id]; sz > 0 {
+		s.retainedBytes -= sz
+	}
+	delete(s.itemBytes, id)
+	delete(s.items, id)
+	s.removeItem(id)
+}
+
+func (s *Session) evictOldestItem(protectedID string) bool {
+	for _, id := range s.itemOrder {
+		if id == protectedID {
+			continue
+		}
+		if _, stored := s.itemBytes[id]; !stored {
+			continue // e.g. a VAD item announced before its commit
+		}
+		s.forgetItem(id)
+		return true
+	}
+	return false
+}
+
+type retainedRoomPlan struct {
+	itemIDs      []string
+	historyCount int
+}
+
+// planRetainedRoom proves that enough eligible state can be reclaimed before
+// anything is evicted. minItemEvictions and minHistoryEvictions fold the count
+// caps into the same transaction as the byte budget.
+func (s *Session) planRetainedRoom(extra int, protectedID string, minItemEvictions, minHistoryEvictions int) (retainedRoomPlan, bool) {
+	var plan retainedRoomPlan
+	if extra < 0 || extra > MaxSessionRetainedBytes || minItemEvictions < 0 || minHistoryEvictions < 0 {
+		return plan, false
+	}
+	target := MaxSessionRetainedBytes - extra
+	reclaimed := 0
+	for _, id := range s.itemOrder {
+		if id == protectedID {
+			continue
+		}
+		sz, stored := s.itemBytes[id]
+		if !stored {
+			continue // e.g. a VAD item announced before its commit
+		}
+		if sz < 0 {
+			return retainedRoomPlan{}, false
+		}
+		if len(plan.itemIDs) >= minItemEvictions && s.retainedBytes-reclaimed <= target {
+			break
+		}
+		plan.itemIDs = append(plan.itemIDs, id)
+		reclaimed += sz
+	}
+	if len(plan.itemIDs) < minItemEvictions {
+		return retainedRoomPlan{}, false
+	}
+	if len(s.historyBytes) != len(s.history) {
+		return retainedRoomPlan{}, false
+	}
+	for plan.historyCount < len(s.history) &&
+		(plan.historyCount < minHistoryEvictions || s.retainedBytes-reclaimed > target) {
+		sz := s.historyBytes[plan.historyCount]
+		if sz < 0 {
+			return retainedRoomPlan{}, false
+		}
+		reclaimed += sz
+		plan.historyCount++
+	}
+	if plan.historyCount < minHistoryEvictions || s.retainedBytes-reclaimed > target {
+		return retainedRoomPlan{}, false
+	}
+	return plan, true
+}
+
+func (s *Session) applyRetainedRoomPlan(plan retainedRoomPlan) {
+	for _, id := range plan.itemIDs {
+		s.forgetItem(id)
+	}
+	for range plan.historyCount {
+		s.dropOldestHistory()
+	}
+}
+
+// makeRetainedRoomWithLimits admits a write transactionally: rejection does
+// not alter conversation order, item/history references, accounting, or
+// deadlines; successful admission applies the complete eviction plan.
+func (s *Session) makeRetainedRoomWithLimits(extra int, protectedID string, minItemEvictions, minHistoryEvictions int) bool {
+	plan, ok := s.planRetainedRoom(extra, protectedID, minItemEvictions, minHistoryEvictions)
+	if !ok {
+		return false
+	}
+	s.applyRetainedRoomPlan(plan)
+	return true
+}
+
+// makeRetainedRoom evicts oldest state before a new representation is stored.
+// A single representation larger than the session budget is rejected without
+// disturbing existing state.
+func (s *Session) makeRetainedRoom(extra int, protectedID string) bool {
+	return s.makeRetainedRoomWithLimits(extra, protectedID, 0, 0)
+}
+
+func (s *Session) makeConversationItemRoom(extra int, protectedID string, withHistory bool) bool {
+	itemEvictions := 0
+	if len(s.items) >= maxSessionItems {
+		itemEvictions = len(s.items) - maxSessionItems + 1
+	}
+	historyEvictions := 0
+	if withHistory && len(s.history) >= maxSessionHistory {
+		historyEvictions = len(s.history) - maxSessionHistory + 1
+	}
+	return s.makeRetainedRoomWithLimits(extra, protectedID, itemEvictions, historyEvictions)
+}
+
+func (s *Session) releaseAudioBuffer() {
+	s.retainedBytes -= len(s.audioBuf)
+	s.audioBuf = nil
+}
+
+// enforceBounds drops the oldest items and history entries past the count or
+// byte caps. The byte cap is the security boundary; count caps remain as a
+// defense against tiny-entry map/slice overhead.
+func (s *Session) enforceBounds() {
+	for len(s.items) > maxSessionItems {
+		if !s.evictOldestItem("") {
+			break
+		}
+	}
+	for len(s.history) > maxSessionHistory {
+		s.dropOldestHistory()
+	}
+	for s.retainedBytes > MaxSessionRetainedBytes {
+		if s.evictOldestItem("") || s.dropOldestHistory() {
+			continue
+		}
+		break
 	}
 }
 
@@ -309,7 +580,10 @@ func (s *Session) insertItem(after, id string) {
 // later events reference but retrieve rejects.
 func (s *Session) removeItem(id string) {
 	if i := slices.Index(s.itemOrder, id); i >= 0 {
-		s.itemOrder = slices.Delete(s.itemOrder, i, i+1)
+		last := len(s.itemOrder) - 1
+		copy(s.itemOrder[i:], s.itemOrder[i+1:])
+		s.itemOrder[last] = ""
+		s.itemOrder = s.itemOrder[:last]
 	}
 	if n := len(s.itemOrder); n > 0 {
 		s.lastItemID = s.itemOrder[n-1]
@@ -330,7 +604,9 @@ func (s *Session) joinEmittedItem(ev Event) {
 	}
 	s.rememberItem(item)
 	if id, _ := item["id"].(string); id != "" {
-		s.joinTail(id)
+		if _, retained := s.itemBytes[id]; retained {
+			s.joinTail(id)
+		}
 	}
 }
 
@@ -375,7 +651,10 @@ const defaultTurnDetection = `{"type":"server_vad","threshold":0.5,"prefix_paddi
 // NewSession builds a session with the given id (minted by the caller) and the
 // model from the connection (may be empty → DefaultModel).
 func NewSession(id, model string, gen Generator) *Session {
-	s := &Session{id: id, initialModel: model, generate: gen, items: make(map[string]map[string]any)}
+	s := &Session{
+		id: id, initialModel: model, generate: gen,
+		items: make(map[string]map[string]any), itemBytes: make(map[string]int),
+	}
 	s.cfg.turnDetection = json.RawMessage(defaultTurnDetection)
 	s.refreshVAD()
 	return s
@@ -400,8 +679,13 @@ func (s *Session) SetExpiry(unix int64) { s.expiresAt = unix }
 // disabling VAD and echoing a bogus config in session.created (the mint
 // endpoint rejects these too — round-8 R8-8).
 func (s *Session) SeedConfig(raw json.RawMessage) {
+	oldCfg := s.cfg
 	oldTD := s.cfg.turnDetection
 	s.applyConfig(raw)
+	if sessionConfigBytes(s.cfg) > MaxSessionConfigBytes {
+		s.cfg = oldCfg
+		return
+	}
 	if evs := s.validateTurnDetection(raw); evs != nil {
 		s.cfg.turnDetection = oldTD
 		return
@@ -416,7 +700,10 @@ func (s *Session) SeedConfig(raw json.RawMessage) {
 // outside a live session. It returns the offending param path and message, or
 // ok=true.
 func ValidateSessionPayload(raw json.RawMessage) (param, msg string, ok bool) {
-	s := &Session{items: map[string]map[string]any{}}
+	if len(raw) > MaxSessionConfigBytes {
+		return "session", fmt.Sprintf("session configuration exceeds the %d-byte retained-state limit", MaxSessionConfigBytes), false
+	}
+	s := &Session{items: map[string]map[string]any{}, itemBytes: map[string]int{}}
 	for _, validate := range []func(json.RawMessage) []Event{
 		s.validateTurnDetection, s.validateSessionMaxOutputTokens,
 	} {
@@ -426,6 +713,10 @@ func ValidateSessionPayload(raw json.RawMessage) (param, msg string, ok bool) {
 			msg, _ := body["message"].(string)
 			return param, msg, false
 		}
+	}
+	s.applyConfig(raw)
+	if sessionConfigBytes(s.cfg) > MaxSessionConfigBytes {
+		return "session", fmt.Sprintf("session configuration exceeds the %d-byte retained-state limit", MaxSessionConfigBytes), false
 	}
 	return "", "", true
 }
@@ -451,6 +742,11 @@ func (s *Session) Greeting() []Event {
 // emitted event is stamped with a unique event_id (a required field on all
 // Realtime server events).
 func (s *Session) Handle(ctx context.Context, ce *ClientEvent) []Event {
+	if len(ce.EventID) > maxClientEventIDBytes {
+		s.lastClientEventID = ""
+		return s.stamp([]Event{s.errorEventParam("invalid_value",
+			fmt.Sprintf("event_id exceeds the %d-byte limit", maxClientEventIDBytes), "event_id")})
+	}
 	s.lastClientEventID = ce.EventID
 	return s.stamp(s.handle(ctx, ce))
 }
@@ -492,8 +788,14 @@ func (s *Session) handle(ctx context.Context, ce *ClientEvent) []Event {
 		if errEvs := s.validateSessionType(ce.Session); errEvs != nil {
 			return errEvs
 		}
+		oldCfg := s.cfg
 		oldTD := string(s.cfg.turnDetection)
 		s.applyConfig(ce.Session)
+		if sessionConfigBytes(s.cfg) > MaxSessionConfigBytes {
+			s.cfg = oldCfg
+			return []Event{s.errorEventParam("invalid_value",
+				fmt.Sprintf("session configuration exceeds the %d-byte retained-state limit", MaxSessionConfigBytes), "session")}
+		}
 		// Rebuild the VAD state machine only when turn_detection actually
 		// changed. Routine mid-call updates (voice, instructions, tools — e.g.
 		// Agents-SDK handoffs) must not wipe an in-progress speech cycle: doing
@@ -504,15 +806,22 @@ func (s *Session) handle(ctx context.Context, ce *ClientEvent) []Event {
 		return []Event{{"type": "session.updated", "session": s.sessionObject()}}
 
 	case "input_audio_buffer.append":
-		s.audioBuffer = true
 		raw, decodeErr := base64.StdEncoding.DecodeString(ce.Audio)
 		ms, energy := audioEnergy(raw, decodeErr, len(ce.Audio), codecFor(s.cfg.inputFormat))
-		s.bufferedMs += ms
 		// Keep the (bounded) audio bytes so retrieve can return them later.
+		n := 0
 		if decodeErr == nil && len(s.audioBuf) < maxBufferedAudioBytes {
-			if n := min(len(raw), maxBufferedAudioBytes-len(s.audioBuf)); n > 0 {
-				s.audioBuf = append(s.audioBuf, raw[:n]...)
+			n = min(len(raw), maxBufferedAudioBytes-len(s.audioBuf))
+			if n > 0 && !s.makeRetainedRoom(n, "") {
+				return []Event{s.errorEventParam("rate_limit_exceeded",
+					"input audio exceeds the Realtime session retained-state limit", "audio")}
 			}
+		}
+		s.audioBuffer = true
+		s.bufferedMs += ms
+		if n > 0 {
+			s.audioBuf = append(s.audioBuf, raw[:n]...)
+			s.retainedBytes += n
 		}
 		// With turn detection enabled the appended audio drives the VAD state
 		// machine (which may auto-commit and auto-respond); otherwise a mock
@@ -525,7 +834,7 @@ func (s *Session) handle(ctx context.Context, ce *ClientEvent) []Event {
 	case "input_audio_buffer.clear":
 		s.audioBuffer = false
 		s.bufferedMs = 0
-		s.audioBuf = nil
+		s.releaseAudioBuffer()
 		s.audioWindowStartMs = 0
 		s.vadReset()
 		return []Event{{"type": "input_audio_buffer.cleared"}}
@@ -577,7 +886,7 @@ func (s *Session) handle(ctx context.Context, ce *ClientEvent) []Event {
 		} else {
 			prevItem, itemID = s.newConversationItem()
 		}
-		s.history = append(s.history, engine.RequestMessage{Role: "user", Content: audioInputPlaceholder})
+		s.appendHistory(engine.RequestMessage{Role: "user", Content: audioInputPlaceholder})
 		// The committed item only carries a transcript when the client enabled
 		// input_audio_transcription; otherwise it is null (a mock has no STT, so
 		// the transcript is a deterministic placeholder when it is requested).
@@ -604,7 +913,7 @@ func (s *Session) handle(ctx context.Context, ce *ClientEvent) []Event {
 		} else {
 			s.rememberItem(emitted)
 		}
-		s.audioBuf = nil
+		s.releaseAudioBuffer()
 		if s.transcriptionEnabled() {
 			// GA streams the transcription: delta chunks, then completed with the
 			// full transcript and a REQUIRED usage field. Only the
@@ -655,7 +964,6 @@ func (s *Session) handle(ctx context.Context, ce *ClientEvent) []Event {
 		return out
 
 	case "conversation.item.create":
-		s.idleAt, s.idleFired = time.Time{}, false // user activity resets the idle timeout
 		it := parseItem(ce.Item)
 		if errEvs := s.validateMessageItem(it); errEvs != nil {
 			return errEvs
@@ -687,43 +995,70 @@ func (s *Session) handle(ctx context.Context, ce *ClientEvent) []Event {
 			}
 			prevItem = ce.PreviousItemID
 		}
-		s.insertItem(ce.PreviousItemID, itemID)
+		var stored map[string]any
+		var history *engine.RequestMessage
 		switch it.Type {
 		case "function_call_output":
 			// The tool-loop reply. Same history mapping as the Responses
 			// adapters (responsesItemToMessage): role "tool" joins the history
 			// without becoming the matched user message, so a follow-up
 			// response.create can scenario-match on the tool result.
-			s.history = append(s.history, engine.RequestMessage{Role: "tool", Content: it.Output})
-			return conversationItemEvents(prevItem, s.rememberItem(map[string]any{
+			message := engine.RequestMessage{Role: "tool", Content: it.Output}
+			history = &message
+			stored = map[string]any{
 				"id": itemID, "object": "realtime.item", "type": "function_call_output", "status": "completed",
 				"call_id": it.CallID, "output": it.Output,
-			}))
+			}
 		case "function_call":
 			// An echoed prior tool call (context replay): an assistant turn with
 			// no matchable text, acked with the real function_call item shape.
-			s.history = append(s.history, engine.RequestMessage{Role: "assistant", Content: ""})
-			return conversationItemEvents(prevItem, s.rememberItem(map[string]any{
+			message := engine.RequestMessage{Role: "assistant", Content: ""}
+			history = &message
+			stored = map[string]any{
 				"id": itemID, "object": "realtime.item", "type": "function_call", "status": "completed",
 				"call_id": it.CallID, "name": it.Name, "arguments": it.Arguments,
-			}))
+			}
 		case "message":
 			if text := it.text(); text != "" {
-				s.history = append(s.history, engine.RequestMessage{Role: it.Role, Content: text})
+				message := engine.RequestMessage{Role: it.Role, Content: text}
+				history = &message
 			}
-			return conversationItemEvents(prevItem, s.rememberItem(map[string]any{
+			stored = map[string]any{
 				"id": itemID, "object": "realtime.item", "type": "message", "status": "completed",
 				"role": it.Role, "content": it.echoContent(),
-			}))
+			}
 		default:
 			// An unrecognized item type (e.g. the GA MCP item family) is acked
 			// with its TRUE type echoed — warping it into {type:"message",
 			// role:"user"} misleads clients that read the ack. It carries no
 			// text the scenario engine can match, so history is untouched.
-			return conversationItemEvents(prevItem, s.rememberItem(map[string]any{
+			stored = map[string]any{
 				"id": itemID, "object": "realtime.item", "type": it.Type, "status": "completed",
-			}))
+			}
 		}
+
+		// Reserve room for both retained copies before mutating the conversation.
+		// Oversized input is rejected explicitly; older state may be evicted for
+		// ordinary input so the latest turn and its retrieval item stay intact.
+		storedBytes := retainedValueBytes(stored)
+		extra := storedBytes
+		historyBytes := 0
+		if history != nil {
+			historyBytes = historyMessageBytes(*history)
+			extra += historyBytes
+		}
+		protectedID, _ := prevItem.(string)
+		if !s.makeConversationItemRoom(extra, protectedID, history != nil) {
+			return []Event{s.errorEventParam("rate_limit_exceeded",
+				fmt.Sprintf("conversation item exceeds the %d-byte Realtime session retained-state limit", MaxSessionRetainedBytes), "item")}
+		}
+		s.idleAt, s.idleFired = time.Time{}, false // admitted user activity resets the idle timeout
+		s.insertItem(ce.PreviousItemID, itemID)
+		if history != nil {
+			s.retainHistory(*history, historyBytes)
+		}
+		s.retainItem(stored, itemID, storedBytes)
+		return conversationItemEvents(prevItem, stored)
 
 	case "response.create":
 		// A transcription session has no response generation — that is the
@@ -759,8 +1094,7 @@ func (s *Session) handle(ctx context.Context, ce *ClientEvent) []Event {
 		if _, ok := s.items[ce.ItemID]; !ok {
 			return []Event{s.errorEventParam("item_not_found", fmt.Sprintf("item %q not found", ce.ItemID), "item_id")}
 		}
-		delete(s.items, ce.ItemID)
-		s.removeItem(ce.ItemID)
+		s.forgetItem(ce.ItemID)
 		// An announced item of the in-flight response can be deleted mid-pace;
 		// tombstone it so its still-queued conversation.item.done does not
 		// re-index it (retrievable-but-not-in-chain resurrection).
@@ -1048,13 +1382,13 @@ func (s *Session) createResponse(ctx context.Context, ce *ClientEvent) []Event {
 			return
 		}
 		if emitMessage {
-			s.history = append(s.history, engine.RequestMessage{Role: "assistant", Content: transcript})
+			s.appendHistory(engine.RequestMessage{Role: "assistant", Content: transcript})
 		}
 		// GA context includes the model's function calls; mirror the
 		// conversation.item.create {type:"function_call"} mapping — an
 		// assistant turn with no matchable text.
 		for range resp.ToolCalls {
-			s.history = append(s.history, engine.RequestMessage{Role: "assistant", Content: ""})
+			s.appendHistory(engine.RequestMessage{Role: "assistant", Content: ""})
 		}
 	}
 	outputTokens := wordCount(transcript)
@@ -1138,7 +1472,9 @@ func (s *Session) createResponse(ctx context.Context, ce *ClientEvent) []Event {
 	for _, it := range convItems {
 		s.rememberItem(it)
 		if id, _ := it["id"].(string); id != "" {
-			s.joinTail(id)
+			if _, retained := s.itemBytes[id]; retained {
+				s.joinTail(id)
+			}
 		}
 	}
 	// An out-of-band completion is a side-channel, not the end of the user's

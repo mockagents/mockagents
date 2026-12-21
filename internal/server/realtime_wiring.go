@@ -34,15 +34,23 @@ func (s *Server) wireRealtime(rt *adapter.RealtimeHandler) {
 	rt.TenantForConnection = func(r *http.Request) string {
 		return realtimeTenantFor(r, allowed)
 	}
+	rt.AuthenticatedForConnection = func(r *http.Request) bool {
+		return realtimeAuthenticatedFor(r, allowed)
+	}
 	if enf := s.config.QuotaEnforcer; enf != nil {
 		rt.CheckQuota = func(tenantID string) error {
-			if tenantID == "" {
-				return nil // single-tenant / anonymous traffic is never limited
+			quotaID := tenantID
+			if quotaID == "" {
+				// Quota.Enforcer intentionally exempts the empty tenant id for
+				// ordinary single-tenant HTTP traffic. Realtime already has a
+				// built-in anonymous event limiter; use a stable internal bucket
+				// here so configured request-rate quotas also admit generations.
+				quotaID = "__anonymous_realtime__"
 			}
-			if ok, _ := enf.AllowRequest(tenantID); !ok {
+			if ok, _ := enf.AllowRequest(quotaID); !ok {
 				return errors.New("tenant request-rate quota exceeded")
 			}
-			if !enf.CheckSpend(tenantID) {
+			if tenantID != "" && !enf.CheckSpend(tenantID) {
 				return errors.New("tenant monthly spend quota exceeded")
 			}
 			return nil
@@ -129,6 +137,16 @@ func realtimeTenantFor(r *http.Request, allowedOrigins []string) string {
 		return tenant
 	}
 	return ""
+}
+
+// realtimeAuthenticatedFor reports whether the server's authentication
+// middleware established the tenant identity that survived the socket origin
+// policy. Raw credential headers and engine context alone are insufficient:
+// only a resolved Principal can consume the authenticated session reserve.
+func realtimeAuthenticatedFor(r *http.Request, allowedOrigins []string) bool {
+	tenant := realtimeTenantFor(r, allowedOrigins)
+	p := tenancy.PrincipalFrom(r.Context())
+	return tenant != "" && p != nil && p.TenantID == tenant
 }
 
 // originAllowedForSocket reports whether origin is the server's own origin

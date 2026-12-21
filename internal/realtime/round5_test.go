@@ -6,6 +6,8 @@ package realtime
 import (
 	"context"
 	"fmt"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -461,5 +463,142 @@ func TestSessionMemoryIsBounded(t *testing.T) {
 	}
 	if s.lastItemID == "" {
 		t.Fatal("the conversation tail must survive trimming")
+	}
+	if s.RetainedBytes() > MaxSessionRetainedBytes {
+		t.Fatalf("retained bytes=%d, want <= %d", s.RetainedBytes(), MaxSessionRetainedBytes)
+	}
+
+	// Large but valid items are admitted while oldest copies are evicted by
+	// bytes, not merely by the 4,096-entry count limit.
+	large := strings.Repeat("x", 256<<10)
+	for i := 0; i < 40; i++ {
+		s.Handle(ctx, mkUserItem(fmt.Sprintf("item_large_%d", i), large))
+	}
+	if s.RetainedBytes() > MaxSessionRetainedBytes {
+		t.Fatalf("large-item retained bytes=%d, want <= %d", s.RetainedBytes(), MaxSessionRetainedBytes)
+	}
+	if _, ok := s.items["item_large_39"]; !ok {
+		t.Fatal("latest legitimate item was evicted instead of older state")
+	}
+
+	// One item whose stored item plus history copy cannot fit is rejected
+	// before either representation mutates the session.
+	beforeItems, beforeBytes := len(s.items), s.RetainedBytes()
+	evs := s.Handle(ctx, mkUserItem("item_too_large", strings.Repeat("z", MaxSessionRetainedBytes)))
+	if firstEvent(evs, "error") == nil {
+		t.Fatal("oversized item was accepted")
+	}
+	if len(s.items) != beforeItems || s.RetainedBytes() != beforeBytes {
+		t.Fatalf("oversized rejection mutated state: items=%d bytes=%d", len(s.items), s.RetainedBytes())
+	}
+	tool := []byte(`{"id":"item_tool_too_large","type":"function_call_output","call_id":"call_1","output":"` +
+		strings.Repeat("z", MaxSessionRetainedBytes) + `"}`)
+	if ev := firstEvent(s.Handle(ctx, &ClientEvent{Type: "conversation.item.create", Item: tool}), "error"); ev == nil {
+		t.Fatal("oversized duplicated tool output was accepted")
+	}
+	if len(s.items) != beforeItems || s.RetainedBytes() != beforeBytes {
+		t.Fatal("oversized tool-output rejection mutated retained state")
+	}
+}
+
+func TestRetainedAdmissionTransactions(t *testing.T) {
+	ctx := context.Background()
+
+	// Synthetic accounting makes the session full without allocating a large
+	// payload. The current tail is protected because the new item explicitly
+	// inserts after it; the small history entry alone cannot reclaim enough.
+	rejected := NewSession("transaction-reject", "", fakeGen("ok"))
+	rejected.Handle(ctx, mkUserItem("keep", "small"))
+	rejected.itemBytes["keep"] = MaxSessionRetainedBytes - rejected.historyBytes[0]
+	rejected.retainedBytes = MaxSessionRetainedBytes
+	deadline := time.Unix(1_700_000_000, 0)
+	rejected.idleAt, rejected.idleFired = deadline, true
+	beforeItemText := storedItemText(rejected.items["keep"])
+	beforeHistory := rejected.history[0]
+	beforeHistoryBytes := rejected.historyBytes[0]
+	create := mkUserItem("new", "small")
+	create.PreviousItemID = "keep"
+	if ev := firstEvent(rejected.Handle(ctx, create), "error"); ev == nil {
+		t.Fatal("admission with insufficient reclaimable space was accepted")
+	}
+	if len(rejected.items) != 1 || storedItemText(rejected.items["keep"]) != beforeItemText {
+		t.Fatal("rejected admission changed retained items")
+	}
+	if len(rejected.itemOrder) != 1 || rejected.itemOrder[0] != "keep" || rejected.lastItemID != "keep" {
+		t.Fatalf("rejected admission changed item order: %v tail=%q", rejected.itemOrder, rejected.lastItemID)
+	}
+	if len(rejected.history) != 1 || !reflect.DeepEqual(rejected.history[0], beforeHistory) ||
+		len(rejected.historyBytes) != 1 || rejected.historyBytes[0] != beforeHistoryBytes {
+		t.Fatal("rejected admission changed history or its accounting")
+	}
+	if rejected.retainedBytes != MaxSessionRetainedBytes || rejected.itemBytes["keep"] != MaxSessionRetainedBytes-beforeHistoryBytes {
+		t.Fatal("rejected admission changed retained-byte accounting")
+	}
+	if rejected.idleAt != deadline || !rejected.idleFired {
+		t.Fatal("rejected admission changed the idle timer")
+	}
+
+	// A successful plan evicts the oldest unprotected item and clears the
+	// vacated backing-array slot so its string reference is released.
+	evicted := NewSession("transaction-evict", "", fakeGen("ok"))
+	evicted.items["old"] = map[string]any{"id": "old"}
+	evicted.items["keep"] = map[string]any{"id": "keep"}
+	evicted.itemBytes["old"] = 256
+	evicted.itemBytes["keep"] = MaxSessionRetainedBytes - 256
+	evicted.retainedBytes = MaxSessionRetainedBytes
+	evicted.itemOrder = make([]string, 2, 4)
+	evicted.itemOrder[0], evicted.itemOrder[1] = "old", "keep"
+	evicted.lastItemID = "keep"
+	backing := evicted.itemOrder[:cap(evicted.itemOrder)]
+	if !evicted.makeRetainedRoom(128, "keep") {
+		t.Fatal("admission with reclaimable space was rejected")
+	}
+	if _, ok := evicted.items["old"]; ok {
+		t.Fatal("oldest unprotected item survived successful eviction")
+	}
+	if _, ok := evicted.items["keep"]; !ok {
+		t.Fatal("protected item was evicted")
+	}
+	if len(evicted.itemOrder) != 1 || evicted.itemOrder[0] != "keep" || evicted.retainedBytes != MaxSessionRetainedBytes-256 {
+		t.Fatalf("successful eviction left order=%v bytes=%d", evicted.itemOrder, evicted.retainedBytes)
+	}
+	if backing[1] != "" {
+		t.Fatalf("removed itemOrder backing slot retained %q", backing[1])
+	}
+}
+
+func TestSessionConfigurationMemoryIsBounded(t *testing.T) {
+	s := NewSession("config-bounded", "", fakeGen("ok"))
+	ctx := context.Background()
+	first := []byte(`{"instructions":"` + strings.Repeat("a", 300<<10) + `"}`)
+	if ev := firstEvent(s.Handle(ctx, &ClientEvent{Type: "session.update", Session: first}), "session.updated"); ev == nil {
+		t.Fatal("ordinary session configuration was rejected")
+	}
+	second := []byte(`{"tools":[{"type":"function","name":"x","description":"` + strings.Repeat("b", 300<<10) + `"}]}`)
+	if ev := firstEvent(s.Handle(ctx, &ClientEvent{Type: "session.update", Session: second}), "error"); ev == nil {
+		t.Fatal("cumulative oversized session configuration was accepted")
+	}
+	if s.cfg.instructions != strings.Repeat("a", 300<<10) || len(s.cfg.tools) != 0 {
+		t.Fatal("rejected session configuration changed the effective config")
+	}
+}
+
+func TestCommittedAudioMemoryIsBounded(t *testing.T) {
+	s := NewSession("audio-bounded", "", fakeGen("ok"))
+	ctx := context.Background()
+	for i := 0; i < 12; i++ {
+		s.Handle(ctx, &ClientEvent{Type: "input_audio_buffer.append", Audio: pcmChunk(10_000, quietAmp)})
+		if ev := firstEvent(s.Handle(ctx, &ClientEvent{Type: "input_audio_buffer.commit"}), "error"); ev != nil {
+			t.Fatalf("ordinary audio commit %d was rejected: %v", i, ev)
+		}
+	}
+	if s.RetainedBytes() > MaxSessionRetainedBytes {
+		t.Fatalf("committed-audio retained bytes=%d, want <= %d", s.RetainedBytes(), MaxSessionRetainedBytes)
+	}
+	if len(s.items) >= 12 {
+		t.Fatal("repeated committed audio was bounded only by item count")
+	}
+	if _, ok := s.items[s.lastItemID]; !ok {
+		t.Fatal("latest committed audio is not retrievable after byte eviction")
 	}
 }

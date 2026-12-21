@@ -60,3 +60,30 @@ func TestRealtimeTenantFor_CookiePrincipalCrossOrigin(t *testing.T) {
 		t.Fatalf("anonymous request scoped to %q", got)
 	}
 }
+
+func TestRealtimeAuthenticatedForUsesTrustedPrincipal(t *testing.T) {
+	request := func() *http.Request {
+		r := httptest.NewRequest(http.MethodGet, "http://api.example/v1/realtime", nil)
+		return r.WithContext(engine.WithTenantID(r.Context(), "ten_acme"))
+	}
+
+	headerOnly := request()
+	headerOnly.Header.Set("Authorization", "Bearer attacker-selected")
+	if realtimeAuthenticatedFor(headerOnly, nil) {
+		t.Fatal("raw Authorization header was treated as trusted authentication")
+	}
+
+	trusted := request()
+	trusted = trusted.WithContext(tenancy.WithPrincipal(trusted.Context(), &tenancy.Principal{TenantID: "ten_acme"}))
+	if !realtimeAuthenticatedFor(trusted, nil) {
+		t.Fatal("resolved principal was not eligible for the authenticated reservation")
+	}
+
+	crossOriginCookie := request()
+	crossOriginCookie = crossOriginCookie.WithContext(tenancy.WithPrincipal(crossOriginCookie.Context(), &tenancy.Principal{TenantID: "ten_acme"}))
+	crossOriginCookie.AddCookie(&http.Cookie{Name: tenancy.SessionCookieName, Value: "mas_x"})
+	crossOriginCookie.Header.Set("Origin", "https://evil.example")
+	if realtimeAuthenticatedFor(crossOriginCookie, nil) {
+		t.Fatal("cross-origin cookie principal consumed the authenticated reservation")
+	}
+}
