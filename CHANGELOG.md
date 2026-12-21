@@ -17,6 +17,11 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 ### Changed
 
+- Realtime WebSocket sessions now enforce retained-byte, frame, concurrent-
+  session, and anonymous admission limits. Large text, tool-output, committed-
+  audio, and session-configuration events can no longer accumulate beyond the
+  service's memory budget; ordinary Realtime text, audio, VAD, and tool-loop
+  flows remain supported within those limits.
 - Python, Go, TypeScript, and Vitest SDK launchers no longer discover a
   `mockagents` executable from the current working directory or `PATH`.
   Platform-specific system and Homebrew install roots still auto-resolve;

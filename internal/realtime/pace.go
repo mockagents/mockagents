@@ -317,7 +317,7 @@ drain:
 			continue
 		}
 		if txt := storedItemText(item); txt != "" {
-			s.history = append(s.history, engine.RequestMessage{Role: "assistant", Content: txt})
+			s.appendHistory(engine.RequestMessage{Role: "assistant", Content: txt})
 		}
 	}
 
@@ -405,12 +405,12 @@ func (s *Session) truncateInflightItem(itemID string) {
 		toolCalls := inf.rc.toolCallCount
 		inf.onDone = func() {
 			if prefix != "" {
-				s.history = append(s.history, engine.RequestMessage{Role: "assistant", Content: prefix})
+				s.appendHistory(engine.RequestMessage{Role: "assistant", Content: prefix})
 			}
 			// The function_call items streamed in full — their history entries
 			// survive the message truncation (round-8 R8-3).
 			for range toolCalls {
-				s.history = append(s.history, engine.RequestMessage{Role: "assistant", Content: ""})
+				s.appendHistory(engine.RequestMessage{Role: "assistant", Content: ""})
 			}
 		}
 	}
@@ -498,6 +498,6 @@ func (s *Session) idleTimeout(ctx context.Context) []Event {
 		"id": itemID, "object": "realtime.item", "type": "message", "status": "completed",
 		"role": "user", "content": []any{map[string]any{"type": "input_audio", "transcript": nil}},
 	}))...)
-	s.history = append(s.history, engine.RequestMessage{Role: "user", Content: idleTimeoutPlaceholder})
+	s.appendHistory(engine.RequestMessage{Role: "user", Content: idleTimeoutPlaceholder})
 	return append(out, s.createResponse(ctx, &ClientEvent{})...)
 }
