@@ -70,8 +70,10 @@ func ValidateDocuments(docs *Documents) *ValidationErrorList {
 
 	firstClaim := map[string]string{}
 
-	// Build name indexes once. Both Agents and Pipelines are
-	// keyed by metadata.name — the same identifier the refs use.
+	// Build owner/name indexes once. Runtime resolution selects the caller's
+	// tenant first and then falls back to an unowned global definition, so static
+	// validation must use the same rule instead of accepting any tenant's bare
+	// name.
 	agentNames := make(map[string]struct{}, len(docs.Agents))
 	// firstAgentFile remembers which file claimed each name, so a second claim
 	// can name the file it collides with.
@@ -102,7 +104,7 @@ func ValidateDocuments(docs *Documents) *ValidationErrorList {
 			continue
 		}
 		firstAgentFile[key] = ar.FilePath
-		agentNames[name] = struct{}{}
+		agentNames[ownerNameKey(ar.Definition.Metadata.TenantID, name)] = struct{}{}
 	}
 	// Duplicate names in the other named kinds are the same bug as duplicate
 	// agents: the pipeline registry keeps the last one registered, `mcp
@@ -147,7 +149,7 @@ func ValidateDocuments(docs *Documents) *ValidationErrorList {
 				nodes[node.ID] = struct{}{}
 			}
 		}
-		pipelineNodeIDs[name] = nodes
+		pipelineNodeIDs[ownerNameKey(pr.Definition.Metadata.TenantID, name)] = nodes
 	}
 
 	// Pipeline → agent ref checks.
@@ -156,11 +158,12 @@ func ValidateDocuments(docs *Documents) *ValidationErrorList {
 			continue
 		}
 		ctx := &validationContext{file: pr.FilePath, node: pr.Node}
+		owner := pr.Definition.Metadata.TenantID
 		for i, node := range pr.Definition.Spec.Agents {
 			if node.Ref == "" {
 				continue // per-doc validator already flagged this
 			}
-			if _, ok := agentNames[node.Ref]; !ok {
+			if _, ok := visibleOwnerName(agentNames, owner, node.Ref); !ok {
 				ctx.addError(
 					fmt.Sprintf("spec.agents[%d].ref", i),
 					fmt.Sprintf("pipeline references unknown agent %q", node.Ref),
@@ -178,9 +181,10 @@ func ValidateDocuments(docs *Documents) *ValidationErrorList {
 		}
 		ctx := &validationContext{file: sr.FilePath, node: sr.Node}
 		target := sr.Definition.Spec.Target
+		owner := sr.Definition.Metadata.TenantID
 
 		if target.Agent != "" {
-			if _, ok := agentNames[target.Agent]; !ok {
+			if _, ok := visibleOwnerName(agentNames, owner, target.Agent); !ok {
 				ctx.addError(
 					"spec.target.agent",
 					fmt.Sprintf("test suite references unknown agent %q", target.Agent),
@@ -191,7 +195,7 @@ func ValidateDocuments(docs *Documents) *ValidationErrorList {
 
 		var pipelineNodes map[string]struct{}
 		if target.Pipeline != "" {
-			nodes, ok := pipelineNodeIDs[target.Pipeline]
+			nodes, ok := visibleOwnerName(pipelineNodeIDs, owner, target.Pipeline)
 			if !ok {
 				ctx.addError(
 					"spec.target.pipeline",
@@ -243,6 +247,28 @@ func ValidateDocuments(docs *Documents) *ValidationErrorList {
 		return nil
 	}
 	return &ValidationErrorList{Errors: errs}
+}
+
+// ownerNameKey matches the registry key shape without importing the engine
+// package into config. Empty owner denotes an unowned global definition.
+func ownerNameKey(owner, name string) string {
+	return owner + "\x00" + name
+}
+
+// visibleOwnerName resolves a name exactly as the tenant-aware registries do:
+// the requested tenant wins, then an unowned global is used as fallback. Empty
+// tenant scope sees globals only and a foreign tenant is never considered.
+func visibleOwnerName[T any](index map[string]T, owner, name string) (T, bool) {
+	if value, ok := index[ownerNameKey(owner, name)]; ok {
+		return value, true
+	}
+	if owner != "" {
+		if value, ok := index[ownerNameKey("", name)]; ok {
+			return value, true
+		}
+	}
+	var zero T
+	return zero, false
 }
 
 // claimName records (kind, tenant, name) as claimed by file and returns an

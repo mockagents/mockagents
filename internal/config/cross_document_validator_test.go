@@ -53,6 +53,21 @@ func newSuite(name string, target types.TestTarget, cases ...types.TestCase) *Te
 	}
 }
 
+func ownAgent(r *LoadResult, tenant string) *LoadResult {
+	r.Definition.Metadata.TenantID = tenant
+	return r
+}
+
+func ownPipeline(r *PipelineLoadResult, tenant string) *PipelineLoadResult {
+	r.Definition.Metadata.TenantID = tenant
+	return r
+}
+
+func ownSuite(r *TestSuiteLoadResult, tenant string) *TestSuiteLoadResult {
+	r.Definition.Metadata.TenantID = tenant
+	return r
+}
+
 // agentAt is newAgent with an explicit file path, for the duplicate-name tests
 // where the whole point is which file a name came from.
 func agentAt(name, path string) *LoadResult {
@@ -200,6 +215,100 @@ func TestValidateDocuments_AllValid(t *testing.T) {
 	}
 	if errs := ValidateDocuments(docs); errs != nil {
 		t.Errorf("unexpected errors: %v", errs.Error())
+	}
+}
+
+func TestValidateDocuments_TenantScopedReferencesMatchRuntimeSelection(t *testing.T) {
+	acmePipeline := ownPipeline(newPipeline("shared-flow",
+		types.PipelineAgent{ID: "acme-node", Ref: "worker"},
+		types.PipelineAgent{ID: "global-node", Ref: "fallback"},
+	), "acme")
+	globexPipeline := ownPipeline(newPipeline("shared-flow",
+		types.PipelineAgent{ID: "globex-node", Ref: "worker"},
+		types.PipelineAgent{ID: "global-node", Ref: "fallback"},
+	), "globex")
+	caseForNode := func(node string) types.TestCase {
+		return types.TestCase{
+			Name:  "scoped assertion",
+			Steps: []types.TestStep{{Role: "user", Content: "hello"}},
+			Assertions: []types.TestAssertion{{
+				Type: types.AssertResponseContains, Value: "ok", NodeID: node,
+			}},
+		}
+	}
+	docs := &Documents{
+		Agents: []*LoadResult{
+			newAgent("fallback"),
+			ownAgent(newAgent("worker"), "acme"),
+			ownAgent(newAgent("worker"), "globex"),
+		},
+		Pipelines: []*PipelineLoadResult{
+			acmePipeline,
+			globexPipeline,
+			newPipeline("global-flow", types.PipelineAgent{ID: "global-only-node", Ref: "fallback"}),
+		},
+		TestSuites: []*TestSuiteLoadResult{
+			ownSuite(newSuite("acme-suite", types.TestTarget{Pipeline: "shared-flow"}, caseForNode("acme-node")), "acme"),
+			ownSuite(newSuite("globex-suite", types.TestTarget{Pipeline: "shared-flow"}, caseForNode("globex-node")), "globex"),
+			ownSuite(newSuite("global-pipeline-suite", types.TestTarget{Pipeline: "global-flow"}, caseForNode("global-only-node")), "acme"),
+			ownSuite(newSuite("global-agent-suite", types.TestTarget{Agent: "fallback"},
+				types.TestCase{Name: "global fallback", Steps: []types.TestStep{{Role: "user", Content: "hello"}}}), "globex"),
+		},
+	}
+
+	if errs := ValidateDocuments(docs); errs != nil {
+		t.Fatalf("tenant-owned definitions and global fallbacks should resolve: %v", errs.Errors)
+	}
+}
+
+func TestValidateDocuments_RejectsForeignOnlyReferences(t *testing.T) {
+	caseWithStep := types.TestCase{Name: "case", Steps: []types.TestStep{{Role: "user", Content: "hello"}}}
+	tests := []struct {
+		name      string
+		docs      *Documents
+		wantField string
+	}{
+		{
+			name: "pipeline agent ref",
+			docs: &Documents{
+				Agents: []*LoadResult{ownAgent(newAgent("worker"), "globex")},
+				Pipelines: []*PipelineLoadResult{ownPipeline(newPipeline("flow",
+					types.PipelineAgent{ID: "worker", Ref: "worker"},
+				), "acme")},
+			},
+			wantField: "spec.agents[0].ref",
+		},
+		{
+			name: "suite agent target",
+			docs: &Documents{
+				Agents:     []*LoadResult{ownAgent(newAgent("worker"), "globex")},
+				TestSuites: []*TestSuiteLoadResult{ownSuite(newSuite("suite", types.TestTarget{Agent: "worker"}, caseWithStep), "acme")},
+			},
+			wantField: "spec.target.agent",
+		},
+		{
+			name: "suite pipeline target",
+			docs: &Documents{
+				Pipelines:  []*PipelineLoadResult{ownPipeline(newPipeline("flow"), "globex")},
+				TestSuites: []*TestSuiteLoadResult{ownSuite(newSuite("suite", types.TestTarget{Pipeline: "flow"}, caseWithStep), "acme")},
+			},
+			wantField: "spec.target.pipeline",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			errs := ValidateDocuments(tc.docs)
+			if errs == nil {
+				t.Fatalf("foreign-only reference was accepted")
+			}
+			for _, err := range errs.Errors {
+				if err.Field == tc.wantField {
+					return
+				}
+			}
+			t.Fatalf("missing error for %s: %+v", tc.wantField, errs.Errors)
+		})
 	}
 }
 

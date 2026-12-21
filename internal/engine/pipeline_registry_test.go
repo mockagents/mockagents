@@ -50,3 +50,30 @@ func TestPipelineRegistry_SourceTracking(t *testing.T) {
 	assert.NotPanics(t, func() { r.RegisterWithSource(nil, "/x.yaml") })
 	assert.Equal(t, "", r.Source("unknown"))
 }
+
+func TestPipelineRegistry_TenantIsolation(t *testing.T) {
+	r := NewPipelineRegistry()
+	global := &types.PipelineDefinition{Metadata: types.Metadata{Name: "shared", Description: "global"}}
+	acme := &types.PipelineDefinition{Metadata: types.Metadata{Name: "shared", TenantID: "acme", Description: "acme"}}
+	globex := &types.PipelineDefinition{Metadata: types.Metadata{Name: "shared", TenantID: "globex", Description: "globex"}}
+	private := &types.PipelineDefinition{Metadata: types.Metadata{Name: "private", TenantID: "acme"}}
+	r.RegisterWithSource(global, "/pipelines/global/shared.yaml")
+	r.RegisterWithSource(acme, "/pipelines/acme/shared.yaml")
+	r.RegisterWithSource(globex, "/pipelines/globex/shared.yaml")
+	r.Register(private)
+
+	assert.Same(t, acme, r.GetForTenant("shared", "acme"))
+	assert.Same(t, globex, r.GetForTenant("shared", "globex"))
+	assert.Same(t, global, r.GetForTenant("shared", "other"))
+	assert.Same(t, global, r.GetPipeline("shared"))
+	assert.Nil(t, r.GetForTenant("private", "globex"))
+	assert.Nil(t, r.GetPipeline("private"))
+	assert.Equal(t, 4, r.Count())
+
+	visible := r.ListForTenant("acme")
+	assert.Len(t, visible, 2)
+	assert.Equal(t, "private", visible[0].Metadata.Name)
+	assert.Same(t, acme, visible[1], "owned pipeline must shadow same-named global")
+	assert.Equal(t, "/pipelines/acme/shared.yaml", r.SourceForTenant("shared", "acme"))
+	assert.Equal(t, "/pipelines/globex/shared.yaml", r.SourceForTenant("shared", "globex"))
+}

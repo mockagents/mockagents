@@ -155,6 +155,124 @@ func TestUpdatePipeline_StaleIfMatch(t *testing.T) {
 	}
 }
 
+func TestUpdatePipeline_RejectsChangedOrInvalidRecordedSource(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func([]byte, *types.PipelineDefinition) []byte
+	}{
+		{
+			name: "owner changed",
+			mutate: func(_ []byte, def *types.PipelineDefinition) []byte {
+				changed := *def
+				changed.Metadata.TenantID = "different-owner"
+				data, _ := yaml.Marshal(&changed)
+				return data
+			},
+		},
+		{
+			name: "name changed",
+			mutate: func(_ []byte, def *types.PipelineDefinition) []byte {
+				changed := *def
+				changed.Metadata.Name = "different-name"
+				data, _ := yaml.Marshal(&changed)
+				return data
+			},
+		},
+		{
+			name: "wrong kind",
+			mutate: func(data []byte, _ *types.PipelineDefinition) []byte {
+				return bytes.Replace(data, []byte("kind: Pipeline"), []byte("kind: Agent"), 1)
+			},
+		},
+		{
+			name: "invalid document",
+			mutate: func(_ []byte, _ *types.PipelineDefinition) []byte {
+				return []byte("kind: Pipeline\nmetadata: [\n")
+			},
+		},
+		{
+			name: "ambiguous multi-document file",
+			mutate: func(data []byte, _ *types.PipelineDefinition) []byte {
+				return append(append([]byte{}, data...), append([]byte("---\n"), data...)...)
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, registry, dir := newPipelineWriteServer(t, []string{"agent-a"},
+				samplePipeline("alpha", "sequential", 1))
+			source := filepath.Join(dir, "alpha.yaml")
+			original, err := os.ReadFile(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			registered := registry.GetPipeline("alpha")
+			changed := tc.mutate(original, registered)
+			if err := os.WriteFile(source, changed, 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			etag, edited := getPipelineETag(t, srv, "alpha")
+			edited.Metadata.Description = "must not persist"
+			resp := putPipeline(t, srv, "alpha", etag, edited)
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusConflict {
+				body, _ := readBody(resp)
+				t.Fatalf("status = %d, want 409; body=%s", resp.StatusCode, body)
+			}
+			after, err := os.ReadFile(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(after, changed) {
+				t.Fatal("rejected PUT changed the source file")
+			}
+			if registry.GetPipeline("alpha").Metadata.Description == "must not persist" {
+				t.Fatal("rejected PUT changed registry state")
+			}
+		})
+	}
+}
+
+func TestUpdatePipeline_RejectsOccupiedSynthesizedDestination(t *testing.T) {
+	srv, registry, dir := newPipelineWriteServer(t, []string{"agent-a"})
+	def := samplePipeline("alpha", "sequential", 1)
+	registry.Register(def) // no recorded source: PUT would synthesize alpha.yaml
+	target := filepath.Join(dir, "alpha.yaml")
+	occupied := []byte(`apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: alpha
+spec:
+  protocol: openai-chat-completions
+  behavior:
+    scenarios: []
+`)
+	if err := os.WriteFile(target, occupied, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	etag, edited := getPipelineETag(t, srv, "alpha")
+	edited.Metadata.Description = "must not overwrite agent"
+	resp := putPipeline(t, srv, "alpha", etag, edited)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusConflict {
+		body, _ := readBody(resp)
+		t.Fatalf("status = %d, want 409; body=%s", resp.StatusCode, body)
+	}
+	after, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(after, occupied) {
+		t.Fatal("occupied synthesized destination was overwritten")
+	}
+	if registry.GetPipeline("alpha").Metadata.Description == "must not overwrite agent" {
+		t.Fatal("rejected PUT changed registry state")
+	}
+}
+
 func TestUpdatePipeline_UnknownAgentRef422(t *testing.T) {
 	srv, _, dir := newPipelineWriteServer(t, []string{"agent-a"},
 		samplePipeline("alpha", "sequential", 1))

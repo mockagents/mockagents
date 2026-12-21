@@ -692,7 +692,7 @@ paths:
     get:
       operationId: listPipelines
       summary: List pipelines
-      description: "Returns all loaded `kind: Pipeline` documents."
+      description: "Returns pipelines visible to the authenticated tenant: tenant-owned definitions first, with unowned global definitions as fallback by name."
       tags: [Pipelines]
       responses:
         "200":
@@ -708,15 +708,29 @@ paths:
     get:
       operationId: getPipeline
       summary: Get a pipeline (with DAG)
+      description: >
+        Without `owner`, returns the authenticated tenant's definition or an
+        unowned global fallback. An authenticated platform operator may pass
+        `owner=<tenant-id>` to select that exact owner, or `owner=` to select
+        an unowned global shadowed by an owned definition. Explicit selection
+        never falls back to a different owner.
       tags: [Pipelines]
       parameters:
         - { name: name, in: path, required: true, schema: { type: string } }
+        - name: owner
+          in: query
+          required: false
+          allowEmptyValue: true
+          description: Exact pipeline owner for platform operators; an empty value selects the unowned global definition.
+          schema: { type: string }
       responses:
         "200":
           description: Pipeline detail including nodes and edges. The `ETag` response header carries the version to echo back as `If-Match` on update.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Pipeline" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
     put:
       operationId: updatePipeline
@@ -724,12 +738,22 @@ paths:
       description: >
         Validate an edited Pipeline definition and, on success, persist it
         atomically to its source file and re-register it so the change is live
-        immediately. Requires `editor` in multi-tenant mode. Optimistic
-        concurrency: send the `ETag` from GET as `If-Match`; the write is
-        rejected if the pipeline changed on disk since it was loaded.
+        immediately. Requires `platform` in multi-tenant mode. Without
+        `owner`, selection uses the platform principal's tenant plus global
+        fallback. Pass `owner=<tenant-id>` or `owner=` to update one exact
+        owner; the body must preserve that immutable owner and explicit
+        selection never falls back. Optimistic concurrency: send the `ETag`
+        from the same GET selection as `If-Match`; the write is rejected if
+        the selected pipeline changed on disk since it was loaded.
       tags: [Pipelines]
       parameters:
         - { name: name, in: path, required: true, schema: { type: string } }
+        - name: owner
+          in: query
+          required: false
+          allowEmptyValue: true
+          description: Exact immutable pipeline owner; an empty value selects the unowned global definition. Platform only.
+          schema: { type: string }
         - name: If-Match
           in: header
           required: true
@@ -750,6 +774,8 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The occupied source path is invalid or no longer has the selected kind, name, and owner; nothing was written.
         "412":
           description: The `If-Match` version no longer matches; the pipeline changed on disk. Reload and re-apply.
         "422":

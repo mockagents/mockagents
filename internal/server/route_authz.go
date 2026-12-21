@@ -83,13 +83,10 @@ var managementRouteFloors = map[string]tenancy.Role{
 	// Execution is application behavior, not a config mutation. Viewer is the
 	// lowest authenticated role and tenant scope still flows into every node.
 	"POST /api/v1/pipelines/{name}/run": tenancy.RoleViewer, // R13 / #33
-	// Pipeline edit (write: persists YAML to disk). Pipelines do not enforce
-	// Metadata.TenantID ownership — the registry is global, and a PUT rewrites the definition
-	// every tenant sees and runs — so in multi-tenant mode this is a
-	// cross-tenant operator action, like tenant management and quota caps
-	// (audit M-04). An editor floor let any tenant's editor rewrite shared
-	// state. Reads and runs stay at viewer: a run resolves each agent ref in
-	// the caller's own tenant scope, so it reveals nothing across tenants.
+	// Pipeline edit (write: persists YAML to disk) remains a platform operation.
+	// The registry and handlers enforce Metadata.TenantID ownership for reads,
+	// runs, source paths, and updates; the higher write floor separately keeps
+	// server-side configuration mutation limited to platform operators.
 	"PUT /api/v1/pipelines/{name}": tenancy.RolePlatform,
 
 	// Config validation (write-ish: sprays YAML at the parser) → editor.
