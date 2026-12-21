@@ -466,8 +466,12 @@ paths:
       summary: Reload an agent definition from disk
       description: >
         Re-reads the named agent's definition file from disk and reloads it into
-        the server. Emits an `agent.reloaded` audit event. Requires the `viewer`
-        role in multi-tenant mode.
+        the server. Emits an `agent.reloaded` audit event. In multi-tenant mode
+        the route requires at least the `editor` role, and the target must be
+        owned by the caller's tenant. A shared global agent can be reloaded only
+        by a `platform` caller. Single-tenant mode remains open and reloads its
+        unowned global agents. A target outside the caller's reload scope is
+        reported as `404`, matching the read API's non-disclosure semantics.
 
 
         The file re-read is the one the agent was loaded from, so an unrelated
@@ -497,7 +501,12 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          description: >
+            The agent is outside the caller's reload scope, does not exist, or
+            no longer has a tracked definition file.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "409":
           $ref: "#/components/responses/Conflict"
         "500":

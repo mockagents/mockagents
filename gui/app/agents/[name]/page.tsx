@@ -1,18 +1,29 @@
 import Link from "next/link";
-import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 
-import { APIError, getAgent, reloadAgent } from "@/lib/api";
+import {
+  APIError,
+  canReloadAgent,
+  getAgent,
+  getIdentity,
+} from "@/lib/api";
+import { flashedErrorDetail } from "@/lib/actionError";
+import { takeFlash } from "@/lib/flash";
 import { Icon } from "@/lib/icons";
 import { Stat } from "../../Stat";
+import { ReloadAgentButton, ReloadAgentFeedback } from "./AgentReload";
 import { AgentTabs } from "./AgentTabs";
+import { reloadAgentFromDetail } from "./reloadAction";
 
 type PageProps = {
   params: Promise<{ name: string }>;
+  searchParams: Promise<{ error?: string; reloaded?: string }>;
 };
 
-export default async function AgentDetailPage({ params }: PageProps) {
+export default async function AgentDetailPage({ params, searchParams }: PageProps) {
   const { name } = await params;
+  const { error: reloadError } = await searchParams;
+  const detailPath = `/agents/${encodeURIComponent(name)}`;
   let definition: Record<string, unknown>;
   try {
     definition = await getAgent(name);
@@ -36,15 +47,43 @@ export default async function AgentDetailPage({ params }: PageProps) {
   const displayName = String(metadata.name ?? name);
   const description = metadata.description != null ? String(metadata.description) : "";
 
-  async function reloadAction() {
-    "use server";
-    try {
-      await reloadAgent(name);
-    } catch {
-      // Best-effort: the page revalidates below and reflects current state.
-    }
-    revalidatePath(`/agents/${name}`);
+  // The route-level capability alone is insufficient: tenant editors can read
+  // a shared global fallback but only Platform may mutate it. Match the
+  // handler's owner-aware policy before offering the action. An unavailable
+  // identity is not proof of authority, so the control stays hidden.
+  let reloadAllowed = false;
+  try {
+    const identity = await getIdentity();
+    const ownerTenantId = metadata.tenant_id === undefined ? "" : metadata.tenant_id;
+    reloadAllowed = canReloadAgent(identity, ownerTenantId);
+  } catch {
+    reloadAllowed = false;
   }
+
+  // Both outcomes are single-use server-side results. A URL can select only
+  // fixed error copy; it is never proof that the reload succeeded and cannot
+  // provide upstream detail.
+  let reloadErrorDetail: string | null = null;
+  let reloaded = false;
+  const flashRaw = await takeFlash();
+  if (flashRaw) {
+    try {
+      const flashData = JSON.parse(flashRaw) as unknown;
+      if (reloadError) {
+        reloadErrorDetail = flashedErrorDetail(flashData);
+      } else if (flashData && typeof flashData === "object") {
+        const result = (flashData as { agentReload?: unknown }).agentReload;
+        if (result && typeof result === "object") {
+          const reloadResult = result as { path?: unknown; status?: unknown };
+          reloaded = reloadResult.status === "reloaded" && reloadResult.path === detailPath;
+        }
+      }
+    } catch {
+      /* ignore malformed flash */
+    }
+  }
+
+  const reloadAction = reloadAgentFromDetail.bind(null, name);
 
   return (
     <div>
@@ -84,13 +123,11 @@ export default async function AgentDetailPage({ params }: PageProps) {
           >
             <Icon name="file-code" size={15} /> Edit
           </Link>
-          <form action={reloadAction}>
-            <button type="submit" className="btn btn-outline btn-sm" title="Re-read this agent's YAML from disk">
-              <Icon name="refresh-cw" size={15} /> Reload
-            </button>
-          </form>
+          <ReloadAgentButton allowed={reloadAllowed} action={reloadAction} />
         </div>
       </div>
+
+      <ReloadAgentFeedback error={reloadError} errorDetail={reloadErrorDetail} reloaded={reloaded} />
 
       <div className="grid grid-4 mb-6">
         <Stat icon="list-tree" label="Scenarios" value={String(scenarios.length)} sub="match rules" />
