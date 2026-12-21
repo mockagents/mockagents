@@ -3,6 +3,7 @@
 package runner
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,9 +17,10 @@ import (
 	"github.com/mockagents/mockagents/internal/types"
 )
 
-// PipelineRegistry resolves pipeline definitions by name.
+// PipelineRegistry resolves pipeline definitions in the owning test suite's
+// tenant scope, with the registry's normal global fallback.
 type PipelineRegistry interface {
-	GetPipeline(name string) *types.PipelineDefinition
+	GetForTenant(name, tenantID string) *types.PipelineDefinition
 }
 
 // Runner executes test suites.
@@ -102,20 +104,21 @@ func (r *Runner) RunSuite(suite *types.TestSuiteDefinition) (*SuiteResult, error
 
 func (r *Runner) cleanupCaseSessions(suite *types.TestSuiteDefinition, sessionID string) {
 	target := suite.Spec.Target
+	tenantID := suite.Metadata.TenantID
 	if target.Agent != "" {
-		r.Engine.DeleteSession("", target.Agent, sessionID)
+		r.Engine.DeleteSession(tenantID, target.Agent, sessionID)
 		return
 	}
 	if r.Pipelines == nil {
 		return
 	}
-	pipeline := r.Pipelines.GetPipeline(target.Pipeline)
+	pipeline := r.Pipelines.GetForTenant(target.Pipeline, tenantID)
 	if pipeline == nil {
 		return
 	}
 	for _, node := range pipeline.Spec.Agents {
 		nodeSession := fmt.Sprintf("%s::%s::%s", sessionID, pipeline.Metadata.Name, node.ID)
-		r.Engine.DeleteSession("", node.Ref, nodeSession)
+		r.Engine.DeleteSession(tenantID, node.Ref, nodeSession)
 	}
 }
 
@@ -159,6 +162,8 @@ func (r *Runner) runCase(suite *types.TestSuiteDefinition, tc *types.TestCase, s
 	}
 
 	target := suite.Spec.Target
+	tenantID := suite.Metadata.TenantID
+	ctx := engine.WithTenantID(context.Background(), tenantID)
 
 	ec := &evalContext{}
 	start := time.Now()
@@ -168,7 +173,7 @@ func (r *Runner) runCase(suite *types.TestSuiteDefinition, tc *types.TestCase, s
 		// accumulates conversation history and per-session turn count — a real
 		// multi-turn trajectory rather than only the final message.
 		for i, msg := range userMsgs {
-			resp, err := r.Engine.ProcessRequest(&engine.InboundRequest{
+			resp, err := r.Engine.ProcessRequestContext(ctx, &engine.InboundRequest{
 				AgentName: target.Agent,
 				SessionID: sessionID,
 				Messages:  []engine.RequestMessage{{Role: "user", Content: msg}},
@@ -189,13 +194,13 @@ func (r *Runner) runCase(suite *types.TestSuiteDefinition, tc *types.TestCase, s
 			cr.Failures = append(cr.Failures, "no pipeline registry wired into runner")
 			return cr
 		}
-		pdef := r.Pipelines.GetPipeline(target.Pipeline)
+		pdef := r.Pipelines.GetForTenant(target.Pipeline, tenantID)
 		if pdef == nil {
 			cr.Failures = append(cr.Failures, fmt.Sprintf("pipeline %q not found", target.Pipeline))
 			return cr
 		}
 		for i, msg := range userMsgs {
-			pr, err := r.Executor.Run(pdef, msg, sessionID)
+			pr, err := r.Executor.RunContext(ctx, pdef, msg, sessionID)
 			if err != nil {
 				cr.Latency = time.Since(start)
 				cr.ErrMessage = err.Error()

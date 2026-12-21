@@ -228,8 +228,15 @@ Append-only control-plane events. `kind` is one of `tenant.created`,
 GET /api/v1/pipelines             # list kind:Pipeline documents
 GET /api/v1/pipelines/{name}      # detail incl. DAG nodes + edges
 POST /api/v1/pipelines/{name}/run # viewer — execute and return ordered nodes
-PUT /api/v1/pipelines/{name}      # editor — create-or-replace a pipeline
+PUT /api/v1/pipelines/{name}      # platform — update a pipeline with If-Match
 ```
+
+List, detail, and run resolve the authenticated tenant's pipeline first, then
+an unowned global with the same name. Platform operators can inspect or update
+one exact owner with `GET|PUT /api/v1/pipelines/{name}?owner=<tenant-id>`; use
+`?owner=` to select an unowned global hidden by a same-named owned definition.
+An explicit owner never falls back. PUT must use the ETag returned by GET with
+the same selector, and the request body must preserve `metadata.tenant_id`.
 
 Execute with `{"input":"...","session_id":"optional"}`. When `session_id`
 is omitted, the server isolates the run with its request ID. Successful runs

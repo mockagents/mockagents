@@ -193,6 +193,50 @@ func TestRunSuitePipelineTarget(t *testing.T) {
 	}
 }
 
+func TestRunSuitePipelineTargetUsesSuiteTenant(t *testing.T) {
+	agents := engine.NewAgentRegistry()
+	pipelines := engine.NewPipelineRegistry()
+	for _, tenant := range []string{"acme", "globex"} {
+		agentName := tenant + "-worker"
+		agents.Register(&types.AgentDefinition{
+			Metadata: types.Metadata{Name: agentName, TenantID: tenant},
+			Spec: types.AgentSpec{Behavior: types.BehaviorConfig{Scenarios: []types.Scenario{{
+				Name: "default", Response: types.ScenarioResponse{Content: tenant + " result"},
+			}}}},
+		})
+		pipelines.Register(&types.PipelineDefinition{
+			Metadata: types.Metadata{Name: "shared-flow", TenantID: tenant},
+			Spec: types.PipelineSpec{Topology: types.TopologySequential, Agents: []types.PipelineAgent{{
+				ID: "worker", Ref: agentName,
+			}}},
+		})
+	}
+	eng := engine.NewEngine(agents, state.NewMemoryStore(state.DefaultSessionTTL),
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	r := New(eng, pipelines)
+
+	for _, tenant := range []string{"acme", "globex"} {
+		suite := &types.TestSuiteDefinition{
+			Metadata: types.Metadata{Name: tenant + "-suite", TenantID: tenant},
+			Spec: types.TestSuiteSpec{
+				Target: types.TestTarget{Pipeline: "shared-flow"},
+				Cases: []types.TestCase{{
+					Name:       "tenant flow",
+					Steps:      []types.TestStep{{Role: "user", Content: "hello"}},
+					Assertions: []types.TestAssertion{{Type: types.AssertResponseContains, Value: tenant + " result"}},
+				}},
+			},
+		}
+		res, err := r.RunSuite(suite)
+		if err != nil {
+			t.Fatalf("%s RunSuite error: %v", tenant, err)
+		}
+		if res.Failed != 0 {
+			t.Fatalf("%s suite failures: %+v", tenant, res.Cases[0].Failures)
+		}
+	}
+}
+
 // TestRunSuitePipelineGraphDiamondAssertsOnSink: outcome assertions on a
 // graph pipeline read the sink. In p → l, p → r, l → m, r → m the final
 // response is the join m, which saw both l and r. Before the executor ran

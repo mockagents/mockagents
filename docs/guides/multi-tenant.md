@@ -87,7 +87,7 @@ self-escalate. Roles gate the control-plane routes:
 | `POST /api/v1/keys/me/burn`               | viewer   |
 | `GET  /api/v1/tenants/{id}/keys`          | editor   |
 | `POST /api/v1/config/validate`            | editor   |
-| `PUT  /api/v1/pipelines/{name}`           | editor   |
+| `PUT  /api/v1/pipelines/{name}`           | platform |
 | `POST /api/v1/tenants/{id}/keys`          | admin    |
 | `POST /api/v1/tenants/{id}/keys/rotate`   | admin    |
 | `PATCH /api/v1/keys/{id}`                 | admin    |
@@ -128,6 +128,13 @@ the routes this process actually mounts** — `/api/v1/audit` and
 `/api/v1/costs` only exist when their stores are configured — so an
 advertised capability never names a route that would 404. They are advisory,
 for deciding what a UI renders; every request is still authorized server-side.
+
+Pipeline list, ordinary detail, and run requests resolve the caller's tenant
+first and then an unowned global fallback. An authenticated platform operator
+can add `?owner=<tenant-id>` to pipeline GET or PUT to select one exact owner,
+or `?owner=` to select an unowned global that is shadowed by a same-named owned
+definition. The server authorizes the resolved principal independently of this
+selector; explicit selection never falls back to another owner.
 
 `GET /api/v1/health` and `GET /api/v1/ready` are unauthenticated for the same
 class of reason: a kubelet or load balancer carries no API key, and gating the

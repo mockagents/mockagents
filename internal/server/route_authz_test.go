@@ -103,8 +103,8 @@ func TestManagementRouteFloors_FlaggedRoutes(t *testing.T) {
 		"GET /api/v1/costs":            tenancy.RoleViewer, // F-CO-005
 		"GET /api/v1/pipelines":        tenancy.RoleViewer, // F-PL-001
 		"GET /api/v1/pipelines/{name}": tenancy.RoleViewer, // F-PL-001
-		// M-04: pipelines are global state, so writing one is a cross-tenant
-		// operator action.
+		// Persisted pipeline configuration remains a platform operation; tenant
+		// selection is enforced independently in the registry and handlers.
 		"PUT /api/v1/pipelines/{name}":      tenancy.RolePlatform,
 		"POST /api/v1/agents/{name}/reload": tenancy.RoleEditor, // F-HD-001
 		"GET /api/v1/audit":                 tenancy.RoleAdmin,

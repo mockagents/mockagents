@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,6 +45,70 @@ func writeTree(t *testing.T, files map[string]string) string {
 func pipelineYAML(name string) string {
 	return "apiVersion: mockagents/v1\nkind: Pipeline\nmetadata:\n  name: " + name +
 		"\nspec:\n  agents:\n    - id: a\n      ref: alpha\n"
+}
+
+func scopedAgentYAML(tenant, name string) string {
+	owner := ""
+	if tenant != "" {
+		owner = "\n  tenant_id: " + tenant
+	}
+	return fmt.Sprintf(`apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: %s%s
+spec:
+  protocol: openai-chat-completions
+  model: %s-model
+  behavior:
+    scenarios:
+      - name: default
+        response:
+          content: ok
+`, name, owner, tenant+name)
+}
+
+func scopedPipelineYAML(tenant, name, nodeID string, refs ...string) string {
+	var nodes strings.Builder
+	for i, ref := range refs {
+		id := nodeID
+		if i > 0 {
+			id = fmt.Sprintf("%s-%d", nodeID, i+1)
+		}
+		fmt.Fprintf(&nodes, "    - id: %s\n      ref: %s\n", id, ref)
+	}
+	return fmt.Sprintf(`apiVersion: mockagents/v1
+kind: Pipeline
+metadata:
+  name: %s
+  tenant_id: %s
+spec:
+  topology: sequential
+  agents:
+%s`, name, tenant, nodes.String())
+}
+
+func scopedSuiteYAML(tenant, name, targetKind, targetName, nodeID string) string {
+	assertionNode := ""
+	if nodeID != "" {
+		assertionNode = "\n          node_id: " + nodeID
+	}
+	return fmt.Sprintf(`apiVersion: mockagents/v1
+kind: TestSuite
+metadata:
+  name: %s
+  tenant_id: %s
+spec:
+  target:
+    %s: %s
+  cases:
+    - name: scoped
+      steps:
+        - role: user
+          content: hello
+      assertions:
+        - type: response_contains
+          value: ok%s
+`, name, tenant, targetKind, targetName, assertionNode)
 }
 
 func TestValidate_ExitCodeContract(t *testing.T) {
@@ -179,6 +244,51 @@ func TestValidate_JSONOutputIsOneDocumentOnStdout(t *testing.T) {
 	require.NoError(t, json.Unmarshal(stdout.Bytes(), &report))
 	assert.True(t, report.Valid)
 	assert.NotNil(t, report.Errors, "empty lists serialise as [] not null")
+}
+
+func TestValidate_TenantScopedReferenceSelection(t *testing.T) {
+	t.Run("same-named pipelines use the suite owner", func(t *testing.T) {
+		dir := writeTree(t, map[string]string{
+			"agent-global.yaml":    scopedAgentYAML("", "fallback"),
+			"agent-acme.yaml":      scopedAgentYAML("acme", "worker"),
+			"agent-globex.yaml":    scopedAgentYAML("globex", "worker"),
+			"pipeline-acme.yaml":   scopedPipelineYAML("acme", "shared-flow", "acme-node", "worker", "fallback"),
+			"pipeline-globex.yaml": scopedPipelineYAML("globex", "shared-flow", "globex-node", "worker", "fallback"),
+			"suite-acme.yaml":      scopedSuiteYAML("acme", "acme-suite", "pipeline", "shared-flow", "acme-node"),
+			"suite-globex.yaml":    scopedSuiteYAML("globex", "globex-suite", "pipeline", "shared-flow", "globex-node"),
+		})
+		var stdout, stderr bytes.Buffer
+		code := executeValidate(validateOptions{Paths: []string{dir}, Format: "json"}, &stdout, &stderr)
+		if code != exitValid {
+			t.Fatalf("same-named tenant pipelines should validate, code=%d report=%s", code, stdout.String())
+		}
+	})
+
+	t.Run("foreign-only references are rejected", func(t *testing.T) {
+		dir := writeTree(t, map[string]string{
+			"agent-globex.yaml":    scopedAgentYAML("globex", "worker"),
+			"pipeline-acme.yaml":   scopedPipelineYAML("acme", "local-flow", "acme-node", "worker"),
+			"pipeline-globex.yaml": scopedPipelineYAML("globex", "foreign-flow", "globex-node", "worker"),
+			"suite-agent.yaml":     scopedSuiteYAML("acme", "agent-suite", "agent", "worker", ""),
+			"suite-pipeline.yaml":  scopedSuiteYAML("acme", "pipeline-suite", "pipeline", "foreign-flow", ""),
+		})
+		var stdout, stderr bytes.Buffer
+		code := executeValidate(validateOptions{Paths: []string{dir}, Format: "json"}, &stdout, &stderr)
+		if code != exitInvalid {
+			t.Fatalf("foreign-only references should fail, code=%d report=%s", code, stdout.String())
+		}
+		var report validateReport
+		require.NoError(t, json.Unmarshal(stdout.Bytes(), &report))
+		fields := map[string]bool{}
+		for _, validationErr := range report.Errors {
+			fields[validationErr.Field] = true
+		}
+		for _, field := range []string{"spec.agents[0].ref", "spec.target.agent", "spec.target.pipeline"} {
+			if !fields[field] {
+				t.Errorf("missing %s error in %+v", field, report.Errors)
+			}
+		}
+	})
 }
 
 // The shipped examples must stay valid under the stricter checks.

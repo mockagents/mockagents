@@ -1,7 +1,7 @@
 package server
 
 import (
-	"context"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -20,6 +20,7 @@ import (
 	"github.com/mockagents/mockagents/internal/audit"
 	"github.com/mockagents/mockagents/internal/config"
 	"github.com/mockagents/mockagents/internal/engine"
+	"github.com/mockagents/mockagents/internal/tenancy"
 	"github.com/mockagents/mockagents/internal/types"
 )
 
@@ -27,6 +28,10 @@ import (
 // endpoint. Pipeline definitions are small; 1 MiB stops an unbounded ReadAll
 // from OOMing the process (mirrors the validate handler's cap).
 const maxPipelineBodyBytes = 1 << 20
+
+const pipelineOwnerQuery = "owner"
+
+var errPipelineSourceConflict = errors.New("pipeline source identity conflict")
 
 // PipelineRunRequest is the wire contract for executing a registered pipeline.
 // SessionID is optional; when omitted the HTTP request id becomes the run's
@@ -113,7 +118,7 @@ func (h *PipelineHandlers) RunPipeline(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "missing pipeline name")
 		return
 	}
-	def := h.Registry.GetPipeline(name)
+	def := h.Registry.GetForTenant(name, engine.TenantIDFromContext(r.Context()))
 	if def == nil {
 		writeError(w, http.StatusNotFound, "pipeline not found")
 		return
@@ -200,7 +205,7 @@ func (h *PipelineHandlers) ListPipelines(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusOK, []PipelineSummary{})
 		return
 	}
-	defs := h.Registry.List()
+	defs := h.Registry.ListForTenant(engine.TenantIDFromContext(r.Context()))
 	out := make([]PipelineSummary, 0, len(defs))
 	for _, def := range defs {
 		out = append(out, summarizePipeline(def))
@@ -222,15 +227,45 @@ func (h *PipelineHandlers) GetPipeline(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "pipeline registry not configured")
 		return
 	}
-	def := h.Registry.GetPipeline(name)
+	def, ok := h.pipelineForRequest(w, r, name)
+	if !ok {
+		return
+	}
 	if def == nil {
 		writeError(w, http.StatusNotFound, "pipeline not found")
 		return
 	}
-	if ver, err := h.pipelineVersion(name); err == nil && ver != "" {
+	if ver, err := h.pipelineVersion(name, def.Metadata.TenantID); err == nil && ver != "" {
 		w.Header().Set("ETag", `"`+ver+`"`)
 	}
 	writeJSON(w, http.StatusOK, def)
+}
+
+// pipelineForRequest resolves the ordinary caller-visible pipeline unless an
+// explicit owner query is present. Explicit owner selection is a cross-tenant
+// management operation, so it requires a resolved platform principal even
+// though ordinary GET remains available to viewers. A present but empty owner
+// selects the unowned global definition, which makes a shadowed global
+// inspectable and editable. Exact selection never applies global fallback.
+func (h *PipelineHandlers) pipelineForRequest(w http.ResponseWriter, r *http.Request, name string) (*types.PipelineDefinition, bool) {
+	owners, explicit := r.URL.Query()[pipelineOwnerQuery]
+	if !explicit {
+		return h.Registry.GetForTenant(name, engine.TenantIDFromContext(r.Context())), true
+	}
+	if len(owners) != 1 {
+		writeError(w, http.StatusBadRequest, "owner query parameter must be specified exactly once")
+		return nil, false
+	}
+	principal := tenancy.PrincipalFrom(r.Context())
+	if principal == nil {
+		writeError(w, http.StatusUnauthorized, "explicit pipeline owner selection requires authentication")
+		return nil, false
+	}
+	if principal.Role != tenancy.RolePlatform {
+		writeError(w, http.StatusForbidden, "explicit pipeline owner selection requires the platform role")
+		return nil, false
+	}
+	return h.Registry.GetOwnedForTenant(name, owners[0]), true
 }
 
 // UpdatePipeline handles PUT /api/v1/pipelines/{name}: validate an edited
@@ -246,8 +281,15 @@ func (h *PipelineHandlers) UpdatePipeline(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "missing pipeline name")
 		return
 	}
-	// PUT updates an existing pipeline; creation is a separate (future) flow.
-	if h.Registry.GetPipeline(name) == nil {
+	// Without an owner selector, PUT updates the caller-visible pipeline and
+	// preserves tenant-first/global-fallback behavior. A platform operator may
+	// explicitly select one exact owner (including owner= for the global); exact
+	// selection never falls back to another owner.
+	existing, ok := h.pipelineForRequest(w, r, name)
+	if !ok {
+		return
+	}
+	if existing == nil {
 		writeError(w, http.StatusNotFound, "pipeline not found")
 		return
 	}
@@ -282,6 +324,14 @@ func (h *PipelineHandlers) UpdatePipeline(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid pipeline name")
 		return
 	}
+	// Ownership is an authorization boundary selected from the authenticated
+	// request context, not a mutable request-body field. Require the body to
+	// preserve the owner returned by GET so an edit cannot move a definition
+	// into another tenant or into the global namespace.
+	if def.Metadata.TenantID != existing.Metadata.TenantID {
+		writeError(w, http.StatusBadRequest, "metadata.tenant_id does not match the existing pipeline owner")
+		return
+	}
 
 	// Marshal to YAML and run it through the same validator the CLI/editor use,
 	// plus the cross-document agent-ref check. Never write on invalid input.
@@ -291,7 +341,7 @@ func (h *PipelineHandlers) UpdatePipeline(w http.ResponseWriter, r *http.Request
 		return
 	}
 	report := config.ValidateBytes(yamlBytes)
-	refErrs := h.validateAgentRefs(r.Context(), &def)
+	refErrs := h.validateAgentRefs(&def, existing.Metadata.TenantID)
 	if len(report.Errors) > 0 || len(refErrs) > 0 {
 		writeJSON(w, http.StatusUnprocessableEntity, ValidateResponse{
 			OK:     false,
@@ -305,10 +355,18 @@ func (h *PipelineHandlers) UpdatePipeline(w http.ResponseWriter, r *http.Request
 	h.writeMu.Lock()
 	defer h.writeMu.Unlock()
 
-	// Optimistic concurrency: If-Match must equal the current version.
-	current, err := h.pipelineVersion(name)
+	// Resolve and inspect the target while holding the write lock. If a recorded
+	// source changed identity, or an otherwise synthesized destination is already
+	// occupied by a different document, never overwrite it. The ETag comparison
+	// uses the same bytes whose identity was checked.
+	owner := existing.Metadata.TenantID
+	target, current, err := h.currentPipelineWriteTarget(name, owner)
 	if err != nil {
-		writeServerError(w, fmt.Errorf("computing pipeline version: %w", err))
+		if errors.Is(err, errPipelineSourceConflict) {
+			writeError(w, http.StatusConflict, "pipeline source no longer matches the selected owner and name; reload configuration before retrying")
+			return
+		}
+		writeServerError(w, fmt.Errorf("inspecting pipeline source: %w", err))
 		return
 	}
 	ifMatch := strings.Trim(r.Header.Get("If-Match"), `"`)
@@ -321,11 +379,6 @@ func (h *PipelineHandlers) UpdatePipeline(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	target, err := h.resolveTargetFile(name)
-	if err != nil {
-		writeServerError(w, err)
-		return
-	}
 	// Keep the source's framing: a pipeline loaded from a .json file must stay
 	// JSON, or the next start fails to parse it and silently drops the
 	// pipeline (the agent and MCP write paths already do this — review P-10).
@@ -355,26 +408,23 @@ func (h *PipelineHandlers) UpdatePipeline(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, &def)
 }
 
-// validateAgentRefs checks every pipeline agent ref names an agent the CALLER
-// can see, returning per-ref validation errors (the same shape the validator
-// emits).
+// validateAgentRefs checks every pipeline agent ref in the selected OWNER's
+// scope, returning per-ref validation errors (the same shape the validator
+// emits). Tenant-owned agents win, with the established global fallback.
 //
-// Resolution is tenant-scoped (audit M-04): the global-only lookup rejected a
-// ref to a tenant-owned agent, even though execution resolves refs in the
-// caller's scope and would have found it. An empty tenant (single-tenant mode,
-// or a cross-tenant operator with no scope selected) resolves global agents
-// only, which is the historical behavior.
-func (h *PipelineHandlers) validateAgentRefs(ctx context.Context, def *types.PipelineDefinition) []*config.ValidationError {
+// Owner scope matters for explicit platform edits: the operator's own tenant
+// must neither satisfy nor reject a dependency belonging to the selected
+// owner. Empty ownership resolves global agents only.
+func (h *PipelineHandlers) validateAgentRefs(def *types.PipelineDefinition, owner string) []*config.ValidationError {
 	if h.AgentRegistry == nil {
 		return nil
 	}
-	tenantID := engine.TenantIDFromContext(ctx)
 	var errs []*config.ValidationError
 	for i, node := range def.Spec.Agents {
 		if node.Ref == "" {
 			continue // the per-document validator already flags empty refs
 		}
-		if h.AgentRegistry.GetForTenant(node.Ref, tenantID) == nil {
+		if h.AgentRegistry.GetForTenant(node.Ref, owner) == nil {
 			errs = append(errs, &config.ValidationError{
 				Field:      fmt.Sprintf("spec.agents[%d].ref", i),
 				Message:    fmt.Sprintf("pipeline references unknown agent %q", node.Ref),
@@ -389,14 +439,19 @@ func (h *PipelineHandlers) validateAgentRefs(ctx context.Context, def *types.Pip
 // concurrency. It hashes the source file bytes when a source path is known (so
 // an out-of-band edit on disk is detected), otherwise the canonical marshaled
 // definition.
-func (h *PipelineHandlers) pipelineVersion(name string) (string, error) {
-	if src := h.Registry.Source(name); src != "" {
-		if data, err := os.ReadFile(src); err == nil {
+func (h *PipelineHandlers) pipelineVersion(name, owner string) (string, error) {
+	// A definition without a recorded source can still have an occupied
+	// synthesized destination. Hash those bytes too so GET's ETag and PUT's
+	// serialized source check observe the same version.
+	if target, err := h.resolveTargetFile(name, owner); err == nil {
+		if data, err := os.ReadFile(target); err == nil {
 			return hashHex(data), nil
 		}
-		// File vanished out-of-band: fall through to the in-memory def hash.
+		// File vanished or cannot currently be read: preserve the historical
+		// in-memory fallback. PUT performs the authoritative read and reports an
+		// actual I/O error before writing.
 	}
-	def := h.Registry.GetPipeline(name)
+	def := h.Registry.GetOwnedForTenant(name, owner)
 	if def == nil {
 		return "", nil
 	}
@@ -407,17 +462,75 @@ func (h *PipelineHandlers) pipelineVersion(name string) (string, error) {
 	return hashHex(data), nil
 }
 
+// currentPipelineWriteTarget resolves the exact path for an update and returns
+// the version of the current bytes after proving those bytes are one valid
+// Pipeline document with the selected owner and name. Missing files retain the
+// established in-memory ETag behavior and may be created; occupied paths are
+// never treated as free destinations.
+func (h *PipelineHandlers) currentPipelineWriteTarget(name, owner string) (string, string, error) {
+	target, err := h.resolveTargetFile(name, owner)
+	if err != nil {
+		return "", "", err
+	}
+	data, err := os.ReadFile(target)
+	if err == nil {
+		if err := validatePipelineSourceIdentity(data, name, owner); err != nil {
+			return "", "", err
+		}
+		return target, hashHex(data), nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return "", "", err
+	}
+
+	def := h.Registry.GetOwnedForTenant(name, owner)
+	if def == nil {
+		return "", "", fmt.Errorf("%w: selected definition is no longer registered", errPipelineSourceConflict)
+	}
+	canonical, err := yaml.Marshal(def)
+	if err != nil {
+		return "", "", err
+	}
+	return target, hashHex(canonical), nil
+}
+
+// validatePipelineSourceIdentity rejects malformed, multi-document, wrong-kind,
+// renamed, or re-owned files before the write path can replace them. Structural
+// validation and identity decoding both operate on the same bytes used for the
+// ETag comparison.
+func validatePipelineSourceIdentity(data []byte, name, owner string) error {
+	report := config.ValidateBytes(data)
+	if report.Kind != types.PipelineKind || len(report.Errors) != 0 {
+		return fmt.Errorf("%w: target is not one valid Pipeline document", errPipelineSourceConflict)
+	}
+
+	var current types.PipelineDefinition
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+	if err := yaml.Unmarshal(data, &current); err != nil {
+		return fmt.Errorf("%w: decoding target: %v", errPipelineSourceConflict, err)
+	}
+	if current.Kind != types.PipelineKind || current.Metadata.Name != name || current.Metadata.TenantID != owner {
+		return fmt.Errorf("%w: target identity does not match selected pipeline", errPipelineSourceConflict)
+	}
+	return nil
+}
+
 // resolveTargetFile returns the file to write the pipeline to: its recorded
-// source when known, otherwise <AgentsDir>/<name>.yaml. The synthesized path
-// is confined to AgentsDir as defense in depth.
-func (h *PipelineHandlers) resolveTargetFile(name string) (string, error) {
-	if src := h.Registry.Source(name); src != "" {
+// source when known, otherwise a tenant-prefixed name under AgentsDir for an
+// owned pipeline or <AgentsDir>/<name>.yaml for a global one. The synthesized
+// path is confined to AgentsDir as defense in depth.
+func (h *PipelineHandlers) resolveTargetFile(name, owner string) (string, error) {
+	if src := h.Registry.SourceForTenant(name, owner); src != "" {
 		return src, nil
 	}
 	if h.AgentsDir == "" {
 		return "", fmt.Errorf("no agents directory configured; cannot persist a new pipeline file")
 	}
-	target := filepath.Join(h.AgentsDir, name+".yaml")
+	filename := name
+	if owner != "" {
+		filename = sanitizeFilenamePart(owner) + "." + name
+	}
+	target := filepath.Join(h.AgentsDir, filename+".yaml")
 	absDir, err := filepath.Abs(h.AgentsDir)
 	if err != nil {
 		return "", err
