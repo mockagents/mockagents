@@ -121,6 +121,12 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 Fixes from the 2026-10-14 bug sweep:
 
+- **GUI sign-out now revokes every persisted OIDC session before clearing local
+  cookies.** Session credentials are detected in either GUI credential cookie,
+  deduplicated, and confirmed through an explicit backend response; API-key-only
+  sign-out remains local. Revocation stays available when OIDC login is disabled,
+  and failed or unconfirmed revocations leave both GUI cookies available for a
+  safe retry.
 - **Graph pipelines wait for every parent before running a join.** The
   executor walked the graph depth-first and ran a node on the first edge that
   reached it, so in the diamond `a → b`, `a → c`, `b → d`, `c → d` the order

@@ -133,7 +133,7 @@ func extractSessionToken(r *http.Request) string {
 // bearer — the GUI forwards its session cookie as a bearer, so the SSO and
 // API-key credential models share one resolution path (REF-08 slice D, GUI).
 func resolveBearer(store Store, r *http.Request, token string) (*Principal, error) {
-	if strings.HasPrefix(token, sessionTokenPrefix) {
+	if IsSessionToken(token) {
 		return store.ResolveSession(r.Context(), token)
 	}
 	return store.Resolve(r.Context(), token)

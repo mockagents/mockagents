@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -64,7 +63,7 @@ func (s *SQLiteStore) CreateSession(ctx context.Context, userID, tenantID string
 
 // ResolveSession validates a session token and returns the derived Principal.
 func (s *SQLiteStore) ResolveSession(ctx context.Context, token string) (*Principal, error) {
-	if !strings.HasPrefix(token, sessionTokenPrefix) {
+	if !IsSessionToken(token) {
 		return nil, ErrInvalidSession
 	}
 	hash := hashToken(token)

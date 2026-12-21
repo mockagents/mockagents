@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { withErrorCode } from "@/lib/actionError";
 import { getBaseUrl, getIdentity, getServerStatus, type Identity } from "@/lib/api";
 import { logout } from "@/lib/auth";
 import { apiUrlVisible } from "@/lib/serverState";
@@ -57,7 +58,10 @@ export default async function RootLayout({
 
   async function logoutAction() {
     "use server";
-    await logout();
+    const result = await logout();
+    if (!result.ok) {
+      redirect(withErrorCode("/account", result.error));
+    }
     redirect("/login");
   }
 

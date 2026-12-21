@@ -16,7 +16,16 @@
 
 import { cookies } from "next/headers";
 
-import { AUTH_COOKIE, SESSION_COOKIE, APIError, burnMyAPIKey, getIdentity, rotateMyAPIKey } from "./api";
+import {
+  AUTH_COOKIE,
+  SESSION_COOKIE,
+  APIError,
+  burnMyAPIKey,
+  getIdentity,
+  isSessionToken,
+  revokeSession,
+  rotateMyAPIKey,
+} from "./api";
 import { errorCodeForStatus, type ErrorCode } from "./errors";
 
 // 30-day session — GUI is a dev/ops tool and operators usually want a
@@ -130,11 +139,28 @@ export async function burnSession(): Promise<{ ok: true } | { ok: false; error: 
   return { ok: true };
 }
 
-/** Clear the session cookies. Called from the logout form in layout.tsx. Also
- * clears the SSO session cookie; full server-side session revocation happens by
- * navigating to the backend's /auth/logout (or via the session TTL). */
-export async function logout(): Promise<void> {
+/** Revoke every distinct persisted SSO session found in either credential
+ * cookie before clearing local state. API-key-only sign-outs remain local:
+ * those reusable credentials have separate rotate/burn actions. */
+export async function logout(): Promise<{ ok: true } | { ok: false; error: ErrorCode }> {
   const store = await cookies();
+  const sessionTokens = Array.from(
+    new Set(
+      [store.get(AUTH_COOKIE)?.value, store.get(SESSION_COOKIE)?.value].filter(isSessionToken),
+    ),
+  );
+
+  const revocations = await Promise.allSettled(sessionTokens.map(revokeSession));
+  for (const result of revocations) {
+    if (result.status === "rejected") {
+      const err = result.reason;
+      if (err instanceof APIError) {
+        return { ok: false, error: errorCodeForStatus(err.status) };
+      }
+      return { ok: false, error: "request_failed" };
+    }
+  }
   store.delete(AUTH_COOKIE);
   store.delete(SESSION_COOKIE);
+  return { ok: true };
 }
