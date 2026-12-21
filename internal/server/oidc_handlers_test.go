@@ -2,7 +2,10 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mockagents/mockagents/internal/engine"
+	"github.com/mockagents/mockagents/internal/engine/state"
 	"github.com/mockagents/mockagents/internal/oidcauth"
 	"github.com/mockagents/mockagents/internal/tenancy"
 )
@@ -225,7 +230,237 @@ func TestSSO_LogoutRevokesSession(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("logout = %d, want 200", rec.Code)
 	}
+	var response logoutResponse
+	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+		t.Fatalf("decode logout response: %v", err)
+	}
+	if response.Status != "session_revoked" || !response.SessionRevocationConfirmed {
+		t.Fatalf("logout response = %+v, want confirmed session revocation", response)
+	}
 	if _, err := store.ResolveSession(ctx, tok); !errors.Is(err, tenancy.ErrInvalidSession) {
 		t.Errorf("session should be revoked after logout, got %v", err)
+	}
+}
+
+func TestSSO_LogoutRevokesBearerSession(t *testing.T) {
+	auth := &fakeAuth{}
+	h, store, tenID := newSSO(t, auth)
+	ctx := context.Background()
+	u, err := store.CreateUser(ctx, "bearer@acme.com", tenID, tenancy.RoleEditor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _, err := store.CreateSession(ctx, u.ID, tenID, u.Role, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookieTok, _, err := store.CreateSession(ctx, u.ID, tenID, u.Role, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.AddCookie(&http.Cookie{Name: tenancy.SessionCookieName, Value: cookieTok})
+	rec := httptest.NewRecorder()
+	h.Logout(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("bearer logout = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var response logoutResponse
+	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+		t.Fatalf("decode logout response: %v", err)
+	}
+	if response.Status != "session_revoked" || !response.SessionRevocationConfirmed {
+		t.Fatalf("logout response = %+v, want confirmed session revocation", response)
+	}
+	if _, err := store.ResolveSession(ctx, tok); !errors.Is(err, tenancy.ErrInvalidSession) {
+		t.Errorf("bearer session should be revoked after logout, got %v", err)
+	}
+	if _, err := store.ResolveSession(ctx, cookieTok); !errors.Is(err, tenancy.ErrInvalidSession) {
+		t.Errorf("cookie session should also be revoked after logout, got %v", err)
+	}
+}
+
+func TestSSO_LogoutDoesNotRevokeAPIKey(t *testing.T) {
+	auth := &fakeAuth{}
+	h, store, tenID := newSSO(t, auth)
+	ctx := context.Background()
+	key, err := store.CreateAPIKey(ctx, tenID, "automation", tenancy.RoleAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+	req.Header.Set("Authorization", "Bearer "+key.Plaintext)
+	rec := httptest.NewRecorder()
+	h.Logout(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("API-key logout = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var response logoutResponse
+	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+		t.Fatalf("decode logout response: %v", err)
+	}
+	if response.Status != "logged_out" || response.SessionRevocationConfirmed {
+		t.Fatalf("API-key logout response = %+v, must not confirm session revocation", response)
+	}
+	if _, err := store.Resolve(ctx, key.Plaintext); err != nil {
+		t.Errorf("API key should remain valid after local GUI sign-out, got %v", err)
+	}
+}
+
+type recordingDeleteSessionStore struct {
+	tenancy.Store
+	deleted []string
+}
+
+func (s *recordingDeleteSessionStore) DeleteSession(ctx context.Context, token string) error {
+	s.deleted = append(s.deleted, token)
+	return s.Store.DeleteSession(ctx, token)
+}
+
+func TestSSO_LogoutDeduplicatesSessionCredentials(t *testing.T) {
+	auth := &fakeAuth{}
+	h, store, tenID := newSSO(t, auth)
+	ctx := context.Background()
+	u, err := store.CreateUser(ctx, "duplicate@acme.com", tenID, tenancy.RoleViewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _, err := store.CreateSession(ctx, u.ID, tenID, u.Role, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordingStore := &recordingDeleteSessionStore{Store: store}
+	h.Store = recordingStore
+
+	req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.AddCookie(&http.Cookie{Name: tenancy.SessionCookieName, Value: tok})
+	rec := httptest.NewRecorder()
+	h.Logout(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("deduplicated logout = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if len(recordingStore.deleted) != 1 || recordingStore.deleted[0] != tok {
+		t.Fatalf("deleted sessions = %q, want one deletion of supplied token", recordingStore.deleted)
+	}
+}
+
+func TestSSO_LogoutRetryConfirmsAlreadyRevokedSession(t *testing.T) {
+	auth := &fakeAuth{}
+	h, store, tenID := newSSO(t, auth)
+	ctx := context.Background()
+	u, err := store.CreateUser(ctx, "retry@acme.com", tenID, tenancy.RoleViewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _, err := store.CreateSession(ctx, u.ID, tenID, u.Role, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteSession(ctx, tok); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	rec := httptest.NewRecorder()
+	h.Logout(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("retry logout = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var response logoutResponse
+	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+		t.Fatalf("decode retry response: %v", err)
+	}
+	if !response.SessionRevocationConfirmed {
+		t.Fatalf("retry response = %+v, want already-complete confirmation", response)
+	}
+}
+
+type deleteSessionErrorStore struct {
+	tenancy.Store
+	err error
+}
+
+func (s *deleteSessionErrorStore) DeleteSession(context.Context, string) error {
+	return s.err
+}
+
+func TestSSO_LogoutSurfacesRevocationFailure(t *testing.T) {
+	auth := &fakeAuth{}
+	h, store, tenID := newSSO(t, auth)
+	ctx := context.Background()
+	u, err := store.CreateUser(ctx, "failure@acme.com", tenID, tenancy.RoleViewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _, err := store.CreateSession(ctx, u.ID, tenID, u.Role, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Store = &deleteSessionErrorStore{Store: store, err: errors.New("session store unavailable")}
+
+	req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	rec := httptest.NewRecorder()
+	h.Logout(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("failed revocation = %d, want 500; body=%s", rec.Code, rec.Body.String())
+	}
+	if _, err := store.ResolveSession(ctx, tok); err != nil {
+		t.Errorf("session should remain available for a logout retry, got %v", err)
+	}
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == tenancy.SessionCookieName && c.MaxAge < 0 {
+			t.Error("logout failure must not expire the session cookie")
+		}
+	}
+}
+
+func TestServer_LogoutMountedWhenOIDCDisabled(t *testing.T) {
+	_, store, tenID := newSSO(t, &fakeAuth{})
+	ctx := context.Background()
+	u, err := store.CreateUser(ctx, "provider-disabled@acme.com", tenID, tenancy.RoleViewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _, err := store.CreateSession(ctx, u.ID, tenID, u.Role, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	eng := engine.NewEngine(
+		engine.NewAgentRegistry(),
+		state.NewMemoryStore(time.Minute),
+		logger,
+	)
+	cfg := DefaultConfig()
+	cfg.TenancyStore = store
+	cfg.SSO = nil
+	srv := New(eng, cfg, logger)
+	t.Cleanup(func() { _ = srv.Shutdown() })
+
+	loginRec := httptest.NewRecorder()
+	srv.httpServer.Handler.ServeHTTP(
+		loginRec,
+		httptest.NewRequest(http.MethodGet, "/auth/login", nil),
+	)
+	if loginRec.Code != http.StatusNotFound {
+		t.Fatalf("OIDC-disabled login = %d, want 404", loginRec.Code)
+	}
+
+	logoutReq := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+	logoutReq.Header.Set("Authorization", "Bearer "+tok)
+	logoutRec := httptest.NewRecorder()
+	srv.httpServer.Handler.ServeHTTP(logoutRec, logoutReq)
+	if logoutRec.Code != http.StatusOK {
+		t.Fatalf("mounted logout = %d, want 200; body=%s", logoutRec.Code, logoutRec.Body.String())
+	}
+	if _, err := store.ResolveSession(ctx, tok); !errors.Is(err, tenancy.ErrInvalidSession) {
+		t.Errorf("mounted logout should revoke stored session, got %v", err)
 	}
 }

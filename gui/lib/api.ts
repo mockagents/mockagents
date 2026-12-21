@@ -19,6 +19,14 @@ export const AUTH_COOKIE = "mockagents_api_key";
 // (REF-08 slice D). In a same-origin deployment the GUI reads it here and
 // forwards it as a Bearer credential, which the backend accepts like an API key.
 export const SESSION_COOKIE = "mockagents_session";
+const SESSION_TOKEN_PREFIX = "mas_";
+
+/** Keep GUI credential routing aligned with tenancy.IsSessionToken: only a
+ * mas_ credential is a persisted OIDC session. Ordinary API keys are reusable
+ * credentials and must never be sent to the session-revocation endpoint. */
+export function isSessionToken(token: string | undefined): token is string {
+  return token?.startsWith(SESSION_TOKEN_PREFIX) ?? false;
+}
 
 export interface Health {
   status: string;
@@ -463,6 +471,26 @@ export const getIdentity = cache(async function getIdentity(
     return null;
   }
 });
+
+/** Revoke one SSO session at the backend. A 2xx alone is insufficient: older
+ * servers returned status=logged_out without accepting a bearer session. The
+ * confirmation field is emitted only by a backend that deleted the supplied
+ * session or established that it was already absent. */
+export async function revokeSession(sessionToken: string): Promise<void> {
+  const response = await fetchJSON<unknown>("/auth/logout", {
+    method: "POST",
+    authKey: sessionToken,
+  });
+  if (
+    !response ||
+    typeof response !== "object" ||
+    Array.isArray(response) ||
+    (response as Record<string, unknown>).status !== "session_revoked" ||
+    (response as Record<string, unknown>).session_revocation_confirmed !== true
+  ) {
+    throw new Error("backend did not confirm session revocation");
+  }
+}
 
 /** Whether an identity grants a capability. Rendering only — every request is
  * still authorized by the server. */

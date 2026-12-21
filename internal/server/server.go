@@ -119,9 +119,9 @@ type Config struct {
 	// endpoints and powers the /api/v1/quota routes (REF-08 slice C). Nil
 	// disables quota enforcement (the single-tenant default).
 	QuotaEnforcer *quota.Enforcer
-	// SSO, when non-nil, mounts the OIDC relying-party endpoints
-	// (/auth/login, /auth/callback, /auth/logout) for SSO login (REF-08
-	// slice D). Configured only when the OIDC env vars are set.
+	// SSO, when non-nil, mounts the OIDC login and callback endpoints (REF-08
+	// slice D). Session logout is mounted whenever TenancyStore is present so
+	// disabling the identity provider cannot strand an existing session.
 	SSO *SSOHandlers
 	// Metrics is the Prometheus registry that GET /metrics renders and that
 	// MetricsCapture records into. Nil uses metrics.Default(), which is also
@@ -514,13 +514,21 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 		s.mountManaged(mux, "PUT /api/v1/tenants/{id}/quota", http.HandlerFunc(quotaH.SetTenantQuota))
 	}
 
-	// SSO / OIDC relying-party endpoints (REF-08 slice D). Open (in skipAuth),
-	// since login/callback precede authentication and logout clears its own
-	// session cookie. Mounted only when OIDC is configured.
+	// SSO / OIDC relying-party endpoints (REF-08 slice D). Login and callback
+	// exist only when a provider is configured. Logout remains available for
+	// every active tenancy/session store, including after OIDC login is disabled,
+	// so a previously issued session can always be revoked. All three routes are
+	// open in skipAuth because they establish or clear authentication themselves.
 	if s.config.SSO != nil {
 		mux.HandleFunc("GET /auth/login", s.config.SSO.Login)
 		mux.HandleFunc("GET /auth/callback", s.config.SSO.Callback)
-		mux.HandleFunc("POST /auth/logout", s.config.SSO.Logout)
+	}
+	logout := s.config.SSO
+	if logout == nil && s.config.TenancyStore != nil {
+		logout = &SSOHandlers{Store: s.config.TenancyStore}
+	}
+	if logout != nil {
+		mux.HandleFunc("POST /auth/logout", logout.Logout)
 	}
 
 	// Prometheus scrape target (FR-J02). Open in single-tenant mode like the

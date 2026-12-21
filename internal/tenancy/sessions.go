@@ -5,11 +5,19 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"strings"
 )
 
 // sessionTokenPrefix marks a MockAgents session token, distinguishing it from
 // an API key (mak_) in logs and code.
 const sessionTokenPrefix = "mas_"
+
+// IsSessionToken reports whether token uses the persisted SSO-session
+// credential format. Keep every credential-routing boundary on this helper so
+// an ordinary API key can never be sent through the session store by mistake.
+func IsSessionToken(token string) bool {
+	return strings.HasPrefix(token, sessionTokenPrefix)
+}
 
 // generateSessionToken returns an opaque session token and its SHA-256 hash.
 // Only the hash is persisted; the token is handed to the browser once. 32 bytes

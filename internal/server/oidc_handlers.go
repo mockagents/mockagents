@@ -108,13 +108,65 @@ func (h *SSOHandlers) Callback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 
-// Logout revokes the caller's session and clears the cookie.
+type logoutResponse struct {
+	Status                     string `json:"status"`
+	SessionRevocationConfirmed bool   `json:"session_revocation_confirmed,omitempty"`
+}
+
+// Logout revokes every distinct persisted session supplied as a bearer or
+// cookie, then clears the browser cookie. The GUI runs as a separate server
+// process, so it forwards each of its credential-cookie values as a bearer.
+// Only mas_ credentials reach DeleteSession; ordinary API keys retain their
+// local-only sign-out semantics.
+//
+// session_revocation_confirmed is the versioned GUI/backend handshake: it is
+// returned only after every supplied session was deleted or was already
+// absent. Older servers return only status=logged_out, which the GUI must not
+// mistake for confirmation that its bearer was revoked.
 func (h *SSOHandlers) Logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(tenancy.SessionCookieName); err == nil && c.Value != "" {
-		_ = h.Store.DeleteSession(r.Context(), c.Value)
+	tokens := h.logoutSessionTokens(r)
+	var revokeErr error
+	for _, token := range tokens {
+		if err := h.Store.DeleteSession(r.Context(), token); err != nil {
+			revokeErr = errors.Join(revokeErr, err)
+		}
 	}
+	if revokeErr != nil {
+		writeServerError(w, revokeErr)
+		return
+	}
+
 	http.SetCookie(w, h.expireCookie(tenancy.SessionCookieName, "/"))
-	writeJSON(w, http.StatusOK, map[string]string{"status": "logged_out"})
+	response := logoutResponse{Status: "logged_out"}
+	if len(tokens) > 0 {
+		response.Status = "session_revoked"
+		response.SessionRevocationConfirmed = true
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+// logoutSessionTokens returns every distinct mas_ credential supplied as a
+// bearer or cookie. DeleteSession treats a missing row as success, making a
+// retry after an already-completed revocation idempotent.
+func (h *SSOHandlers) logoutSessionTokens(r *http.Request) []string {
+	var candidates []string
+	if token, ok := tenancy.ParseBearerToken(r.Header.Get("Authorization")); ok && tenancy.IsSessionToken(token) {
+		candidates = append(candidates, token)
+	}
+	if c, err := r.Cookie(tenancy.SessionCookieName); err == nil && tenancy.IsSessionToken(c.Value) {
+		candidates = append(candidates, c.Value)
+	}
+
+	tokens := make([]string, 0, len(candidates))
+	seen := make(map[string]struct{}, len(candidates))
+	for _, token := range candidates {
+		if _, duplicate := seen[token]; duplicate {
+			continue
+		}
+		seen[token] = struct{}{}
+		tokens = append(tokens, token)
+	}
+	return tokens
 }
 
 // --- cookie helpers ---

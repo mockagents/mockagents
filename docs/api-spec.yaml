@@ -869,11 +869,34 @@ paths:
       operationId: ssoLogout
       security: []
       summary: Revoke the current SSO session
-      description: Revokes the session behind the cookie and clears it.
+      description: >
+        Revokes every distinct `mas_` session supplied through the session
+        cookie or Authorization bearer, then clears the backend session cookie.
+        Ordinary API keys are ignored. When at least one session credential was
+        supplied, `session_revocation_confirmed: true` is returned only after
+        every deletion succeeded or the session was already absent; GUI clients
+        must require that signal before clearing their local credential cookies.
       tags: [Auth]
       responses:
         "200":
-          description: Logged out.
+          description: Session revocation completed, or no session credential was supplied.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [session_revoked, logged_out]
+                  session_revocation_confirmed:
+                    type: boolean
+                    enum: [true]
+                    description: >
+                      Present only when every supplied session was revoked or
+                      already absent; omitted when no session was supplied.
+        "500":
+          description: The session store could not confirm revocation; no cookie is cleared.
 
   /api/v1/quota:
     get:

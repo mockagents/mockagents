@@ -67,7 +67,10 @@ export default async function AccountPage({ searchParams }: PageProps) {
 
   async function logoutAction() {
     "use server";
-    await logout();
+    const result = await logout();
+    if (!result.ok) {
+      redirect(withErrorCode("/account", result.error));
+    }
     redirect("/login");
   }
 
