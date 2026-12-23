@@ -503,7 +503,9 @@ func appendCassette(path string, data []byte) error {
 	if int64(len(data)) > MaxCassetteBytes {
 		return fmt.Errorf("cassette append is %d bytes; limit is %d bytes", len(data), MaxCassetteBytes)
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
+	// Bodies may contain unredacted prompts, responses, or credentials, so a
+	// newly created cassette must never be readable by other local accounts.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
 	}
