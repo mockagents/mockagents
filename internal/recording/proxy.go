@@ -193,9 +193,19 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		timer := time.AfterFunc(d, cancel)
 		defer timer.Stop()
 	}
-	respBody, err := io.ReadAll(upstreamResp.Body)
+	if upstreamResp.ContentLength > MaxRecordedResponseBytes {
+		http.Error(w, fmt.Sprintf("reading upstream response: body exceeds %d byte recording limit", MaxRecordedResponseBytes), http.StatusBadGateway)
+		return
+	}
+	// LimitReader's extra byte distinguishes an exact-limit response from an
+	// oversized chunked response without ever accumulating the unbounded body.
+	respBody, err := io.ReadAll(io.LimitReader(upstreamResp.Body, MaxRecordedResponseBytes+1))
 	if err != nil {
 		http.Error(w, "reading upstream response: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	if len(respBody) > MaxRecordedResponseBytes {
+		http.Error(w, fmt.Sprintf("reading upstream response: body exceeds %d byte recording limit", MaxRecordedResponseBytes), http.StatusBadGateway)
 		return
 	}
 
@@ -251,7 +261,18 @@ func (p *Proxy) skipRecording(status int) bool {
 const (
 	recordErrorTrailer   = "X-Mockagents-Record-Error"
 	upstreamErrorTrailer = "X-Mockagents-Upstream-Error"
+
+	// A StreamEvent retains an int64 plus a two-word string header. Doubling
+	// the 24-byte 64-bit layout conservatively covers unused append capacity;
+	// streamEventMetadataBytes covers the largest serialized delay and field
+	// punctuation independently from the payload bytes.
+	streamEventRetainedBytes = int64(2 * 24)
+	streamEventMetadataBytes = int64(len(`{"delay_ms":-9223372036854775808,"data":""},`))
 )
+
+func streamEventCaptureSize(payloadBytes int) int64 {
+	return int64(payloadBytes) + streamEventRetainedBytes + streamEventMetadataBytes
+}
 
 // serveStreaming copies SSE chunks from upstreamResp to the client and
 // captures each chunk as an Interaction.StreamEvent. Headers are
@@ -261,6 +282,10 @@ const (
 // (partial) cassette entry — but a stream the CLIENT abandoned is never
 // recorded (see below).
 func (p *Proxy) serveStreaming(w http.ResponseWriter, r *http.Request, reqBody []byte, upstreamResp *http.Response) {
+	p.serveStreamingWithLimit(w, r, reqBody, upstreamResp, MaxRecordedResponseBytes)
+}
+
+func (p *Proxy) serveStreamingWithLimit(w http.ResponseWriter, r *http.Request, reqBody []byte, upstreamResp *http.Response, captureLimit int64) {
 	copyHeaders(w.Header(), upstreamResp.Header)
 	// The upstream may have buffered its SSE response and supplied a content
 	// length. The proxy streams and may need trailers, so it must frame the
@@ -280,15 +305,15 @@ func (p *Proxy) serveStreaming(w http.ResponseWriter, r *http.Request, reqBody [
 	}
 
 	var events []StreamEvent
+	var capturedBytes int64
+	var captureErr error
 	var upstreamErrored, clientAborted bool
 	start := time.Now()
 	buf := make([]byte, 4096)
 	for {
 		n, rerr := upstreamResp.Body.Read(buf)
 		if n > 0 {
-			chunk := make([]byte, n)
-			copy(chunk, buf[:n])
-			if _, werr := w.Write(chunk); werr != nil {
+			if _, werr := w.Write(buf[:n]); werr != nil {
 				// Client disconnected; stop streaming.
 				clientAborted = true
 				break
@@ -296,10 +321,21 @@ func (p *Proxy) serveStreaming(w http.ResponseWriter, r *http.Request, reqBody [
 			if flusher != nil {
 				flusher.Flush()
 			}
-			events = append(events, StreamEvent{
-				DelayMs: time.Since(start).Milliseconds(),
-				Data:    string(chunk),
-			})
+			if captureErr == nil {
+				eventBytes := streamEventCaptureSize(n)
+				if capturedBytes > captureLimit || eventBytes > captureLimit-capturedBytes {
+					captureErr = fmt.Errorf("recorded stream exceeds %d byte capture limit", captureLimit)
+					// Release the bounded prefix and keep forwarding the stream to
+					// the client without retaining any more attacker-controlled data.
+					events = nil
+				} else {
+					events = append(events, StreamEvent{
+						DelayMs: time.Since(start).Milliseconds(),
+						Data:    string(buf[:n]),
+					})
+					capturedBytes += eventBytes
+				}
+			}
 		}
 		if rerr == io.EOF {
 			break
@@ -330,6 +366,10 @@ func (p *Proxy) serveStreaming(w http.ResponseWriter, r *http.Request, reqBody [
 	// (A genuine upstream failure with the client still connected is different:
 	// faithful capture keeps it, record-on-miss skips it below.)
 	if clientAborted {
+		return
+	}
+	if captureErr != nil {
+		p.reportStreamRecordError(w, r, captureErr)
 		return
 	}
 
