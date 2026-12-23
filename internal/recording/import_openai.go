@@ -27,8 +27,9 @@ import (
 func ImportOpenAIStored(r io.Reader) ([]*Interaction, ImportResult, error) {
 	var out []*Interaction
 	var res ImportResult
+	var importedBytes int64
 
-	br := bufio.NewReaderSize(r, 64*1024)
+	br := bufio.NewReaderSize(newBoundedImportReader(r), 64*1024)
 	line := 0
 	for {
 		raw, tooLong, err := readCappedLine(br, MaxCassetteLine)
@@ -39,6 +40,9 @@ func ImportOpenAIStored(r io.Reader) ([]*Interaction, ImportResult, error) {
 
 		// A trailing newline yields one final empty read that is not a line.
 		if !atEOF || tooLong || len(raw) > 0 {
+			if line >= MaxCassetteInteractions {
+				return nil, ImportResult{}, fmt.Errorf("stored-completions input has more than %d lines", MaxCassetteInteractions)
+			}
 			line++
 			raw = bytes.TrimSpace(raw)
 			switch {
@@ -50,7 +54,22 @@ func ImportOpenAIStored(r io.Reader) ([]*Interaction, ImportResult, error) {
 				// Blank separator line; counted so reported line numbers match
 				// the file.
 			default:
-				importStoredLine(raw, line, &out, &res)
+				it, reason := importStoredLine(raw)
+				if reason != "" {
+					res.skip(line, reason)
+					break
+				}
+				lineSize, sizeErr := importedInteractionLineSize(it)
+				if sizeErr != nil {
+					res.skip(line, "serialized interaction: "+sizeErr.Error())
+					break
+				}
+				if lineSize > MaxCassetteBytes-importedBytes {
+					return nil, ImportResult{}, fmt.Errorf("imported interactions exceed %d byte cassette limit", MaxCassetteBytes)
+				}
+				out = append(out, it)
+				importedBytes += lineSize
+				res.Imported++
 			}
 		}
 		if atEOF {
@@ -61,28 +80,25 @@ func ImportOpenAIStored(r io.Reader) ([]*Interaction, ImportResult, error) {
 }
 
 // importStoredLine turns one non-empty JSONL line into an interaction, or
-// records why it could not be.
-func importStoredLine(raw []byte, line int, out *[]*Interaction, res *ImportResult) {
+// returns the reason it could not be imported.
+func importStoredLine(raw []byte) (*Interaction, string) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
-		res.skip(line, "invalid JSON")
-		return
+		return nil, "invalid JSON"
 	}
 
 	reqBody, respBody, path, reason := reconstructStoredCompletion(fields)
 	if reason != "" {
-		res.skip(line, reason)
-		return
+		return nil, reason
 	}
-	*out = append(*out, &Interaction{
+	return &Interaction{
 		Method:          "POST",
 		Path:            path,
 		RequestBody:     reqBody,
 		ResponseStatus:  200,
 		ResponseHeaders: map[string]string{"Content-Type": "application/json"},
 		ResponseBody:    respBody,
-	})
-	res.Imported++
+	}, ""
 }
 
 // readCappedLine reads one newline-terminated line of at most max bytes.
