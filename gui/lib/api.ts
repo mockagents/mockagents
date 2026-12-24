@@ -392,6 +392,23 @@ export interface ListAuditOptions {
   limit?: number;
 }
 
+/** GET a management-API collection. A null result means exactly one thing: the
+ * server refused this credential (401/403).
+ *
+ * A `null` BODY is not a refusal. Servers up to v0.5.0 encode an empty list
+ * that way, and the console may be newer than the server it talks to, so it is
+ * read as an empty list. Returning it as-is made a tenant without keys look
+ * like one the operator may not manage. */
+async function listOrForbidden<T>(path: string): Promise<T[] | null> {
+  try {
+    const items = await fetchJSON<T[] | null>(path);
+    return items === null ? [] : items;
+  } catch (err) {
+    if (err instanceof APIError && (err.status === 401 || err.status === 403)) return null;
+    throw err;
+  }
+}
+
 /** Fetch recent audit events. Returns null on 401/403 so multi-tenant
  * deployments can show a "needs admin token" notice instead of crashing. */
 export async function listAudit(options: ListAuditOptions = {}): Promise<AuditEvent[] | null> {
@@ -401,13 +418,7 @@ export async function listAudit(options: ListAuditOptions = {}): Promise<AuditEv
   if (options.since) params.set("since", options.since);
   if (options.limit !== undefined) params.set("limit", String(options.limit));
   const qs = params.toString();
-  const path = qs ? `/api/v1/audit?${qs}` : "/api/v1/audit";
-  try {
-    return await fetchJSON<AuditEvent[]>(path);
-  } catch (err) {
-    if (err instanceof APIError && (err.status === 401 || err.status === 403)) return null;
-    throw err;
-  }
+  return listOrForbidden<AuditEvent>(qs ? `/api/v1/audit?${qs}` : "/api/v1/audit");
 }
 
 /** Returns the base URL the GUI is configured to talk to. */
@@ -543,12 +554,7 @@ export interface NewAPIKeyResult {
 /** List every tenant. Returns null on 401/403 so the page can render a
  * "needs admin token" notice instead of crashing. */
 export async function listTenants(): Promise<Tenant[] | null> {
-  try {
-    return await fetchJSON<Tenant[]>("/api/v1/tenants");
-  } catch (err) {
-    if (err instanceof APIError && (err.status === 401 || err.status === 403)) return null;
-    throw err;
-  }
+  return listOrForbidden<Tenant>("/api/v1/tenants");
 }
 
 export async function createTenant(name: string): Promise<Tenant> {
@@ -559,13 +565,10 @@ export async function deleteTenant(id: string): Promise<void> {
   await fetchJSON<void>(`/api/v1/tenants/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
+/** List a tenant's keys. Returns null on 401/403; a tenant without keys is an
+ * empty array. */
 export async function listAPIKeys(tenantId: string): Promise<APIKey[] | null> {
-  try {
-    return await fetchJSON<APIKey[]>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/keys`);
-  } catch (err) {
-    if (err instanceof APIError && (err.status === 401 || err.status === 403)) return null;
-    throw err;
-  }
+  return listOrForbidden<APIKey>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/keys`);
 }
 
 export async function createAPIKey(tenantId: string, name: string, role: Role): Promise<NewAPIKeyResult> {
