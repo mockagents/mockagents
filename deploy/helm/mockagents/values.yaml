@@ -126,8 +126,8 @@ ingress:
 #      keys are agent YAML files. Good for production where agents are
 #      versioned alongside infrastructure code or GitOps manifests.
 #
-# When both are empty the Deployment still starts, but the server will
-# exit with "no valid agent definitions found" because /agents is empty.
+# Set one of them. When both are empty the chart still mounts a ConfigMap
+# that nothing creates, so the pod does not start.
 agents:
   existingConfigMap: ""
   inline: {}

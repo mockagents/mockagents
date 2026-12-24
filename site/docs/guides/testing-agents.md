@@ -22,7 +22,7 @@ with specific arguments — every time.
 
 [`examples/tool-routing-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/tool-routing-agent.yaml)
 routes "weather" questions to `get_weather` and "order" questions to
-`search_orders`, deterministically:
+`search_orders`, deterministically (tool definitions omitted here):
 
 ```yaml
 spec:
@@ -75,22 +75,41 @@ Run it (JUnit output drops straight into CI):
 ```console
 $ mockagents test --agents-dir examples examples/tool-routing-suite.yaml
 Suite: tool-router-suite (agent:tool-router)
-✓   PASS  weather-question-calls-get_weather (0s)
-✓   PASS  order-question-calls-search_orders (0s)
-✓   PASS  smalltalk-calls-no-tool (0s)
-✓   PASS  weather-then-order-calls-each-tool-once (0s)
-  4 passed, 0 failed in 0s
+✓   PASS  weather-question-calls-get_weather (28.774µs)
+✓   PASS  order-question-calls-search_orders (3.04µs)
+✓   PASS  smalltalk-calls-no-tool (1.971µs)
+✓   PASS  weather-then-order-calls-each-tool-once (4.039µs)
+  4 passed, 0 failed in 43.265µs
+
+Total: 4 passed, 0 failed
 
 # CI:
 $ mockagents test --agents-dir examples examples/tool-routing-suite.yaml --format junit > report.xml
 ```
 
+Your timings will differ. Loading all of `examples/` also prints a few
+`model claimed by multiple agents` warnings on stderr; they don't affect this
+command (see the [warning below](#option-b-pytest-against-your-real-application-code)).
+
+The exit code is `0` when every case passes, `1` when any fails, and `2` when
+nothing could run: a bad path, an invalid file, or no TestSuite found. With no
+file argument, `mockagents test` runs every TestSuite under `--agents-dir`; add
+`--suites-dir tests` if yours live in a separate folder.
+
+!!! note "This tests the fixture, not your application"
+    `mockagents test` runs the agent definition inside the command. It starts no
+    server and never calls your code, so use it to prove a fixture does what you
+    think. Options B and C drive your own code or an SDK client. The agent's
+    [`chaos`](chaos.md) block does apply: an injected fault fails the case.
+
 **Multi-turn cases.** List several `role: user` steps and the runner replays each
 as a turn in one session (the engine carries conversation history and turn count
-between them). The trajectory assertions then span the whole conversation:
-`tool_call_sequence` and `tool_call_count` aggregate the tool calls of every turn
-in order, and `node_sequence` aggregates the pipeline nodes across turns — while
-`response_contains` / `scenario_matched` / `refusal` read the final turn:
+between them). Steps with any other role are skipped: the agent under test writes
+the assistant's side. The `tool_call*` and `no_tool_call` assertions then span
+the whole conversation, reading the tool calls of every turn in order, and
+`node_sequence` aggregates the pipeline nodes across turns — while
+`response_contains`, `response_matches`, `scenario_matched`, and `refusal` read
+the final turn:
 
 ```yaml
 cases:
@@ -129,10 +148,11 @@ count one node's calls in the final turn. The name must match exactly.
     `mockagents` v0.5.0 and older accept `tool` on `tool_call_count` but ignore
     it and count every call.
 
-**Asserting nested arguments.** `tool_call` matches whole top-level argument
-values; `tool_call_args` reaches into nested objects with dotted-path keys and
-compares numbers tolerantly (a YAML `2` matches the JSON `2.0` the args take over
-the wire). It passes when *some* call to `tool` matched every entry:
+**Asserting nested arguments.** Both `tool_call` and `tool_call_args` check only
+the arguments you list, and compare numbers by value (a YAML `2` matches `2.0`).
+`tool_call` matches whole top-level values; `tool_call_args` can also reach into
+nested objects with dotted-path keys. It passes when *some* call to `tool`
+matched every entry:
 
 ```yaml
 - type: tool_call_args
@@ -180,13 +200,19 @@ replies) can never satisfy it — give the case at least two user steps.
 
 ### Option B — pytest, against your real application code
 
-The `mockagents` pytest fixture (shipped with `pip install mockagents`) points
-the OpenAI SDK at the mock with zero changes to your code — no import, no
-`conftest.py`:
+The `mockagents` pytest fixture, part of the
+[Python SDK](../sdk/python-sdk.md), starts a server for the test session and
+points the OpenAI SDK at it with zero changes to your code — no import, no
+`conftest.py`. It reads agents from `./agents`:
 
 ```console
 $ mkdir -p agents && cp examples/tool-routing-agent.yaml agents/
+$ export MOCKAGENTS_BINARY="$(command -v mockagents)"
 ```
+
+The fixture needs the `mockagents` binary and does not search `PATH` for it. The
+second line above names it explicitly; a Homebrew or system-wide install is found
+without it.
 
 ```python
 # test_routing.py
@@ -206,24 +232,25 @@ def test_weather_question_routes_to_get_weather(mockagents):
 
 ```console
 $ pytest -q
-1 passed
+.                                                                        [100%]
+1 passed in 0.53s
 ```
 
 !!! warning "Point the fixture at ONE agent, not the whole `examples/` directory"
     Over the provider HTTP surfaces an agent is selected by **`spec.model`** —
     there is no agent-name header. Six agents in `examples/` declare
-    `model: gpt-4o`, so loading the whole directory routes this request to
-    whichever of them sorts first (the server logs a `model claimed by multiple
-    agents` warning naming the winner). Option A is unaffected because a
+    `model: gpt-4o`, so loading the whole directory sends this request to the
+    one whose name sorts first, `code-assistant`. (`mockagents validate` prints a
+    warning that names the winner.) Option A is unaffected because a
     `kind: TestSuite` targets an agent by **name**. Copy the single YAML file
     you are testing into `./agents`, or give each agent a distinct `spec.model`.
 
 ### Option C — trajectory assertions, in your own test file
 
-Options A and B check one turn. The bugs that survive to production are usually
-about the *sequence*: the right tools in the wrong order, or one call too many.
-`run_scenario` drives a multi-turn conversation and the trajectory assertions
-check its shape:
+The bugs that survive to production are usually about the *sequence*: the right
+tools in the wrong order, or one call too many. A multi-turn suite can assert
+that, and so can your own test file. `run_scenario` drives a multi-turn
+conversation over HTTP and the trajectory assertions check its shape:
 
 ```python
 from mockagents import Scenario, expect, run_scenario

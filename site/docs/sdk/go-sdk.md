@@ -4,15 +4,56 @@
 go get github.com/mockagents/mockagents/sdk/go/mockagents
 ```
 
-Requires Go 1.26+. The Go SDK has the same surface as the Python and
-TypeScript SDKs (client, scenarios, assertions, streaming) plus one thing the
-others can't do: **`NewInProcessClient`** runs the mock engine inside your test
-process — no subprocess, no port, sub-millisecond startup.
+Requires Go 1.26+. The Go SDK covers the same core as the Python and TypeScript
+SDKs (client, scenarios, assertions, streaming; see the
+[parity table](#parity-with-the-other-sdks)) plus one thing the others can't do: **`NewInProcessClient`** runs the mock engine inside your test
+process — no subprocess, no binary to install, startup in about a millisecond.
+
+These docs follow `main`. `go get` installs the last release, 0.5.0, which does not
+have `ClientOptions.APIKey`, `AssistantMessage`, `RawArguments` / `ArgumentsValid`,
+`Truncated` / `MalformedFrames`, `DefaultAnthropicModel` or
+`ToHaveToolCallCountByName`. To use them now, add `@main` to the `go get` command.
 
 ## In-process mode (Go-only)
 
+The samples on this page use this agent:
+
+```yaml title="agents/order-agent.yaml"
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: order-agent
+spec:
+  protocol: openai-chat-completions
+  model: gpt-4o
+  tools:
+    - name: lookup_order
+      parameters:
+        type: object
+        properties:
+          order_id: { type: string }
+        required: [order_id]
+  behavior:
+    scenarios:
+      - name: order
+        match: { content_contains: "order" }
+        response:
+          content: "Your order has shipped."
+          tool_calls:
+            - name: lookup_order
+              arguments: { order_id: "ORD-1" }
+      - name: default
+        response:
+          content: "Ask me about an order."
+```
+
 ```go
-import "github.com/mockagents/mockagents/sdk/go/mockagents"
+import (
+    "context"
+    "testing"
+
+    "github.com/mockagents/mockagents/sdk/go/mockagents"
+)
 
 func TestOrderLookup(t *testing.T) {
     client, err := mockagents.NewInProcessClient(mockagents.InProcessOptions{
@@ -107,8 +148,9 @@ multi-tenant server routes LLM calls to a different (global) agent rather than
 failing.
 
 Management helpers: `Health`, `ListAgents`, `GetAgent`, `ReloadAgent`, and
-`RotateMyAPIKey` (self-service key rotation against a
-[multi-tenant](../guides/management-api.md) server).
+`RotateMyAPIKey` (self-service key rotation; it needs a
+[multi-tenant](../guides/management-api.md) server and returns a 404 `*HTTPError`
+without one).
 
 ### Tool calls and round trips
 
@@ -168,7 +210,7 @@ type StreamChunk struct {
 `IterStreamOptions.Protocol` is `"openai"` (default) or `"anthropic"`.
 
 After the loop, `stream.Truncated()` reports a body that ended without its
-terminal event (a `streaming.truncateAfter` fault), `stream.MalformedFrames()`
+terminal event (a `streaming.truncate_after_chunks` fault), `stream.MalformedFrames()`
 counts skipped non-JSON frames (a `streaming.malformed` fault), and
 `stream.Completed()` reports a clean finish. All three exist on both
 `RawEventStream` and `ChunkStream`. CRLF, LF and bare-CR line endings are all
@@ -201,7 +243,7 @@ mockagents.ExpectScenario(t, result).
     ToHaveContentContaining("shipped").
     ToHaveToolCall("lookup_order", map[string]any{"order_id": "ORD-1"}).
     ToHaveToolCallCount(1).
-    ToHaveFinishReason("stop").
+    ToHaveFinishReason("tool_calls").   // "stop" for a plain text reply
     ToHaveStatusCode(200).
     ToHaveLatencyLessThanMs(1000)
 ```
@@ -216,6 +258,8 @@ in a `kind: TestSuite` document. A check written here transfers to YAML
 unchanged.
 
 ```go
+// After a scenario that asks about the weather, then about an order,
+// against examples/tool-routing-agent.yaml:
 mockagents.ExpectScenario(t, result).
     ToHaveToolCallSequence([]string{"get_weather", "search_orders"}).
     ToHaveToolCallCount(2)
@@ -243,5 +287,9 @@ never matches, not even an expected `nil`.
 | Scenarios + runner | yes | yes | yes |
 | Fluent assertions | `expect()` (raises) | `expect()` (throws) | `Expect` (`t.Errorf`) |
 | Trajectory assertions (aggregate across turns) | `to_have_tool_call_sequence` | `toHaveToolCallSequence` | `ToHaveToolCallSequence` |
+| Tool-error assertions (`tools[].responses[].error`) | `to_have_tool_error` | — | — |
+| Run a pipeline, assert its node order | `run_pipeline`, `to_have_node_sequence` | `runPipeline`, `toHaveNodeSequence` | — |
+| MCP bidirectional client | `McpClient` | `McpClient` | `NewMcpClient` |
+| Framework adapters | LangChain, CrewAI | LangChain.js, Vercel AI SDK | — |
 | Test integration | pytest plugin | Vitest/Jest | `testing.TB` native |
 | **In-process engine (no subprocess)** | — | — | **`NewInProcessClient`** |

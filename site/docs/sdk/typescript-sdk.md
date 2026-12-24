@@ -1,14 +1,32 @@
 # TypeScript SDK Guide
 
+## Install
+
+The packages are not on npm yet, so `npm install @mockagents/sdk` fails. Build them
+from a checkout. The order matters, because the Vitest helper builds against the SDK:
+
 ```bash
-npm install -D @mockagents/sdk @mockagents/vitest
+git clone https://github.com/mockagents/mockagents.git
+(cd mockagents/sdk/typescript && npm ci && npm run build && npm pack)
+(cd mockagents/sdk/vitest && npm ci && npm run build && npm pack)
 ```
 
+Then, in your own project (`"type": "module"` in its `package.json`):
+
+```bash
+npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-0.5.0.tgz \
+  /path/to/mockagents/sdk/vitest/mockagents-vitest-0.5.0.tgz vitest
+```
+
+Keep the checkout outside your project, or Vitest will collect its tests too.
+
 ESM-only package, Node 18+ (uses the built-in `fetch`); there is no CommonJS
-build, so load it with `import`, not `require()`. The server manager expects
+build, so load it with `import`, not `require()`. Vitest itself may need a newer
+Node than the SDK does. The server manager expects
 the `mockagents` Go binary in a standard system or Homebrew install root, or
 pointed to by `binaryPath`, `MOCKAGENTS_BINARY`, or `MOCKAGENTS_BIN`. It does
-not search `PATH`.
+not search `PATH`, so after `go install` set
+`MOCKAGENTS_BINARY="$(go env GOPATH)/bin/mockagents"`.
 
 ## Start here: one line of setup
 
@@ -37,6 +55,16 @@ test("greeting", async () => {
 keys are set for the file and restored afterwards. The handle exposes
 `mock.url`, `mock.server`, and `mock.client`.
 
+!!! warning "What the env redirect misses"
+    - **Clients created when a module loads.** They read the environment before
+      `beforeAll` runs, and keep calling the real provider. Import or create the
+      client inside the test, as above. The Vercel AI SDK's ready-made providers
+      (`openai`, `anthropic`, `google`) belong here; use `createOpenAI()` and
+      friends with a `baseURL`.
+    - **`@google/genai` 3.x.** It calls `/v1`, and MockAgents serves Gemini under
+      `/v1beta` only. Add the version:
+      `setupMockAgents({ agentsDir: "./agents", env: { GOOGLE_GENAI_API_VERSION: "v1beta" } })`.
+
 ### Assert the trajectory
 
 ```ts
@@ -61,8 +89,11 @@ test("support flow", async () => {
 });
 ```
 
-Wrong tool, wrong order, one call too many — three bugs a text assertion cannot
-see. See [Assertions](#assertions) for the exact semantics.
+This passes with
+[`examples/tool-routing-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/tool-routing-agent.yaml)
+as the only file in the agents directory. Wrong tool, wrong order, one call too
+many — three bugs a text assertion cannot see. See [Assertions](#assertions) for
+the exact semantics.
 
 See the [`@mockagents/vitest` README](https://github.com/mockagents/mockagents/blob/main/sdk/vitest/README.md)
 for the full option list and the fixture-injection style.
@@ -122,7 +153,7 @@ const response = await client.chat(
   [{ role: "user", content: "hello" }],
   { model: "gpt-4o" },
 );
-console.log(response.content);       // "Hello!"
+console.log(response.content);       // "Hello! I'm your mock assistant. How can I help?"
 console.log(response.finishReason);  // "stop"
 console.log(response.usage?.totalTokens);
 console.log(response.toolCalls);     // []
@@ -210,7 +241,7 @@ stream.stats; // { completed, truncated, malformedFrames }
 ```
 
 `truncated` means the body ended without `[DONE]` / `message_stop` (a
-`streaming.truncateAfter` fault); `malformedFrames` counts skipped non-JSON
+`streaming.truncate_after_chunks` fault); `malformedFrames` counts skipped non-JSON
 frames (a `streaming.malformed` fault). Pass `failOnStreamFault: true` to get a
 `StreamError` at the end of such a stream instead.
 
@@ -242,6 +273,37 @@ await client.reloadAgent("my-agent");
 
 ## Scenarios
 
+The samples in this section and the next use this agent:
+
+```yaml title="agents/order-agent.yaml"
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: order-agent
+spec:
+  protocol: openai-chat-completions
+  model: gpt-4o
+  tools:
+    - name: lookup_order
+      parameters:
+        type: object
+        properties:
+          order_id: { type: string }
+        required: [order_id]
+  behavior:
+    scenarios:
+      - name: order
+        match: { content_contains: "order" }
+        response:
+          content: "Your order has shipped."
+          tool_calls:
+            - name: lookup_order
+              arguments: { order_id: "ORD-1" }
+      - name: default
+        response:
+          content: "Ask me about an order."
+```
+
 ```ts
 import { Scenario, runScenario } from "@mockagents/sdk";
 
@@ -271,15 +333,15 @@ expect(result)
   .toHaveResponseContaining("shipped")
   .toHaveToolCall("lookup_order", { order_id: "ORD-1" })  // args are a PARTIAL match;
                                                           // a key the call omitted never matches, even null
-  .toHaveFinishReason("stop")
+  .toHaveFinishReason("tool_calls")                       // "stop" for a plain text reply
   .toHaveStatusCode(200)
   .toHaveLatencyLessThan(1000);
 
-// Trajectory — the ordered shape of what the agent did.
-expect(result)
-  .toHaveToolCallSequence(["search", "summarize"])  // full equality, not a subsequence
-  .toHaveToolCallCount(3)                           // total across all turns
-  .toHaveToolCallCount(2, "search");                // narrowed to one tool
+// Trajectory — the ordered shape of what the agent did (here: another agent's run).
+expect(research)
+  .toHaveToolCallSequence(["search", "search", "summarize"])  // full equality, not a subsequence
+  .toHaveToolCallCount(3)                                     // total across all turns
+  .toHaveToolCallCount(2, "search");                          // narrowed to one tool
 ```
 
 ### Trajectory semantics
@@ -298,11 +360,13 @@ and the Python SDK, so a check means the same thing in all three places:
   `tool_call_count` with `tool` set. YAML suites need a release newer than
   v0.5.0 for this: older ones ignore `tool` and count every call.
 
-Pipeline trajectories are typed and use the same exact-order rule:
+Pipeline trajectories are typed and use the same exact-order rule. This runs the
+pipeline in
+[`examples/research-pipeline.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/research-pipeline.yaml):
 
 ```ts
-const result = await client.runPipeline("research", "summarize the evidence");
-maExpect(result).toHaveNodeSequence(["plan", "research", "write"]);
+const pipeline = await client.runPipeline("research-pipeline", "summarize the evidence");
+expect(pipeline).toHaveNodeSequence(["researcher", "summarizer"]);
 ```
 
 ## Wiring the lifecycle by hand
@@ -334,11 +398,14 @@ test("greeting", async () => {
 ## Framework adapters & MCP
 
 - `@mockagents/sdk/adapters` provides factories that point LangChain.js / the
-  Vercel AI SDK at the mock (see [Drop-in Recipes](../guides/drop-in-recipes.md)
-  for the raw base-URL equivalents).
+  Vercel AI SDK at the mock. They load the framework on first use, so they are
+  async: `const llm = await chatOpenAI(server)` (see
+  [Drop-in Recipes](../guides/drop-in-recipes.md) for the raw base-URL
+  equivalents).
 - `McpClient` speaks the mock's bidirectional MCP channel
   (`GET /mcp/events` + `POST /mcp/response`) for testing server-initiated
   `sampling/createMessage` / `roots/list` flows — see the
-  [MCP guide](../guides/mcp.md).
+  [MCP guide](../guides/mcp.md). Pass `baseUrl: "http://127.0.0.1:8081"`: the
+  client defaults to port 8080, but `mockagents mcp` listens on 8081.
 - For Vitest/Jest test bootstrap that auto-spawns the server and redirects the
   provider SDKs, see the separate `@mockagents/vitest` helper package.

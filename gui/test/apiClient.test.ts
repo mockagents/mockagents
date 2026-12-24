@@ -25,8 +25,11 @@ describe("request shape of every client function", () => {
   // Ids carry characters that change the path if they are not encoded.
   const ID = "a/b?c d";
   const ENC = "a%2Fb%3Fc%20d";
+  // Unencoded, this tenant id would name tenant "t" and add a parameter.
+  const TENANT = "t&tenant=x#y/z";
+  const TENANT_QUERY = "?tenant=t%26tenant%3Dx%23y%2Fz";
 
-  const cases: Array<[string, () => Promise<unknown>, string, unknown?]> = [
+  const cases: Array<[string, () => Promise<unknown>, string, unknown?, string?]> = [
     ["getHealth", () => api.getHealth(), "GET /api/v1/health"],
     ["listAgents", () => api.listAgents(), "GET /api/v1/agents"],
     ["getAgent", () => api.getAgent(ID), `GET /api/v1/agents/${ENC}`],
@@ -48,13 +51,14 @@ describe("request shape of every client function", () => {
     ],
     [
       "updateAPIKeyRole",
-      () => api.updateAPIKeyRole(ID, "viewer"),
+      () => api.updateAPIKeyRole(TENANT, ID, "viewer"),
       `PATCH /api/v1/keys/${ENC}`,
       { role: "viewer" },
+      TENANT_QUERY,
     ],
-    ["deleteAPIKey", () => api.deleteAPIKey(ID), `DELETE /api/v1/keys/${ENC}`],
+    ["deleteAPIKey", () => api.deleteAPIKey(TENANT, ID), `DELETE /api/v1/keys/${ENC}`, undefined, TENANT_QUERY],
     ["bulkRotateTenantKeys", () => api.bulkRotateTenantKeys(ID), `POST /api/v1/tenants/${ENC}/keys/rotate`],
-    ["rotateAPIKey", () => api.rotateAPIKey(ID), `POST /api/v1/keys/${ENC}/rotate`],
+    ["rotateAPIKey", () => api.rotateAPIKey(TENANT, ID), `POST /api/v1/keys/${ENC}/rotate`, undefined, TENANT_QUERY],
     ["rotateMyAPIKey", () => api.rotateMyAPIKey(), "POST /api/v1/keys/me/rotate"],
     ["burnMyAPIKey", () => api.burnMyAPIKey(), "POST /api/v1/keys/me/burn"],
     ["getQuota", () => api.getQuota(), "GET /api/v1/quota"],
@@ -68,7 +72,7 @@ describe("request shape of every client function", () => {
     ["deleteAgentByName", () => api.deleteAgentByName(ID), `DELETE /api/v1/agents/${ENC}`],
   ];
 
-  it.each(cases)("%s", async (_name, call, route, body) => {
+  it.each(cases)("%s", async (_name, call, route, body, search = "") => {
     setCookie(AUTH_COOKIE, "ma_key");
     const calls = stubApi({ [route]: json({}) });
 
@@ -76,7 +80,7 @@ describe("request shape of every client function", () => {
 
     expect(calls).toHaveLength(1);
     expect(`${calls[0].method} ${calls[0].path}`).toBe(route);
-    expect(calls[0].query).toEqual({});
+    expect(calls[0].search).toBe(search);
     expect(calls[0].headers.Authorization).toBe("Bearer ma_key");
     if (body === undefined) {
       expect(calls[0].body).toBeUndefined();
@@ -176,7 +180,7 @@ describe("error mapping", () => {
       "DELETE /api/v1/keys/k": { status: 204 },
       "POST /api/v1/agents/a/reload": { status: 200 },
     });
-    await expect(api.deleteAPIKey("k")).resolves.toBeUndefined();
+    await expect(api.deleteAPIKey("t", "k")).resolves.toBeUndefined();
     await expect(api.reloadAgent("a")).resolves.toBeUndefined();
   });
 

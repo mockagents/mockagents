@@ -139,6 +139,15 @@ Fixes from the 2026-10-06 full-application quality review (see
   Go SDKs. Assertions without `tool` still compare the total. **Migration:** an
   assertion that sets `tool` and passed on the total may now fail; correct its
   `count`, or remove `tool` to keep counting every call.
+- **The console can create a new tenant's first API key.**
+  `GET /api/v1/tenants/{id}/keys` answered `null` instead of `[]` for a tenant
+  without keys. The console read that as "not authorized" and hid the
+  create-key form. `GET /api/v1/tenants`, `GET /api/v1/audit` and the `results`
+  of `POST /api/v1/tenants/{id}/keys/rotate` had the same fault and now also
+  return an empty array: an audit filter without matches showed "Admin access
+  required", and "Rotate all" crashed the page when the caller's own key was
+  the only one. The console also accepts `null` from older servers for the
+  tenant, key and audit lists.
 
 Fixes from the 2026-10-14 bug sweep:
 
@@ -404,6 +413,7 @@ Fixes from the 2026-10-14 bug sweep:
 - **GUI live log feed:** the credential probe used `HEAD /api/logs/stream`, which Next.js answers by running the GET handler — opening a real upstream SSE subscription per probe. The route now implements `HEAD` as a one-row `GET /api/v1/logs` auth check. The stream also sends an SSE comment first, so a quiet server no longer leaves the console on "reconnecting" until the first log event.
 - **GUI editors:** the agent editor, pipeline editor and `/editor` now ask before a reload, tab close, or in-app link click discards unsaved work (`lib/useUnsavedChanges.ts`). Browser back/forward during client-side navigation is not intercepted.
 - **GUI:** the agent link on a log entry percent-encodes the agent name like every other agent link.
+- **GUI: a platform operator can rotate, delete and change the role of another tenant's key.** On `/admin/tenants/{id}` these three actions failed with "api key not found": the console did not tell the server which tenant the key belongs to, so the server looked in the operator's own. It now sends `?tenant=<id>`. Nothing changes for a tenant admin, who still gets a 404 for another tenant's key.
 - **GUI:** fixed the issues the newly enforced lint surfaced: a missing React `key`, JSX constructed inside `try/catch` (logs and audit pages), a ref written during render (log console), and the pipeline editor's validation flag set synchronously inside an effect (now derived).
 
 ### Added
@@ -435,6 +445,21 @@ Fixes from the 2026-10-14 bug sweep:
   `AssistantMessage(resp)` (Go) build the assistant turn.
 - Go `Expectation.ToHaveToolCallCountByName`, matching the TS/Python named
   tool-call count.
+
+### Documentation
+
+- User documentation covers every feature. New getting-started guides (choosing a
+  path, a step-by-step first agent, core concepts, Docker, CI, team server); a guide
+  for each provider (OpenAI, Azure OpenAI, Anthropic, Gemini, Bedrock, Ollama); guides
+  for response templates, tool calling, streaming, sessions, pipelines, test suites,
+  contract testing, managing agents, the web console, interaction logs, deployment,
+  security, multi-tenancy, costs and quotas, examples and troubleshooting; and a
+  feature matrix, document-kind, HTTP-header and glossary reference.
+- Every existing guide was checked by running its commands and samples, and corrected.
+  Notable fixes: Google Gen AI SDK 3.x needs API version `v1beta`; `chaos.enabled: false`
+  does not switch off a configured chaos block; recording does not redact by default;
+  install commands for packages that are not published yet now have working
+  alternatives.
 
 ### Security
 

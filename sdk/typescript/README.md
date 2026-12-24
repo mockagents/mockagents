@@ -7,8 +7,15 @@ real LLM tokens.
 
 ## Install
 
+The package is not on npm yet. Build it from a checkout, then install the tarball in
+your project:
+
 ```bash
-npm install @mockagents/sdk
+git clone https://github.com/mockagents/mockagents.git
+(cd mockagents/sdk/typescript && npm ci && npm run build && npm pack)
+
+# in your project
+npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-0.5.0.tgz
 ```
 
 Requires Node.js **18 or later** (uses the built-in `fetch`). The package is
@@ -19,9 +26,43 @@ or pointed to by `binaryPath`, `MOCKAGENTS_BINARY`, or `MOCKAGENTS_BIN`.
 `PATH`, repository-local builds, and custom install roots are never selected
 implicitly. Install it with
 `go install github.com/mockagents/mockagents/cmd/mockagents@latest` or build it
-from the repo with `make build`, then set `binaryPath`.
+from the repo with `make build`, then set `binaryPath` or `MOCKAGENTS_BINARY`.
 
 ## Quick start
+
+Define a mock agent:
+
+```yaml
+# agents/order-agent.yaml
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: order-agent
+spec:
+  protocol: openai-chat-completions
+  model: gpt-4o
+  tools:
+    - name: lookup_order
+      parameters:
+        type: object
+        properties:
+          order_id: { type: string }
+        required: [order_id]
+  behavior:
+    scenarios:
+      - name: order
+        match: { content_contains: "order" }
+        response:
+          content: "Your order has shipped."
+          tool_calls:
+            - name: lookup_order
+              arguments: { order_id: "ORD-1" }
+      - name: default
+        response:
+          content: "Ask me about an order."
+```
+
+Then drive it:
 
 ```ts
 import { MockAgentServer, Scenario, runScenario, expect } from "@mockagents/sdk";
@@ -70,11 +111,12 @@ The two-argument `toHaveToolCallCount(n, name)` narrows to a single tool, like
 `tool_call_count` with `tool` set. A YAML suite needs a `mockagents` release newer
 than v0.5.0 for that: older ones ignore `tool` and count every call.
 
-Pipeline trajectories use the same entry point:
+Pipeline trajectories use the same entry point. With
+[`examples/research-pipeline.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/research-pipeline.yaml):
 
 ```ts
-const result = await client.runPipeline("research", "summarize the evidence");
-expect(result).toHaveNodeSequence(["plan", "research", "write"]);
+const pipeline = await client.runPipeline("research-pipeline", "summarize the evidence");
+expect(pipeline).toHaveNodeSequence(["researcher", "summarizer"]);
 ```
 
 ## API surface
@@ -92,10 +134,10 @@ Linux stubborn-child test; mocked signal tests alone are insufficient.
 | `toAssistantMessage(response)` | Builds the assistant turn (with `tool_calls`) for replaying a tool round trip. `ToolCall.rawArguments` / `argumentsValid` expose the exact wire arguments. |
 | `Scenario`, `runScenario` | Declarative multi-turn scripts with automatic session scoping. |
 | `expect(target)` | Fluent response/tool assertions plus exact tool-call and pipeline-node trajectory assertions. |
-| `adapters.chatOpenAI(server)` | Returns a `@langchain/openai` `ChatOpenAI` pointed at the mock. |
-| `adapters.chatAnthropic(server)` | Returns a `@langchain/anthropic` `ChatAnthropic` pointed at the mock. |
+| `await adapters.chatOpenAI(server)` | Returns a `@langchain/openai` `ChatOpenAI` pointed at the mock. |
+| `await adapters.chatAnthropic(server)` | Returns a `@langchain/anthropic` `ChatAnthropic` pointed at the mock. |
 | `adapters.patchEnv(server)` | Temporarily sets `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` for LangGraph-style frameworks. |
-| `adapters.mockOpenAIProvider(server)` | Returns a `@ai-sdk/openai` provider pointed at the mock. |
+| `await adapters.mockOpenAIProvider(server)` | Returns a `@ai-sdk/openai` provider pointed at the mock. |
 
 Framework adapters are lazy-imported — installing `@mockagents/sdk` does **not**
 pull in LangChain or Vercel AI SDK. They raise a descriptive error on first
