@@ -94,7 +94,23 @@
                       "description": "Ordered names/ids for tool_call_sequence and node_sequence."
                     },
                     "node_id": { "type": "string", "description": "Scope the assertion to a specific pipeline node." }
-                  }
+                  },
+                  "$comment": "Each type accepts only the fields it reads; any other field is an error.",
+                  "allOf": [
+                    { "if": { "required": ["type"], "properties": { "type": { "const": "tool_call" } } }, "then": { "propertyNames": { "enum": ["type", "tool", "arguments", "node_id"] } } },
+                    { "if": { "required": ["type"], "properties": { "type": { "const": "tool_call_args" } } }, "then": { "propertyNames": { "enum": ["type", "tool", "arguments", "node_id"] } } },
+                    { "if": { "required": ["type"], "properties": { "type": { "const": "no_tool_call" } } }, "then": { "propertyNames": { "enum": ["type", "node_id"] } } },
+                    { "if": { "required": ["type"], "properties": { "type": { "const": "tool_error" } } }, "then": { "propertyNames": { "enum": ["type", "tool", "value"] } } },
+                    { "if": { "required": ["type"], "properties": { "type": { "const": "handles_tool_error" } } }, "then": { "propertyNames": { "enum": ["type", "value"] } } },
+                    { "if": { "required": ["type"], "properties": { "type": { "const": "response_contains" } } }, "then": { "propertyNames": { "enum": ["type", "value", "node_id"] } } },
+                    { "if": { "required": ["type"], "properties": { "type": { "const": "response_matches" } } }, "then": { "propertyNames": { "enum": ["type", "value", "node_id"] } } },
+                    { "if": { "required": ["type"], "properties": { "type": { "const": "scenario_matched" } } }, "then": { "propertyNames": { "enum": ["type", "value", "node_id"] } } },
+                    { "if": { "required": ["type"], "properties": { "type": { "const": "refusal" } } }, "then": { "propertyNames": { "enum": ["type", "value", "node_id"] } } },
+                    { "if": { "required": ["type"], "properties": { "type": { "const": "latency_ms_lt" } } }, "then": { "propertyNames": { "enum": ["type", "max_ms"] } } },
+                    { "if": { "required": ["type"], "properties": { "type": { "const": "tool_call_count" } } }, "then": { "propertyNames": { "enum": ["type", "tool", "count", "node_id"] } } },
+                    { "if": { "required": ["type"], "properties": { "type": { "const": "tool_call_sequence" } } }, "then": { "propertyNames": { "enum": ["type", "sequence", "node_id"] } } },
+                    { "if": { "required": ["type"], "properties": { "type": { "const": "node_sequence" } } }, "then": { "propertyNames": { "enum": ["type", "sequence"] } } }
+                  ]
                 }
               }
             }

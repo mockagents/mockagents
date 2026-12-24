@@ -55,6 +55,20 @@ Fixes from the 2026-10-06 full-application quality review (see
   used to be ignored silently; a second document is now an error naming its
   line. Split multi-document files into one file per definition.
 - A TestSuite case must declare at least one assertion.
+- **A TestSuite assertion field that its type does not use is now a validation
+  error.** Such a field was dropped without a word, so a test could pass for the
+  wrong reason: `{type: tool_call_count, arguments: {city: Paris}, count: 1}` never
+  looked at `arguments`, and `{type: tool_call_sequence, tool: no_such_tool,
+  sequence: [get_weather]}` never looked at `tool`. Only `node_id` was checked.
+  `mockagents validate`, `mockagents test` and the config-validation API now name
+  the field and the assertion type, and `schema/mockagents-v1-testsuite.json` has
+  the same rules. An empty value such as `count: 0` or `value: ""` counts as set.
+  `tool` stays valid on `tool_call_count`.
+  **Migration:** run `mockagents validate` and remove each reported field, or move
+  the check to a type that uses it, such as `tool_call_args` for `arguments`.
+  Removing the field keeps the result the suite had. Until then `mockagents test`
+  exits 2. The [test suites guide](site/docs/guides/test-suites.md#assertions)
+  lists the fields of every type.
 - `mockagents validate` exits 1 when it finds no documents (`--allow-empty`
   restores the old behaviour), exits 2 for a missing path or an unknown
   `--format`, and in `--format json` mode writes exactly one JSON document to

@@ -53,6 +53,7 @@ it stops.
 | `403 role ... is insufficient` | The key's role is too low. The message names the one you need |
 | `402 spend_quota_exceeded`, `429 rate_limit_exceeded` | The tenant hit its [quota](costs-and-quotas.md) |
 | `unknown field "..."` | A misspelled or misplaced key. The error gives the line and a suggestion |
+| `... is not supported on "tool_call_count"` (or another assertion type) | A test-suite assertion sets a field that its type does not use. Remove it, or use a [type that does](test-suites.md#assertions) |
 | `no valid agent definitions found in ...` | The folder exists but holds no valid agent. Run `mockagents validate` on it |
 | `agents directory "...": ... no such file or directory` | The folder that you named does not exist, or you used `--watch` without an `./agents` folder |
 | `interaction logging disabled` | The data directory is not writable. Set `MOCKAGENTS_DATA_DIR` |
