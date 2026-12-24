@@ -2,10 +2,14 @@ package config_test
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mockagents/mockagents/demo/agent-playground/internal/config"
+	"github.com/mockagents/mockagents/demo/agent-playground/internal/retry"
 	"github.com/mockagents/mockagents/demo/agent-playground/internal/router"
 	"github.com/mockagents/mockagents/demo/agent-playground/internal/tools"
 )
@@ -130,5 +134,100 @@ func TestRouting(t *testing.T) {
 	}
 	if _, ok := router.Escalate(writer, "x"); ok {
 		t.Error("an SLM-only agent cannot escalate")
+	}
+}
+
+// TestValidateBounds checks each rule at the first value outside its range,
+// and that the reported path points at the offending field.
+func TestValidateBounds(t *testing.T) {
+	ptr := func(f float64) *float64 { return &f }
+	for _, tc := range []struct {
+		path, msg string
+		mutate    func(c *config.Config)
+	}{
+		{"defaults.attempt_timeout_ms", "between 100", func(c *config.Config) { c.Defaults.AttemptTimeoutMS = 99 }},
+		{"defaults.run_timeout_ms", "between 1000", func(c *config.Config) { c.Defaults.RunTimeoutMS = 24*3600*1000 + 1 }},
+		{"defaults.max_tool_turns", "between 1 and 20", func(c *config.Config) { c.Defaults.MaxToolTurns = 21 }},
+		{"defaults.review.mode", "manual or auto", func(c *config.Config) { c.Defaults.Review.Mode = "maybe" }},
+		{"defaults.review.timeout_ms", "at least 1000", func(c *config.Config) { c.Defaults.Review.TimeoutMS = 999 }},
+		{"defaults.review.on_timeout", "fail or approve", func(c *config.Config) { c.Defaults.Review.OnTimeout = "ignore" }},
+		{"defaults.review.max_revisions", "between 0 and 5", func(c *config.Config) { c.Defaults.Review.MaxRevisions = 6 }},
+		{"router.policy.dance", "unknown role", func(c *config.Config) { c.Router.Policy["dance"] = "llm" }},
+		{"router.policy.plan", "slm or llm", func(c *config.Config) { c.Router.Policy["plan"] = "auto" }},
+		{"router.escalation_threshold", "between 0 and 1", func(c *config.Config) { c.Router.EscalationThreshold = 1.01 }},
+		{"workflows.arbitration_threshold", "between 0 and 1", func(c *config.Config) { c.Workflows.ArbitrationThreshold = -0.01 }},
+		{"workflows.max_grounding_regenerations", "between 0 and 3", func(c *config.Config) { c.Workflows.MaxGroundingRegenerations = 4 }},
+		{"workflows.watchdog_stall_ms", "at least 1000", func(c *config.Config) { c.Workflows.WatchdogStallMS = 0 }},
+		{"agents[0].name", "kebab-case", func(c *config.Config) { c.Agents[0].Name = "Not OK" }},
+		{"agents[1].name", "duplicate agent", func(c *config.Config) { c.Agents[1].Name = c.Agents[0].Name }},
+		{"agents[0].role", "unknown role", func(c *config.Config) { c.Agents[0].Role = "dance" }},
+		{"agents[0].models", "at least one", func(c *config.Config) { c.Agents[0].Models = nil }},
+		{"agents[0].models.xl", "tier key", func(c *config.Config) { c.Agents[0].Models["xl"] = c.Agents[0].Models["llm"] }},
+		{"agents[0].models.llm.provider", "must be one of", func(c *config.Config) { c.Agents[0].Models["llm"] = config.ModelRef{Provider: "acme", Model: "m"} }},
+		{"agents[0].models.llm.model", "is required", func(c *config.Config) { c.Agents[0].Models["llm"] = config.ModelRef{Provider: "openai", Model: " "} }},
+		{"agents[0].tier", `pinned tier "slm" has no model`, func(c *config.Config) { c.Agents[0].Tier = "slm" }},
+		{"agents[0].fallback[1].model", "is required", func(c *config.Config) {
+			c.Agents[0].Fallback = []config.ModelRef{{Provider: "openai", Model: "m"}, {Provider: "openai"}}
+		}},
+		{"agents[0].temperature", "between 0 and 2", func(c *config.Config) { c.Agents[0].Temperature = ptr(2.1) }},
+		{"agents[0].max_tokens", "between 0 and 32000", func(c *config.Config) { c.Agents[0].MaxTokens = -1 }},
+		{"agents[0].retry", "max_retries", func(c *config.Config) { c.Agents[0].Retry = &retry.Policy{MaxRetries: 6} }},
+		{"agents[0].attempt_timeout_ms", "between 100", func(c *config.Config) { c.Agents[0].AttemptTimeoutMS = 1 }},
+		{"agents[0].system_prompt", "at most 8000", func(c *config.Config) { c.Agents[0].SystemPrompt = strings.Repeat("x", 8001) }},
+	} {
+		c := load(t)
+		tc.mutate(c)
+		err := c.Validate(nil)
+		var ve *config.ValidationError
+		if !errors.As(err, &ve) {
+			t.Errorf("%s: err %v, want a ValidationError", tc.path, err)
+			continue
+		}
+		found := false
+		for _, f := range ve.Fields {
+			found = found || f.Path == tc.path && strings.Contains(f.Message, tc.msg)
+		}
+		if !found {
+			t.Errorf("%s (%s) not reported: %v", tc.path, tc.msg, ve.Fields)
+		}
+	}
+}
+
+// Per-agent timeouts count towards the watchdog's silent-wait floor.
+func TestAgentOverridesRaiseTheSilentWait(t *testing.T) {
+	c := load(t)
+	c.Agents[0].AttemptTimeoutMS = 90_000
+	c.Agents[1].Retry = &retry.Policy{MaxRetries: 1, MaxBackoffMS: 110_000}
+	if got := c.LongestSilentWait(); got != 110_000 {
+		t.Fatalf("LongestSilentWait = %d, want the largest agent override", got)
+	}
+	if err := c.Validate(nil); err != nil {
+		t.Fatalf("110 s + 5 s margin fits a 120 s stall limit: %v", err)
+	}
+	c.Agents[1].Retry.MaxBackoffMS = 115_000
+	if err := c.Validate(nil); err == nil || !strings.Contains(err.Error(), "watchdog_stall_ms") {
+		t.Fatalf("115 s + 5 s margin does not: %v", err)
+	}
+}
+
+func TestLoadReportsPathAndUpdateErrorsKeepVersion(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "nope.json")
+	if _, err := config.Load(missing, nil); !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "nope.json") {
+		t.Errorf("missing file: %v", err)
+	}
+	if _, err := config.Parse([]byte(`{}`), nil); err == nil {
+		t.Error("an empty config is not valid")
+	}
+	s := config.NewStore(load(t), nil)
+	boom := errors.New("boom")
+	if _, v, err := s.Update(func(*config.Config) error { return boom }); !errors.Is(err, boom) || v != 1 {
+		t.Errorf("Update = v%d, %v", v, err)
+	}
+}
+
+func TestAgentNamesAreSorted(t *testing.T) {
+	names := load(t).AgentNames()
+	if len(names) != 23 || !slices.IsSorted(names) || !slices.Contains(names, "planner") {
+		t.Errorf("names %v", names)
 	}
 }

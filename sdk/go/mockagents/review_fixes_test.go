@@ -31,6 +31,9 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "fake server: agents dir is invalid")
 		os.Exit(3)
 	}
+	if mode := os.Getenv(fakeServerEnv); mode != "" {
+		runFakeServer(mode)
+	}
 	os.Exit(m.Run())
 }
 
