@@ -39,6 +39,6 @@ MockAgents runs configurable test doubles for AI provider and agent-integration 
 
 ## Keeping this suite accurate
 
-Field tags come from Go AST extraction; API patterns come from mounting code. Run `go run ./tools/handoffcatalog` after changes to tracked Go files. Regeneration does not infer validation, auth semantics, or complete provider compatibility: update the relevant narrative and trace the implementation too. New untracked source files must be tracked before catalog regeneration includes them.
+Field tags come from Go AST extraction; API patterns come from mounting code. Run `go run ./tools/handoffcatalog` after changing routes, tagged structs or package imports, and after adding, removing or renaming any tracked file; `make docs-check` fails while a catalog is stale. Regeneration does not infer validation, auth semantics, or complete provider compatibility: update the relevant narrative and trace the implementation too. New untracked source files must be tracked before catalog regeneration includes them.
 
 Use [configuration reference](../../site/docs/reference/configuration.md) for environment defaults, [schemas](../../schema/) for authoring constraints, and [release runbook](../RELEASING.md) for release policy. Avoid creating competing copies of those contracts. The OpenAPI file is intentionally supplemented here because it does not enumerate the entire provider surface.

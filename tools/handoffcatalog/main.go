@@ -1,5 +1,6 @@
 // Command handoffcatalog refreshes the source inventories used by the handoff
 // documentation. Run from the repository root. It never changes runtime code.
+// With -check it writes nothing and fails if a committed catalog is stale.
 package main
 
 import (
@@ -20,22 +21,20 @@ import (
 	"strings"
 )
 
-const outDir = "docs/handoff/reference"
+const catalogDir = "docs/handoff/reference"
 
 type route struct{ pattern, handler, file, surface string }
 
-var checkOnly bool
-
 func main() {
-	flag.BoolVar(&checkOnly, "check", false, "verify API route coverage without writing catalogs")
+	check := flag.Bool("check", false, "verify API route coverage and that the committed catalogs are current, without writing them")
 	flag.Parse()
-	if err := run(); err != nil {
+	if err := run(catalogDir, *check); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func run(outDir string, check bool) error {
 	filesRaw, err := exec.Command("git", "ls-files", "-z").Output()
 	if err != nil {
 		return err
@@ -248,19 +247,41 @@ func run() error {
 	if err := checkCoverage(routes); err != nil {
 		return err
 	}
-	if checkOnly {
-		return nil
+	outputs := map[string]string{"source-inventory.md": inventory.String(), "model-fields.md": models.String(), "dependencies.md": deps.String(), "routes.md": api.String()}
+	for name, body := range outputs {
+		outputs[name] = strings.TrimRight(body, "\n") + "\n"
+	}
+	if check {
+		return checkCatalogs(outDir, outputs)
 	}
 	if err := os.MkdirAll(outDir, 0755); err != nil {
 		return err
 	}
-	outputs := map[string]string{"source-inventory.md": inventory.String(), "model-fields.md": models.String(), "dependencies.md": deps.String(), "routes.md": api.String()}
 	for name, body := range outputs {
-		if err := os.WriteFile(filepath.Join(outDir, name), []byte(strings.TrimRight(body, "\n")+"\n"), 0644); err != nil {
+		if err := os.WriteFile(filepath.Join(outDir, name), []byte(body), 0644); err != nil {
 			return err
 		}
 	}
 	fmt.Printf("handoffcatalog: %d tagged models, %d route mounts, %d Go packages; four catalogs refreshed\n", modelCount, len(seen), len(pkgs))
+	return nil
+}
+
+// checkCatalogs reports every catalog in outDir that is missing or differs from
+// the generated output. Line endings are ignored: Windows checkouts may use CRLF.
+func checkCatalogs(outDir string, outputs map[string]string) error {
+	var stale []string
+	for name, want := range outputs {
+		path := filepath.Join(outDir, name)
+		got, err := os.ReadFile(path)
+		if err != nil || strings.ReplaceAll(string(got), "\r\n", "\n") != want {
+			stale = append(stale, path)
+		}
+	}
+	if len(stale) > 0 {
+		slices.Sort(stale)
+		return fmt.Errorf("stale generated catalogs: %s; `git add` any new files, run `go run ./tools/handoffcatalog` and commit the result", strings.Join(stale, ", "))
+	}
+	fmt.Printf("handoff catalogs: %d files match the source\n", len(outputs))
 	return nil
 }
 
