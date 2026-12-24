@@ -1,0 +1,138 @@
+# Run with Docker
+
+This page gets a mock server running in a container, serving your own agents. For
+Kubernetes, see [Deployment](../guides/deployment.md).
+
+## Get the image
+
+!!! warning "No published image yet"
+    There is no image on Docker Hub or GHCR yet. Build it from a checkout, which
+    takes a minute or two:
+
+    ```bash
+    git clone https://github.com/mockagents/mockagents.git
+    cd mockagents
+    docker build -t mockagents:local .
+    ```
+
+    The [install-paths workflow](https://github.com/mockagents/mockagents/actions/workflows/install-paths.yml)
+    checks daily whether a published image exists.
+
+## Start it
+
+Run this from a folder that contains an `agents` directory. If you do not have
+one, [build your first agent](first-agent.md) or run `mockagents init`.
+
+```bash
+docker run --rm --name mockagents -p 127.0.0.1:8080:8080 \
+  -v "$PWD/agents:/agents:ro" mockagents:local
+```
+
+In another terminal:
+
+```bash
+curl -s http://localhost:8080/api/v1/ready
+```
+
+A server that can answer requests returns `200` and lists its checks as `ok`.
+
+What the options do:
+
+| Option | Why |
+|---|---|
+| `-p 127.0.0.1:8080:8080` | Publishes the port on your machine only. Use `-p 8080:8080` to reach it from other hosts, and read [Security](../guides/security.md) first. |
+| `-v "$PWD/agents:/agents:ro"` | Serves your YAML. `:ro` keeps the container from changing it. |
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `/agents` | Your YAML. The server exits if it holds no valid agent. |
+| `/data` | SQLite databases: interaction log, audit log, tenancy. Also the working directory. |
+
+The process runs as user `10001`, not root. If you mount a host folder on `/data`,
+that user must be able to write to it. A named volume avoids the problem:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 \
+  -v "$PWD/agents:/agents:ro" -v mockagents-data:/data mockagents:local
+```
+
+## Pass options
+
+Anything after the image name replaces the default command, so repeat the parts
+you still need:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/agents:/agents:ro" mockagents:local \
+  start --host 0.0.0.0 --agents-dir /agents --watch --log-level debug
+```
+
+Keep `--host 0.0.0.0`. The default, `127.0.0.1`, is only reachable from inside
+the container.
+
+Environment variables are often simpler, because they leave the command alone:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/agents:/agents:ro" \
+  -e MOCKAGENTS_LOG_BODIES=none mockagents:local
+```
+
+[Configuration](../reference/configuration.md) lists them all.
+
+## Run other commands
+
+The image contains the whole CLI:
+
+```bash
+docker run --rm -v "$PWD/agents:/agents:ro" mockagents:local validate /agents
+docker run --rm -v "$PWD/agents:/agents:ro" mockagents:local test --agents-dir /agents
+```
+
+To serve an MCP mock, publish its port and bind it to all interfaces:
+
+```bash
+docker run --rm -p 127.0.0.1:8081:8081 -v "$PWD/agents:/agents:ro" mockagents:local \
+  mcp --bind 0.0.0.0 --agents-dir /agents
+```
+
+## Use it with Docker Compose
+
+Put the mock next to your application and point the application at the service
+name:
+
+```yaml title="compose.yaml"
+services:
+  mockagents:
+    image: mockagents:local
+    volumes:
+      - ./agents:/agents:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/v1/ready"]
+      interval: 5s
+      retries: 10
+  app:
+    image: my-app
+    environment:
+      OPENAI_BASE_URL: http://mockagents:8080/v1
+      OPENAI_API_KEY: mock
+    depends_on:
+      mockagents:
+        condition: service_healthy
+```
+
+`depends_on` with `service_healthy` holds your app back until the mock has loaded
+its agents.
+
+The repository has its own `docker-compose.yml`, which builds the image and
+serves the shipped examples. Run it from a checkout with `make docker-up`, and
+stop it with `make docker-down`.
+
+## Problems
+
+| Symptom | Cause |
+|---|---|
+| `connection refused` from the host | The server is bound to `127.0.0.1` inside the container. Add `--host 0.0.0.0`. |
+| Container exits with `no valid agent definitions found` | `/agents` is empty. Check the mount path. |
+| `interaction logging disabled` or `unable to open database file` in the log | User `10001` cannot write to the folder mounted on `/data`. The server still answers requests, but keeps no interaction or audit log. |
+| `--watch` ignores edits | File events do not cross the VM boundary on some Docker Desktop setups. Restart the container, or mount the folder without `:ro` and use [`mockagents add --replace`](../guides/managing-agents.md). |

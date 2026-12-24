@@ -757,6 +757,30 @@ of it. **See the [Multi-Tenant & Control-Plane guide](docs/guides/multi-tenant.m
 
 ## Documentation
 
+**New here?** [Choose your path](site/docs/getting-started/choose-your-path.md) ·
+[Quickstart](site/docs/getting-started/quickstart.md) ·
+[Your first agent](site/docs/getting-started/first-agent.md) ·
+[Core concepts](site/docs/getting-started/core-concepts.md)
+
+**Set up:** [Docker](site/docs/getting-started/docker.md) ·
+[CI](site/docs/getting-started/ci.md) ·
+[Team server](site/docs/getting-started/team-server.md) ·
+[Deployment](site/docs/guides/deployment.md) · [Security](site/docs/guides/security.md)
+
+**Provider guides:** [OpenAI](site/docs/guides/providers/openai.md) ·
+[Azure OpenAI](site/docs/guides/providers/azure-openai.md) ·
+[Anthropic](site/docs/guides/providers/anthropic.md) ·
+[Gemini](site/docs/guides/providers/gemini.md) ·
+[Bedrock](site/docs/guides/providers/bedrock.md) ·
+[Ollama](site/docs/guides/providers/ollama.md)
+
+**Look something up:** [Feature matrix](site/docs/reference/feature-matrix.md) ·
+[Document kinds](site/docs/reference/document-kinds.md) ·
+[Troubleshooting](site/docs/guides/troubleshooting.md) ·
+[all user guides](site/docs/index.md)
+
+More:
+
 - [Developer handoff suite](docs/handoff/README.md) — product and architecture,
   agent/tool behavior, orchestration, data models, deployment, and onboarding.
 - [Complete built-in route catalog](docs/handoff/reference/routes.md) ·
@@ -764,7 +788,6 @@ of it. **See the [Multi-Tenant & Control-Plane guide](docs/guides/multi-tenant.m
 - [System diagrams](docs/handoff/diagrams.md) ·
   [Design decisions and trade-offs](docs/handoff/design-tradeoffs.md) ·
   [Wiki export](docs/handoff/wiki.md)
-- [Quickstart Guide](site/docs/getting-started/quickstart.md)
 - [Drop-in Recipes (OpenAI/Anthropic/Gemini SDKs, Vercel AI, LangChain, LlamaIndex)](site/docs/guides/drop-in-recipes.md)
 - [Testing AI Agents (tool-calls + MCP)](site/docs/guides/testing-agents.md)
 - [Testing with Agent Frameworks (OpenAI Agents/Claude SDK/Google ADK/CrewAI/LangChain)](site/docs/guides/framework-testing.md)

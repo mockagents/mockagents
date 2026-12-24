@@ -1,90 +1,114 @@
-# Record & Replay (the fastest on-ramp)
+# Record & Replay
 
-## Privacy and streaming failures
-
-Redaction runs before cassette persistence. For streams, the recorder assembles
-complete bounded SSE frames across arbitrary chunks (including CRLF), then
-redacts JSON without changing replay framing. Existing cassettes remain readable.
-An incomplete or oversized frame is an explicit recording error: the unsafe
-interaction is not persisted and a stream trailer reports the failure.
-
-Redaction reduces accidental retention; use synthetic credentials and protect
-cassette storage. Configure custom patterns for application-specific secrets.
-Disabling the redactor records upstream data verbatim.
-
-The quickest way to a deterministic test double is **not** to hand-write YAML —
-it's to record your real provider traffic once and replay it forever. Reach for
-hand-authored agents only for the cases you can't easily record (synthetic edge
-cases, faults, future scenarios).
+Record your application's real provider traffic once, then replay it forever:
+same requests, same responses, with no network, no key, and no token cost. If you
+already have a working flow, this is the quickest way to a deterministic test,
+because you don't write any YAML.
 
 ```
-record real traffic  ──►  replay offline, deterministically  ──►  (optional) hand-write YAML for synthetic cases
+record real traffic  ──►  replay offline  ──►  (optional) hand-write YAML for the cases you can't record
 ```
+
+Recording works for these five endpoints, for OpenAI, Anthropic, and any
+compatible API:
+
+`/v1/chat/completions` · `/v1/messages` · `/v1/responses` · `/v1/embeddings` ·
+`/v1/moderations`
+
+Any other path, including Gemini, Bedrock, Ollama and `/v1/models`, gets a plain
+404 from both commands. Use a [hand-written agent](yaml-schema.md) for those.
 
 ## 1. Record
 
 Put MockAgents in front of the real API and run your app through the flow you
-want to freeze. Your API key stays on your machine — it is **never** written to
-the cassette.
+want to freeze:
 
 ```bash
 # Start recording against a real upstream
 mockagents record \
   --upstream https://api.openai.com \
   --cassette fixtures/checkout-flow.jsonl \
-  --api-key "$OPENAI_API_KEY"
+  --api-key "$OPENAI_API_KEY" \
+  --redact
 
-# In your app, point at the recorder and run your scenario once:
+# In another terminal, point your app at the recorder and run it once:
 export OPENAI_BASE_URL=http://localhost:8080/v1
 python run_checkout_flow.py
 ```
 
-Cassettes are JSON-lines — safe to `git diff`, review, and check in. SSE
-(streaming) responses are captured and replayed faithfully.
+The result is a **cassette**: a JSON-lines file with one interaction per line,
+which you can diff, review, and check in. Streaming responses are captured too.
+Stop the recorder with Ctrl+C when the flow is done. Each interaction is saved as
+it happens, so an interrupted session keeps everything recorded before it.
 
-Each interaction is appended as one line as it happens, so a long recording
-session costs the same per request no matter how many are already on file, and
-a run interrupted mid-write keeps everything recorded before it. Bodies that
-aren't JSON — an HTML error page from a gateway, a plain-text 502 — are stored
-wrapped, with a `request_body_encoding` / `response_body_encoding` field of
-`text` (or `base64` for non-UTF-8 bytes); replay unwraps them and serves the
-original bytes back.
+!!! warning "Always review a cassette before you commit it"
+    API keys sent in headers are never stored. Request and response **bodies**
+    are stored exactly as sent unless you pass `--redact`, and even then only
+    known secret formats are masked. Prompts, names and email addresses stay
+    in the file.
+
+**Recording Anthropic:** `--api-key` is sent as `Authorization: Bearer`, which
+Anthropic doesn't use for API keys. Leave the flag off and let your client send
+its own `x-api-key`; the recorder forwards it and doesn't store it.
+
+```bash
+mockagents record --upstream https://api.anthropic.com \
+  --cassette fixtures/claude-flow.jsonl --redact
+```
 
 ### Redact secrets before they hit the cassette
 
-Your `--api-key` is never written, but request/response **bodies** can still
-carry tokens (an `Authorization` echoed in an error, a secret in your prompt).
-Add `--redact` to mask common secret formats — `sk-*`, `key-*`, `Bearer`
-tokens, AWS `AKIA…`, GitHub `ghp_/github_pat_…`, Slack `xox…`, Google `AIza…`,
-and JWTs — before each interaction is stored:
+`--redact` is **off by default**. It masks common secret formats in bodies before
+an interaction is stored: `sk-*`, `key-*`, `Bearer` tokens, AWS `AKIA…`, GitHub
+`ghp_/github_pat_…`, Slack `xox…`, Google `AIza…`, and JWTs. Add your own
+formats with `--redact-pattern`, which also turns redaction on:
 
 ```bash
 mockagents record \
   --upstream https://api.openai.com \
   --cassette fixtures/checkout-flow.jsonl \
   --api-key "$OPENAI_API_KEY" \
-  --redact \
-  --redact-pattern 'cust_[0-9]+'        # repeatable; add your own formats
+  --redact-pattern 'cust_[0-9]+'        # repeatable
 ```
 
-Redaction is **structure-preserving** — it rewrites JSON string *values* only,
-so a pattern can never break the cassette's framing, rename a key, or corrupt an
-SSE frame, and replay still matches because the request hash is taken from the
-original body. Coverage is best-effort: review a cassette before committing it.
+Redaction rewrites JSON string *values* only, so it can't break the file or
+rename a key. Replay still matches the original request, because the stored hash
+is taken before redaction. Your application receives the unredacted response
+while recording.
+
+It has limits:
+
+- Patterns look at one string value at a time. In a streamed response, a secret
+  split across two chunks is not caught.
+- Custom patterns don't apply to stream lines that aren't JSON.
+- A stream that ends in the middle of an event, or has an event over 1 MiB, can't
+  be redacted safely, so it is not stored. The recorder logs a warning and sends
+  an `X-Mockagents-Record-Error` trailer.
 
 ## 2. Replay
 
-Serve the cassette with no upstream, no key, no network — same requests get the
-same recorded responses every time.
+Serve the cassette with no upstream, no key, and no network:
 
 ```bash
 mockagents replay --cassette fixtures/checkout-flow.jsonl
-# point your tests at http://localhost:8080 — fast, free, offline, deterministic
 ```
 
-Request matching canonicalizes JSON (sorted keys), so SDK field reordering still
-hits the cassette. An unknown request during replay returns a `404` whose JSON
-body tells you what drifted, instead of just a hash:
+Point your tests at `http://localhost:8080`, as you did when recording.
+
+- Key order and whitespace in the request JSON don't matter. Everything else in
+  the body has to match, unless you [ignore a field](#ignore-fields-that-vary).
+- If the same request was recorded several times, the first replay gets the first
+  recording, the second gets the second, and so on. After the last one, it
+  repeats.
+- Streams are replayed event by event, without the original delays.
+
+Every response has an `X-Mockagents-Replay` header: `hit`, `hit-streaming`,
+`miss`, or `miss-strict`.
+
+### When a request doesn't match
+
+An unknown request returns a 404 that shows what changed compared with the
+closest recording for the same method and path:
 
 ```json
 {
@@ -94,6 +118,8 @@ body tells you what drifted, instead of just a hash:
   "hash": "3f2a91bc04e7",
   "nearest": {
     "hash": "7a1c3e9f2b05",
+    "method": "POST",
+    "path": "/v1/chat/completions",
     "similarity": 0.75,
     "diff": [
       {"field": "messages", "kind": "changed",
@@ -103,47 +129,47 @@ body tells you what drifted, instead of just a hash:
 }
 ```
 
-For an explicit no-egress contract, enable strict replay:
+`diff` compares top-level fields: `changed`, `missing_in_request`, or
+`extra_in_request`. It lists at most 25 fields and shortens long values.
+`nearest` is left out when nothing was recorded for that path.
+
+### Fail loudly with `--strict`
 
 ```bash
 mockagents replay --strict --cassette fixtures/checkout-flow.jsonl
 ```
 
-Strict replay returns `503` with the same diagnostics on a miss and refuses
-`--upstream`, `--api-key`, or any `--record-mode` other than `none`. It never
-invokes a fallback or injects chaos; cassette hits retain their recorded bytes.
+A miss returns **503** instead of 404, with the same body. `--strict` also
+refuses to start with `--upstream`, `--api-key`, or a `--record-mode` other than
+`none`, so a CI job can't reach a real provider by mistake.
 
-`nearest` is the closest recorded interaction **on the same method+path**, scored
-by top-level field overlap; the `diff` lists `changed` / `missing_in_request` /
-`extra_in_request` fields (bounded, with long values truncated). A drifted prompt
-now points you straight at the field that changed.
+Many SDKs retry a 503 by default, so a miss may show up as a few identical
+requests before your test fails. Set the client's retries to 0 if that bothers
+you.
 
-### Ignore replay-time fields
+### Ignore fields that vary
 
-SDKs and frameworks often inject sampling fields (`temperature`, `seed`,
-`stream`, `metadata`) that weren't in the recorded request, or vary them per run.
-Use `--match-ignore` (repeatable) to ignore those top-level fields when matching:
+SDKs and frameworks may add or change fields such as `temperature`, `seed` or
+`metadata`. Ignore them when matching:
 
 ```bash
 mockagents replay \
   --cassette fixtures/checkout-flow.jsonl \
   --match-ignore temperature \
-  --match-ignore seed \
-  --match-ignore stream
+  --match-ignore seed
 ```
 
-Ignored fields are **replay-time only** — the cassette on disk and each stored
-hash are unchanged, and exact-hash matching stays the default when no
-`--match-ignore` is given. Sequenced playback (the Nth request → the Nth recorded
-response) is preserved across ignored-field differences.
+This works on top-level fields and changes nothing in the cassette. Repeated
+requests still step through their recordings in order.
 
-### Record on miss: `--record-mode`
+If redaction masked part of a recorded request, that request matches only
+exactly, and `--match-ignore` has no effect on it.
 
-`replay` can fall through to a real upstream and record what it didn't have,
-turning it into a record/replay hybrid — pass `--upstream` plus `--record-mode`:
+### Record only what's missing: `--record-mode`
+
+`replay` can fall through to the real API and record what it didn't have:
 
 ```bash
-# Replay what's recorded; record anything new from the real API on a miss
 mockagents replay \
   --cassette fixtures/checkout-flow.jsonl \
   --record-mode new_episodes \
@@ -152,70 +178,122 @@ mockagents replay \
   --redact
 ```
 
-| Mode | On a hit | On a miss | Use it to |
+| Mode | Known request | Unknown request | Use it to |
 |---|---|---|---|
 | `none` *(default)* | replay | 404 with diff | run fully offline |
-| `new_episodes` | replay | forward + record | grow a cassette as new requests appear |
-| `once` | replay | forward + record **only if the cassette is empty/new** | record a flow the first time, replay forever after |
-| `all` | — (never replays) | forward + record every request | re-record a whole session / use as a recording proxy |
+| `new_episodes` | replay | forward and record | grow a cassette as new requests appear |
+| `once` | replay | forward and record, but **only if the cassette was empty or missing at startup** | record a flow the first time, replay it forever after |
+| `all` | forward and record | forward and record | record a whole session again |
 
-Add `--strict` to the default `none` mode when a miss must fail with `503` and
-the process must reject every configuration that could enable upstream egress.
+`none` never needs `--upstream`, and neither does `once` with a filled cassette.
 
-Record-on-miss reuses the same `--api-key`, `--redact`, and `--redact-pattern`
-flags as `mockagents record`, and never caches a transient failure: a 4xx/5xx
-response — or a stream that breaks mid-flight — is returned to your client but
-**not** written to the cassette (so a flake can't poison your fixtures). `all`
-mode, being a faithful re-record, *does* capture error responses.
+`new_episodes` and `once` don't store failures: a 4xx or 5xx response, or a
+stream that breaks off, reaches your client but isn't written, so a flake can't
+end up in your fixtures. `all`, like `mockagents record`, does store error
+responses, and it ignores `--match-ignore`.
 
-> `all` rewrites the whole cassette file on each record and does not de-duplicate
-> repeated requests — keep `all` sessions short, or use `new_episodes` for a
-> long-lived hybrid server.
+!!! warning "Record a flow again into a new file"
+    `record` and `all` add to the end of an existing cassette and don't remove
+    duplicates. The old recordings come first, so replay keeps serving them.
+    Record into a new file, then replace the old one.
 
-### Import an existing cassette
+## Import an existing cassette
 
-Already have recordings from another tool? Convert them instead of re-recording:
+Convert recordings from another tool instead of recording again:
 
 ```bash
 # A vcrpy (Python) YAML cassette
-mockagents import vcr fixtures/openai.yaml -o cassette.jsonl
+mockagents import vcr fixtures/openai.yaml -o cassette.jsonl --redact
 
 # An OpenAI stored-completions JSONL export
-mockagents import openai-stored-completions export.jsonl -o cassette.jsonl
+mockagents import openai-stored-completions export.jsonl -o cassette.jsonl --redact
 
 # Then serve it like any cassette
 mockagents replay --cassette cassette.jsonl
 ```
 
-`import vcr` understands vcrpy's body shapes (plain string, `base64_string`,
-gzip'd) **and** parsed-JSON request bodies (vcrpy's JSON serializer). By default
-it keeps only POSTs to the LLM endpoints (pass `--all` for everything), drops
-credential-bearing headers, and skips anything it can't import with a printed
-reason. `import openai-stored-completions` accepts either an envelope
-(`{"request":…,"response":…}`) or a flat stored completion and reconstructs the
-request; this format is a MockAgents-defined contract, so a raw export may need a
-small pre-massage.
+- **`import vcr`** reads vcrpy's plain, base64 and gzip bodies, and request
+  bodies stored as parsed JSON. It drops credential headers and keeps only POSTs
+  to LLM endpoints. `--all` keeps every request, but replay still serves only the
+  [five endpoints](#record-replay) above.
+- **`import openai-stored-completions`** reads one JSON object per line: either
+  `{"request": …, "response": …}` or a flat stored completion, from which it
+  rebuilds the request. This is a format MockAgents defines, so a raw export may
+  need small changes first. Lines with `messages` become chat completions; lines
+  with only `input` become Responses API calls.
 
-> Secrets inside request/response **bodies** are not redacted on import — review
-> the cassette before committing, or re-record through
-> [`mockagents record --redact`](#redact-secrets-before-they-hit-the-cassette).
+Both take `--redact` and `--redact-pattern`, which are off by default here too.
+Anything skipped is printed with a reason. Importing **adds to** an existing
+output file, so importing the same file twice stores everything twice.
 
-## 3. Graduate to YAML for what you can't record
+## What to record, and what to write by hand
 
-Record/replay is perfect for "make my real flow deterministic." For cases that
-are awkward or impossible to capture from a live provider — a specific tool-call
-routing, a `429`, a truncated stream, a malformed response — define a small
-[`kind: Agent`](yaml-schema.md) with scenarios and chaos/streaming faults. The
-two compose: replay your happy path, hand-author the failure paths.
+Record/replay freezes what your real flow does today. Some cases are awkward or
+impossible to capture from a live provider: a specific tool call, a `429`, a
+truncated stream, a malformed response. Write a small
+[`kind: Agent`](yaml-schema.md) for those. Many suites replay the happy path and
+hand-write the failures.
 
-| Use | Reach for |
+| Goal | Reach for |
 |---|---|
 | Freeze an existing real flow | **record → replay** |
-| Assert tool-call routing / scenarios | [hand-written agent](testing-agents.md) |
-| Inject 429 / timeout / truncated / malformed | [chaos + streaming faults](yaml-schema.md) |
+| Test tool-call routing and scenarios | [A hand-written agent](testing-agents.md) |
+| Inject 429, timeouts, disconnects | [Chaos](chaos.md) |
+| Truncated or malformed streams | [Streaming faults](yaml-schema.md#specbehaviorstreaming) |
 
 ## CI
 
-Commit the cassette and run `mockagents replay` (or the
-[`setup-mockagents` action](https://github.com/mockagents/mockagents/tree/main/deploy/actions/setup-mockagents))
-as a service in your pipeline — zero token cost, zero flakiness.
+Commit the cassette and run `mockagents replay --strict` in your pipeline, for
+example with the
+[`setup-mockagents` action](https://github.com/mockagents/mockagents/tree/main/deploy/actions/setup-mockagents).
+
+## Command flags
+
+| Flag | `record` | `replay` | Default |
+|---|---|---|---|
+| `--cassette` | yes | yes | `cassette.jsonl` |
+| `--upstream` | required | for recording modes | |
+| `--api-key` | yes | yes | |
+| `--port`, `-p` | yes | yes | `8080` |
+| `--bind` | yes | yes | `127.0.0.1` |
+| `--redact` | yes | yes | off |
+| `--redact-pattern` | yes | yes | |
+| `--match-ignore` | | yes | |
+| `--record-mode` | | yes | `none` |
+| `--strict` | | yes | off |
+
+`--upstream` keeps a base path, so a compatible API below a prefix works too.
+
+With `--api-key`, anyone who can reach the port can spend your key. Keep the
+default `--bind` unless you trust the network.
+
+## Limits and file format
+
+| Limit | Value |
+|---|---|
+| Request body | 10 MiB (413 above it) |
+| One response | 32 MiB |
+| One cassette | 256 MiB or 100,000 interactions |
+| Upstream | 10 s to connect, 120 s to the first response headers, 120 s for a non-streaming body |
+
+- Cassettes are created readable by you only (mode 0600).
+- Only a few harmless request headers are stored, such as `Content-Type` and
+  `User-Agent`.
+- Bodies that aren't JSON, such as an HTML error page from a gateway, are stored
+  with a `request_body_encoding` or `response_body_encoding` of `text` (`base64`
+  if they aren't UTF-8) and replayed as the original bytes.
+- If the last line was cut off by a crash, it is skipped on load.
+- A stream your own client gives up on halfway is never recorded. If the upstream
+  breaks off, `record` without `--redact` stores the part that arrived.
+
+## Troubleshooting
+
+- **`cassette … is empty or does not exist`**: check the path. To record on the
+  first run, use `--record-mode once` with `--upstream`.
+- **Every run misses on `messages`**: something in the prompt changes, such as a
+  date or a random id. Fix it in the test, or drop to a
+  [hand-written agent](yaml-schema.md) that matches on part of the text.
+- **401 while recording**: pass `--api-key` for OpenAI-style APIs. For Anthropic,
+  leave it off and check that the client sends its key.
+- **An old answer keeps coming back after recording again**: the new recordings
+  were added after the old ones. Start with a new file.

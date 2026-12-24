@@ -25,31 +25,39 @@ Readiness runs these checks:
 
 | Check | Passes when | Why it matters |
 | --- | --- | --- |
+| `draining` | The process has not been told to stop | Fails from SIGTERM until exit, so a load balancer can move on. Only visible for long when `MOCKAGENTS_SHUTDOWN_DRAIN_DELAY` is set. |
 | `fixtures` | At least one agent is loaded | A registry with zero agents can only return 404s. |
-| `log_store` | The SQLite interaction log answers a ping | Only present when interaction logging is configured. |
+| `log_store` | The SQLite interaction log answers a ping | Only present when the log opened at startup (see below). |
 
 ```console
 $ curl -s localhost:8080/api/v1/ready
-{"status":"ready","checks":[{"name":"fixtures","status":"ok"},{"name":"log_store","status":"ok"}]}
+{"status":"ready","checks":[{"name":"draining","status":"ok"},{"name":"fixtures","status":"ok"},{"name":"log_store","status":"ok"}]}
 ```
+
+**A missing check is not a passing one.** If the interaction log cannot be opened
+at startup, for example because `MOCKAGENTS_DATA_DIR` is not writable, the server
+logs `interaction logging disabled`, runs without it, and still reports `ready`
+with no `log_store` entry. To catch that, assert that the entry is there. The
+audit trail and the tenancy store are not part of readiness at all.
 
 `mockagents start` refuses to boot with zero agent definitions, so the
 `fixtures` check is not about a bad startup — it guards the states you can
 reach *while running*: agents removed through the write API
 (`DELETE /api/v1/agents/{name}`), and embedded use where a caller constructs a
 server around a registry it fills later. Delete the last agent and readiness
-flips immediately:
+flips immediately (`keep_file=true` unregisters it without deleting its YAML
+file):
 
 ```console
-$ curl -s -X DELETE localhost:8080/api/v1/agents/echo-agent
-{"status":"deleted","agent":"echo-agent","persisted":false,"file":"minimal-agent.yaml"}
+$ curl -s -X DELETE "localhost:8080/api/v1/agents/echo-agent?keep_file=true"
+{"status":"deleted","agent":"echo-agent","persisted":false}
 
 $ curl -s -w " %{http_code}
 " localhost:8080/api/v1/ready
-{"status":"not_ready","checks":[{"name":"fixtures","status":"failed","error":"no agent fixtures loaded"},{"name":"log_store","status":"ok"}]} 503
+{"status":"not_ready","checks":[{"name":"draining","status":"ok"},{"name":"fixtures","status":"failed","error":"no agent fixtures loaded"},{"name":"log_store","status":"ok"}]} 503
 ```
 
-Note that the passing check is still reported, so the body says *which*
+Note that the passing checks are still reported, so the body says *which*
 dependency broke rather than just that something did. Liveness is unchanged in
 that state — the process really is alive, and restarting it would not bring the
 agent back:
@@ -57,12 +65,12 @@ agent back:
 ```console
 $ curl -s -w " %{http_code}
 " localhost:8080/api/v1/health
-{"agents_loaded":0,"status":"ok","uptime":"11.3s","uptime_seconds":11,"version":"0.4.0"} 200
+{"status":"ok","version":"0.4.0","uptime":"11.3s","uptime_seconds":11,"agents_loaded":0} 200
 ```
 
 Both endpoints stay **unauthenticated even in multi-tenant mode**: a kubelet or
-load balancer carries no API key, and neither response contains agent, tenant,
-or configuration data.
+load balancer carries no API key, and neither response names an agent or tenant
+or exposes configuration.
 
 ## Prometheus metrics
 
@@ -158,6 +166,10 @@ helm install demo ./deploy/helm/mockagents \
   --set serviceMonitor.authorization.credentials.key=token
 ```
 
+There is one platform key per deployment today: the bootstrap key, which the
+management API refuses to duplicate. The scrape credential is therefore that
+same key, so give the Secret the protection you would give an operator login.
+
 The chart's probes are already split — `livenessProbe` on `/api/v1/health`,
 `readinessProbe` on `/api/v1/ready` — and both paths are overridable via
 `probes.liveness.path` and `probes.readiness.path`.
@@ -167,15 +179,24 @@ The chart's probes are already split — `livenessProbe` on `/api/v1/health`,
 `mockagents_requests_total` and the latency histogram cover the HTTP
 request/response surfaces: `/v1/chat/completions`, `/v1/responses`,
 `/v1/embeddings`, `/v1/messages`, `/v1/moderations`, the Gemini
-`/v1beta/models/*:generateContent` routes, the Azure `/openai/*` surfaces, and
-`/v1/engines/process`. Two deliberate exclusions:
+`:generateContent` and `:streamGenerateContent` routes, Ollama `/api/chat`,
+Bedrock `converse` and `converse-stream`, the Azure `/openai/*` surfaces, and
+`/v1/engines/process`. The interaction log records the same set, plus pipeline
+nodes and Realtime responses. Exclusions:
 
 - **Management API traffic** (`/api/v1/*`, including the scrape itself) is not
   counted. Mixing console polling into the request rate would bury the signal.
+- **Everything else the server mocks**: model listing, token counting, files,
+  batches, conversations, search, rerank and the vector databases appear in
+  neither the request metrics nor the interaction log.
 - **The Realtime WebSocket** generates responses in-process on an established
   socket, so there is no per-request status or latency to record. Realtime
   traffic still appears in `mockagents_scenario_matches_total` and in the
   interaction log.
+
+A request killed by a connection fault never gets an HTTP status, so it is
+counted with `status="none"`. A request rejected before an agent was resolved,
+such as an unknown model, has `agent="unknown"`.
 
 ## OpenTelemetry tracing
 
@@ -185,7 +206,8 @@ configured, so there is no runtime cost otherwise.
 | Env var | Effect |
 | --- | --- |
 | `OTEL_EXPORTER_OTLP_ENDPOINT=https://…` | Send spans to an OTLP/HTTP collector |
-| `MOCKAGENTS_OTEL_STDOUT=1` | Pretty-print spans to stdout (local development) |
+| `OTEL_EXPORTER_OTLP_HEADERS=key=value` | Extra headers for that collector, such as an API key |
+| `MOCKAGENTS_OTEL_STDOUT=1` | Pretty-print spans to stdout (local development). The value must be exactly `1`, and it wins over the OTLP endpoint |
 | `OTEL_SERVICE_NAME=…` | Service name on every span (default `mockagents`) |
 
 Each request produces an outer `http.request` span and an inner
@@ -202,9 +224,11 @@ timeline across the boundary. Baggage propagates too. A request without a
 produce.
 
 ```console
-$ MOCKAGENTS_OTEL_STDOUT=1 mockagents start
-{"time":"…","level":"INFO","msg":"tracing enabled","service":"mockagents","exporter":"stdout",…}
+$ MOCKAGENTS_OTEL_STDOUT=1 mockagents start --json-logs
+{"time":"…","level":"INFO","msg":"tracing enabled","service":"mockagents","exporter":"stdout","spans":"http.request, engine.process_request"}
 ```
+
+That line says which exporter was chosen, not that the collector is reachable.
 
 Spans are flushed on shutdown, so a short-lived process still exports what it
 recorded.

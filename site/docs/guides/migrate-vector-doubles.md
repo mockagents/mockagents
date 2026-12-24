@@ -10,6 +10,14 @@ This guide migrates the test boundary, not the production database. Production
 continues to use its real vector service; tests point the same adapter or client
 at MockAgents.
 
+!!! warning "Check that your client library works with the mock first"
+    MockAgents covers part of each provider's HTTP API. The official Pinecone
+    Python SDK works. Current `qdrant-client` versions can write but not search,
+    and the official `chromadb` client can't connect at all. An adapter that
+    calls Qdrant's `/points/search` or Chroma's HTTP API directly is fine. The
+    [vector guide](vector-mock.md) lists what each profile supports. If yours
+    doesn't fit, keep your current double.
+
 ## Before: an application-owned retrieval fake
 
 ```python
@@ -62,7 +70,8 @@ spec:
         title: Billing policy
 ```
 
-Validate and start the same directory that contains your LLM Agent fixtures:
+Validate and start the same directory that contains your LLM Agent fixtures. It
+needs at least one, or the server won't start:
 
 ```bash
 mockagents validate agents
@@ -112,10 +121,10 @@ the contract you intend to test.
 | Hard-coded search results | Points with deterministic vectors and metadata |
 | Branch by namespace | Pinecone namespace or tenant-scoped collection data |
 | Branch by metadata | Provider equality filters over point metadata |
-| Preserve a particular order | Scores first, then stable point ID for ties |
-| Return no matches | Orthogonal vectors, contradictory filters, or a score threshold |
+| Preserve a particular order | Vectors at different distances from the query; ties are ordered by point id |
+| Return no matches | A filter that matches nothing, or a Qdrant `score_threshold`. Orthogonal vectors alone still come back, with a score of 0 |
 | Return fewer results than requested | `faults.partial_results.max_results` |
-| Throw timeout/rate-limit/server errors | Deterministic vector chaos policy |
+| Throw timeout/rate-limit/server errors | **Not available** for vectors; keep an in-process fake for these cases |
 | Reject malformed vectors | Declared dimensions and provider-shaped validation errors |
 | Reset mutable fake state | Restart the test server or reseed declarative fixtures |
 
@@ -145,15 +154,14 @@ spec:
       vector: [0.9, 0.1, 0]
 ```
 
-Request-level `X-Mockagents-Chaos: off` suppresses configured vector chaos for
-one query. `X-Mockagents-Chaos: partial` forces a configured partial-result
-fault. The response headers expose the effective action and source so a retry
-or fallback test can verify why the result changed.
+Request-level `X-Mockagents-Chaos: off` suppresses the fault for one query, and
+`X-Mockagents-Chaos: partial` forces it. When results were cut, the response
+headers `X-Mockagents-Chaos-Action` and `X-Mockagents-Chaos-Source` say why.
 
-Also retain tests for missing collections, dimension mismatches, invalid
-filters, duplicate/deleted IDs, and excessive top-k values. These should pass
-through the application's real error handling rather than being raised by a
-fake method.
+A partial page is the only fault you can inject here. You can still reach real
+error handling with real mistakes: query a missing collection (404), send a
+vector of the wrong length (400), or ask for more than 1,000 results (400). For
+timeouts, 429s and 5xx responses, keep a small in-process fake.
 
 ## Runtime mutation versus declarative state
 
@@ -171,9 +179,8 @@ process-global cleanup hook.
 2. Select the MockAgents profile matching the production provider.
 3. Convert stable records into a validated `VectorCollection`.
 4. Redirect the existing adapter's base URL in one test group.
-5. Replace fake-specific assertions with application outcomes and interaction
-   assertions.
-6. Add empty, partial, invalid-dimension, and provider-error cases.
+5. Replace fake-specific assertions with application outcomes.
+6. Add empty, partial, missing-collection, and wrong-dimension cases.
 7. Block external vector and model egress in CI, then remove the old service.
 
 Keep a separate double temporarily for an unsupported provider operation. Do

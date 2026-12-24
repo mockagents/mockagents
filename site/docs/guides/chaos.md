@@ -3,8 +3,8 @@
 Your app's unhappy paths — retries, backoff, timeouts, circuit breakers, SSE
 parser recovery — are the code you can't safely test against a real provider:
 you can't ask OpenAI for a 429 on demand. MockAgents can inject every one of
-those faults deterministically, per agent, in the provider's **real error
-shapes**, so a client SDK reacts exactly as it would in production.
+those faults on demand, per agent, in the provider's **real error shapes**, so
+a client SDK reacts as it would in production.
 
 Two fault surfaces compose:
 
@@ -12,6 +12,9 @@ Two fault surfaces compose:
   limits, timeouts, and connection-layer (TCP) faults.
 - **`spec.behavior.streaming`** — mid-*stream* faults and timing physics:
   TTFT/inter-token pacing, truncated streams, malformed SSE frames.
+
+The MCP, A2A, search, rerank, moderation, and vector mocks have their own
+`spec.faults` block, covered [below](#faults-on-mcp-a2a-search-and-vector-mocks).
 
 Field-by-field reference lives in the
 [YAML schema guide](yaml-schema.md#specbehaviorchaos); this page is the
@@ -52,7 +55,6 @@ exercises three at once:
 
 ```yaml
 chaos:
-  enabled: true
   latency:
     distribution: uniform     # fixed | uniform | normal
     min_ms: 100
@@ -62,20 +64,28 @@ chaos:
     status_codes: [503, 504]  # ...with one of these (or a single status_code)
     message: "Upstream provider temporarily unavailable"
   rate_limit:
-    requests: 20              # rolling-window token bucket:
-    window_ms: 60000          # 21st request in a minute -> 429 + Retry-After
+    requests: 20              # 20 requests per one-minute window:
+    window_ms: 60000          # the 21st in the window -> 429 + Retry-After
 ```
 
+Every sub-section is active as soon as it is present; there is nothing else to
+switch on.
+
 - **`latency`** — `fixed` (min_ms), `uniform` (min_ms–max_ms), or `normal`
-  (mean_ms/stddev_ms, clipped at 60 s). Applied after generation, so it
-  composes with streaming timing.
+  (mean_ms/stddev_ms, clipped at 60 s). The delay comes before the response
+  starts, so on a stream it adds to the time-to-first-token. Requests that get
+  an injected error are not delayed.
 - **`errors`** — probability-gated (`rate`) or deterministic (`fail_first: N`
   fails the first N requests then recovers — the retry/backoff fixture; see
   [`examples/flaky-then-healthy-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/flaky-then-healthy-agent.yaml)).
-  `timeout: true` + `timeout_ms` holds the request open then returns a
-  synthetic 504. Injected 429s always carry a `Retry-After` header.
-- **`rate_limit`** — a real rolling window per agent; `Retry-After` is the
-  window remainder, so well-behaved backoff code recovers on schedule.
+  Set one of the two: an `errors` block without a trigger never fires on its
+  own. `timeout: true` + `timeout_ms` holds the request open, then always
+  returns a 504, whatever `status_code` and `message` say. Injected 429s always
+  carry a `Retry-After` header.
+- **`rate_limit`** — a fixed window per agent. It opens on the first request,
+  allows `requests` of them, answers 429 until `window_ms` has passed, and then
+  starts over. `Retry-After` is the time left in the window, rounded up to a
+  whole second, so well-behaved backoff code recovers on schedule.
 - **`connection`** — faults the TCP connection itself, before any HTTP
   response, for the transport errors an error *body* can't simulate:
 
@@ -90,8 +100,13 @@ chaos:
     `random` = unparseable garbage bytes. See
     [`examples/connection-fault-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/connection-fault-agent.yaml).
 
-Order per request: rate limit → errors → connection faults, then latency on
-the way out.
+Order per request: rate limit → errors → connection faults → latency → the
+normal response. An injected error or connection fault ends the request there.
+
+!!! tip "Which trigger to use in a test"
+    `rate` draws a fresh random number for each request and has no seed, so a
+    run with `rate: 0.1` differs every time. For a repeatable test use
+    `fail_first: N`, `rate: 1.0`, or the seeded server-wide rate below.
 
 ### Server-wide connector defaults
 
@@ -105,23 +120,69 @@ mockagents start --chaos-rate 0.1 --chaos-seed 42
 ```
 
 Use `--chaos-off` (or `MOCKAGENTS_CHAOS_OFF=true`) to make the inherited rate
-zero. The global rate only gates fault actions already configured on a service
-or collection; it never invents a status, disconnect, latency, or partial-result
-fault. Precedence is request force/off, sequence, fixture, operation, service,
-then global. Consequently, an explicit service `rate`—including zero—wins over
-the server default. Response metadata reports inherited decisions as
-`X-Mockagents-Chaos-Source: global-rate`.
+zero. The global rate only gates fault actions already configured on an agent,
+service, or collection; it never invents a status, disconnect, latency, or
+partial-result fault. For services and collections, an explicit `rate`—including
+zero—wins over the server default, and a response whose fault was inherited
+carries `X-Mockagents-Chaos-Source: global-rate`.
 
-For legacy agent chaos, configured latency and otherwise-unrated error or
-connection actions inherit the global rate. An agent error/connection `rate`
-or `fail_first` remains authoritative, and a global rate of zero suppresses
-only inherited actions.
+For agents, the global rate gates two things: configured `latency` (the `slow`
+preset included), and an `errors` block that has neither `rate` nor
+`fail_first`. An agent's own trigger stays authoritative, so `--chaos-off` does
+**not** silence an agent with a `rate`, a `fail_first`, a `rate_limit`, or any
+other preset. Agent responses carry no `X-Mockagents-Chaos-*` headers. With a
+fixed `--chaos-seed`, the same sequence of requests to an agent gets the same
+faults on every run.
+
+These flags belong to `mockagents start`. The standalone `mockagents mcp` and
+`mockagents a2a` servers don't have them.
+
+## Faults on MCP, A2A, search, and vector mocks
+
+These documents take a `spec.faults` block instead of `chaos`:
+
+| Kind | Fault actions |
+|---|---|
+| `MCPServer`, `A2AServer` | `latency_ms`, `timeout_ms`, `status_code`, `disconnect`, `reset`, `malformed`, `malformed_schema`, `truncate_after_bytes`, `error` |
+| `SearchService` | `latency_ms`, `status_code`, `disconnect`, `malformed_json`, `partial_results` |
+| `VectorCollection` | `partial_results` |
+
+A configured action fires on **every** request until you add a `rate`. `seed`
+and `rate` then decide which requests are hit.
+
+### Force or suppress a fault on one request
+
+Send the `X-Mockagents-Chaos` request header to override every rate for that
+request. `off` (or `none`) suppresses faults. An action name forces that one
+action and suppresses the others; it must be configured in `faults`:
+
+```bash
+curl http://localhost:8081/mcp/rpc \
+  -H "Content-Type: application/json" -H "X-Mockagents-Chaos: error" \
+  -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}'
+```
+
+The values are `latency`, `timeout`, `status`, `disconnect`, `reset`,
+`malformed`, `malformed-schema`, `truncate`, `error`, and, for vector
+collections, `partial`. Agent `chaos` ignores this header.
+
+When a fault fires, the response names it in `X-Mockagents-Chaos-Action` and
+says why in `X-Mockagents-Chaos-Source` (`request-force`, `sequence-rate`,
+`fixture-rate`, `operation-rate`, `seeded-rate`, `configured`, or
+`global-rate`). A dropped or reset connection has no response to carry them.
+
+!!! warning "Send a distinct `X-Request-Id` when `rate` is between 0 and 1"
+    The seeded decision depends on the request's `X-Request-Id`. Without that
+    header, repeated calls to the same path (or JSON-RPC method) all get the same
+    decision, so `rate: 0.5` hits either all of them or none.
+
+The exception to all of this is `partial_results` on a `SearchService`: it
+always applies when configured, whatever the rate or the header says.
 
 ### MCP and A2A operation overrides
 
-Protocol mocks can override their service-level deterministic `rate` for an
-exact JSON-RPC method. The request force/off header still has highest
-precedence, followed by `operation_rates`, then the service `rate`:
+Protocol mocks can override their service-level `rate` for an exact JSON-RPC
+method, a named fixture, or the Nth request:
 
 ```yaml
 faults:
@@ -137,45 +198,38 @@ faults:
     3: 0                # third request stays healthy
 ```
 
-A2A uses the same field with method names such as `message/send` and
+A2A uses the same fields with method names such as `message/send` and
 `message/stream`. A2A fixture keys are response `match` strings (or `default`).
 Precedence is request force/off, sequence, fixture, operation, then service
-rate. Decisions expose the effective scope in `X-Mockagents-Chaos-Source`
-(`sequence-rate`, `fixture-rate`, or `operation-rate`).
+rate.
 
 Tavily, Cohere rerank, and OpenAI moderation services also accept
 `operation_rates`, keyed by HTTP path (for example `/search`, `/v2/rerank`, or
-`/v1/moderations`). A path override takes precedence over the service `rate`;
-the request force/off header remains authoritative.
+`/v1/moderations`). A path override takes precedence over the service `rate`.
 
 Vector collections accept the same path-keyed `operation_rates` for partial
 result faults, so Qdrant, Pinecone, and Chroma query routes can be controlled
 independently while sharing one deterministic collection policy.
 
-MCP and A2A HTTP transports also support `faults.disconnect: true`. HTTP/1.x
-connections close before a response; transports that cannot be hijacked (such
-as HTTP/2) receive a deterministic `502` fallback. Request force/off and all
-configured rate scopes apply to the `disconnect` action.
+### What each MCP and A2A action does
 
-Set `faults.reset: true` on MCP or A2A to abort hijackable HTTP/1.x TCP
-connections with zero linger, producing a connection reset rather than a
-graceful close. Non-hijackable transports receive a deterministic `502`
-fallback. Request force/off and every configured rate scope apply to `reset`.
+All of them follow the same precedence and answer to the force header.
 
-MCP and A2A definitions can also set `faults.status_code` to an HTTP error
-status from `400` through `599`. The response keeps the protocol's JSON-RPC
-error envelope (including the request ID) while returning that HTTP status;
-request force/off and every configured rate scope apply to the `status` action.
+| Field | What the client sees |
+|---|---|
+| `latency_ms` | The normal response, late |
+| `timeout_ms` | A wait, then a JSON-RPC error in an HTTP 200 |
+| `status_code` (400–599) | That HTTP status, with a JSON-RPC error that keeps the request ID |
+| `disconnect: true` | The connection closes with no response |
+| `reset: true` | The connection is reset (TCP RST) |
+| `malformed: true` | Syntactically invalid JSON |
+| `malformed_schema: true` | Valid JSON whose `result` violates the protocol's schema |
+| `truncate_after_bytes` (up to 1 MiB) | A JSON body cut off after that many bytes |
+| `error: true` | A JSON-RPC error in an HTTP 200 |
 
-Set `faults.malformed_schema: true` on MCP or A2A to return valid JSON whose
-`result` deliberately violates the protocol result schema. This differs from
-`faults.malformed`, which emits syntactically invalid JSON. The force value is
-`malformed-schema`, and the same deterministic scope precedence applies.
-
-Set `faults.truncate_after_bytes` on MCP or A2A to end a valid protocol
-response after exactly that many bytes, producing a deterministic incomplete
-JSON body. Values are bounded to 1 MiB. The force value is `truncate`; request
-off and all configured rate scopes remain authoritative.
+MCP over **stdio** supports `latency_ms`, `timeout_ms`, `malformed`, and `error`
+only. It has no HTTP headers, so the force value goes in a top-level
+`"mockagentsChaos"` field of the JSON-RPC request.
 
 ## Provider-faithful error shapes
 
@@ -185,19 +239,18 @@ sees `{"type": "error", "error": {"type": "overloaded_error", ...}}`, a Gemini
 client sees `{"error": {"code": 503, "status": "UNAVAILABLE", ...}}` — with
 status-appropriate `type`/`code`/`status` values (401 →
 `invalid_api_key` / `authentication_error` / `UNAUTHENTICATED`, and so on).
-The full mapping table is in the
-[YAML schema guide](yaml-schema.md#specbehaviorchaos). Your SDK's typed error
-classes, retry predicates, and `Retry-After` handling all fire for real.
+Ollama and Bedrock clients get their native shapes too. The full mapping table
+is in the [YAML schema guide](yaml-schema.md#specbehaviorchaos). Your SDK's typed
+error classes, retry predicates, and `Retry-After` handling all fire for real.
 
 ## Mid-stream faults & timing physics
 
 HTTP errors arrive before the body; the nastier production failures happen
-**mid-stream**. Those live in the `streaming` block
-([`examples/stream-faults-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/stream-faults-agent.yaml)):
+**mid-stream**. Those live in the `streaming` block:
 
 ```yaml
 streaming:
-  enabled: true
+  chunk_size: 2              # words per chunk
   ttft_ms: 200               # time-to-first-token delay
   tokens_per_sec: 20         # paced output (overrides chunk_delay_ms)
   jitter_ms: 30              # deterministic +/- jitter per chunk
@@ -206,8 +259,19 @@ streaming:
 ```
 
 - `truncate_after_chunks` reproduces the dropped-connection-mid-answer case:
-  your client gets content, then silence — no `finish_reason`, no `[DONE]`.
-- `malformed` feeds your SSE parser an invalid-JSON frame.
+  your client gets content, then silence — no `finish_reason`, no `[DONE]`. It
+  hits **every** stream that is longer than N chunks; there is no rate. An
+  answer of N chunks or fewer finishes normally, so lower `chunk_size` (default:
+  4 words) for short fixtures.
+  [`examples/stream-faults-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/stream-faults-agent.yaml)
+  is one of those: its answer is exactly 3 chunks, so it only truncates once you
+  set `chunk_size: 2`.
+- `malformed` sends the content, then one invalid-JSON frame in place of the
+  finish frame and `[DONE]`.
+- These settings apply to OpenAI Chat Completions, Anthropic, and Gemini
+  (`?alt=sse`) streams. OpenAI Responses, Ollama, and Bedrock streams always
+  complete normally — see the
+  [endpoint table](yaml-schema.md#specbehaviorstreaming).
 - For **load testing**, replace the fixed timing with latency *percentiles*
   (`ttft_p50_ms`/`ttft_p95_ms`, `itl_p50_ms`/`itl_p95_ms`) and the mock samples
   each request from a lognormal fit — realistic long-tailed LLM latency. That
@@ -228,35 +292,41 @@ Because chaos is per-agent YAML, you can dial failure modes into an otherwise
 realistic fixture and drive it with your real test suite:
 
 ```yaml
-# A support agent that rate-limits under load and drops 10% of streams
+# A support agent that rate-limits under load and cuts off its longer streams
 chaos:
   rate_limit: { requests: 5, window_ms: 1000 }
 streaming:
-  enabled: true
-  truncate_after_chunks: 8
+  truncate_after_chunks: 8   # any answer over 8 chunks (32 words) is cut
 ```
 
 Pair with [`mockagents test`](testing-agents.md) assertions or your load tool
 ([guide](load-testing.md)) to make the unhappy path a permanent CI citizen.
+`mockagents test` runs the agent's `chaos` too, so an injected error fails the
+case with `engine error on turn 1: chaos: injected 503: ...`. Keep chaos in a
+separate agent from the one your TestSuite targets.
 
 ## Troubleshooting
 
-- **Chaos never fires** — a `chaos:` block with any sub-section is enabled
-  automatically, but check you didn't set `enabled: false`; and remember
-  `errors.rate` is a probability — use `rate: 1.0` or `fail_first` for
-  deterministic tests.
-- **`fail_first` keeps failing / never resets** — the counter is per-agent.
-  It resets on a server restart, and also whenever the agent is re-registered:
-  a hot reload, or a create/replace through the write API, starts the count
-  over. For test isolation, reload the agent (or use distinct agents) between
-  suites.
+- **Chaos never fires** — check that `errors` has a trigger (`rate` or
+  `fail_first`), and remember `rate` is a probability: use `rate: 1.0` or
+  `fail_first` for deterministic tests. Also check that your request reaches the
+  agent you edited: requests are routed by `model`.
+- **Chaos won't turn off** — `enabled: false` does not disable it. The
+  sub-sections and preset in a `chaos:` block apply whatever `enabled` says, so
+  remove or comment out the block.
+- **`fail_first` recovered in one test and never fails again** — the counter is
+  per-agent, not per-test. It starts over on a server restart, and also whenever
+  the agent is re-registered: a hot reload (`mockagents start --watch`), or a
+  create/replace through the write API. For test isolation, reload the agent (or
+  use distinct agents) between suites.
 - **Two tenants share an agent name** — the fail-first count and the
   rate-limit window are per (tenant, agent), so one tenant's traffic never
   consumes another's allowance. In single-tenant mode there is one namespace
   and nothing changes.
-- **Connection faults return 502 instead of resetting** — over HTTP/2 the
-  server can't hijack the TCP connection; it falls back to a 502. Use
-  HTTP/1.1 (the default for `http://` URLs) to exercise real transport faults.
+- **Connection faults return 502 instead of resetting** — something between
+  your client and the mock, such as a reverse proxy or an ingress, received the
+  reset and answered with its own error. Point the client straight at the
+  server's `http://` address to exercise real transport faults.
 - **My client "recovers" from truncation silently** — assert on completeness
   explicitly (e.g. final frame / `[DONE]` seen); many SDKs surface truncation
   only as a shorter-than-expected message.

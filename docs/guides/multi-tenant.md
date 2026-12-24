@@ -21,9 +21,10 @@ RBAC, key rotation, and an audit log over the management API (`/api/v1/*`).
 > **You do not need any of this for the core use case.** Single-tenant mode is
 > the default — run `mockagents start` and the management API is open, exactly
 > like a local dev tool. This guide is for platform/DevEx teams running a shared
-> MockAgents instance for many users. The LLM endpoints
-> (`/v1/chat/completions`, `/v1/messages`, Gemini `generateContent`) are
-> **always unauthenticated** in both modes.
+> MockAgents instance for many users. The provider endpoints
+> (`/v1/chat/completions`, `/v1/messages`, Gemini `generateContent`) **never
+> require a MockAgents credential** in either mode. In multi-tenant mode they
+> still recognize one; see [Provider endpoints](#provider-endpoints).
 
 ## Enabling multi-tenant mode
 
@@ -55,12 +56,15 @@ every log aggregator). You receive it one of two ways:
   If that file cannot be written (read-only filesystem), startup fails with
   instructions instead of falling back to printing the secret.
 
-The key is bcrypt-hashed immediately; there is no recovery path if you lose it.
+The key is bcrypt-hashed immediately, so it cannot be read back. If you lose it,
+delete its row and bootstrap again:
+[Recovering a lost platform key](../../site/docs/guides/operations.md#recovering-a-lost-platform-key).
 
-Every `MOCKAGENTS_*` variable is parsed strictly: a value that is set but not
-valid (`MOCKAGENTS_MULTI_TENANT=maybe`, `MOCKAGENTS_PORT=808O`,
-`MOCKAGENTS_DEFAULT_RATE_PER_SEC=10rps`) is a startup error, never a silent
-default. Booleans accept `1/0`, `true/false`, `yes/no`, `on/off`.
+A variable that is set but not valid (`MOCKAGENTS_MULTI_TENANT=maybe`,
+`MOCKAGENTS_PORT=808O`, `MOCKAGENTS_DEFAULT_RATE_PER_SEC=10rps`) is a startup
+error, never a silent default. Booleans accept `1/0`, `true/false`, `yes/no`,
+`on/off`. The [configuration reference](../../site/docs/reference/configuration.md)
+lists every variable, and the five that are parsed leniently.
 
 ## Roles & route authorization
 
@@ -68,14 +72,18 @@ Four roles, ordered by privilege: `viewer` < `editor` < `admin` < `platform`.
 **`platform`** is the cross-tenant operator role and the only one allowed to
 manage the tenant *collection*; it is minted **only** by the CLI bootstrap, and
 the management API refuses to assign it — so a per-tenant `admin` cannot
-self-escalate. Roles gate the control-plane routes:
+self-escalate. Bootstrap creates a platform key only while none exists, so a
+deployment has one at a time. Roles gate the control-plane routes, and `viewer`
+means any valid credential:
 
 | Route                                     | Min role |
 | ----------------------------------------- | -------- |
 | `GET  /api/v1/health`                     | open     |
 | `GET  /api/v1/ready`                      | open     |
-| `GET  /api/v1/identity`                   | open     |
-| `GET  /api/v1/agents`, `/api/v1/logs`     | viewer   |
+| `GET  /api/v1/identity`                   | viewer   |
+| `GET  /api/v1/agents[/{name}]`            | viewer   |
+| `GET  /api/v1/logs[/{id}]`, `/api/v1/logs/stream` | viewer |
+| `GET  /api/v1/costs`, `/api/v1/quota`     | viewer   |
 | `GET  /metrics`                           | platform |
 | `GET  /api/v1/pipelines[/{name}]`         | viewer   |
 | `POST /api/v1/pipelines/{name}/run`       | viewer   |
@@ -98,6 +106,10 @@ self-escalate. Roles gate the control-plane routes:
 | `GET  /api/v1/logs/stream/metrics`        | admin    |
 | `GET  /api/v1/tenants`                    | platform |
 | `POST /api/v1/tenants`, `DELETE ...`      | platform |
+| `PUT  /api/v1/tenants/{id}/quota`         | platform |
+
+A tenant or key that belongs to someone else answers `404`, not `403`, to
+anyone below `platform`. An admin who targets the platform key gets `403`.
 
 Agent reload has an additional ownership check beyond the role floor. An
 `editor` (or higher tenant role) may reload an agent owned by the caller's own
@@ -107,10 +119,28 @@ reload scope return `404` so the mutation endpoint does not disclose foreign
 agent names. In the default single-tenant mode there is no role gate, and
 reload remains available for the unowned global agents used by that mode.
 
-**The LLM endpoints (`/v1/chat/completions`, `/v1/messages`, `/v1/models`,
-`/v1/engines/*`) deliberately remain unauthenticated** — clients send their own
-provider API keys which MockAgents ignores, and forcing a second layer of
-credentials would break every existing SDK.
+Creating, replacing and deleting an agent always acts on the caller's own
+tenant, the platform operator included. Two tenants can each own an agent with
+the same name. A tenant's file is stored as `<tenant-id>.<name>.yaml`, and its
+own agent is used ahead of a shared global one of that name. Shared agents come
+from files in the agents directory; no API call creates, replaces or deletes
+one in this mode.
+
+### Provider endpoints
+
+**The provider endpoints (`/v1/chat/completions`, `/v1/messages`, `/v1/models`,
+`/v1/engines/*` and the rest) deliberately accept requests without a
+credential** — clients send their own provider API keys which MockAgents
+ignores, and forcing a second layer of credentials would break every existing
+SDK.
+
+If the key a client sends *is* a valid MockAgents key, the request belongs to
+that key's tenant: the tenant's own agents are found first, its rate and spend
+quotas apply, and the interaction is logged under it. Send it wherever the SDK
+puts its API key (`Authorization: Bearer`, `x-api-key` or Azure's `api-key`). A
+key that is missing, unknown or revoked is not an error here. The request runs
+as anonymous traffic: shared agents only, no quota, and log rows that no key can
+read through the API.
 
 `GET /api/v1/identity` reports the calling principal and what it may do:
 
@@ -118,15 +148,16 @@ credentials would break every existing SDK.
 {
   "mode": "multi_tenant",
   "authenticated": true,
-  "tenant_id": "t_01HZY4",
-  "key_id": "k_01HZY9",
+  "tenant_id": "ten_e4f5beaddf4a833b",
+  "key_id": "key_ac0f3545f968c1d4",
   "role": "editor",
   "capabilities": ["agents.read", "agents.write", "pipelines.run.write"],
   "server": { "version": "0.4.0" }
 }
 ```
 
-It carries **no secret** — `key_id` is an identifier, never key material.
+(The real capability list is longer.) It carries **no secret** — `key_id` is an
+identifier, never key material.
 It is open to every authenticated role on purpose: a viewer must be able to
 discover its own identity, and a client that cannot do so ends up probing a
 privileged endpoint to guess its role. An anonymous caller still gets 401.
@@ -146,10 +177,10 @@ selector; explicit selection never falls back to another owner.
 
 `GET /api/v1/health` and `GET /api/v1/ready` are unauthenticated for the same
 class of reason: a kubelet or load balancer carries no API key, and gating the
-probes would take every pod out of rotation. Neither response contains agent,
-tenant, or configuration data. `GET /metrics` is **not** in that group — agent
+probes would take every pod out of rotation. Neither response names an agent or
+tenant. `GET /metrics` is **not** in that group — agent
 and scenario names appear there as metric labels — so a Prometheus scrape
-config needs a dedicated platform key:
+config needs the platform key:
 
 ```yaml
 # prometheus.yml
@@ -160,17 +191,10 @@ scrape_configs:
       - targets: ["mockagents:8080"]
 ```
 
-```bash
-# Platform keys are bootstrap-managed. Put the dedicated scrape key in a
-# narrowly readable secret; do not reuse an application tenant credential.
-```
+There is no narrower credential for scraping. The file holds the same key that
+can delete tenants, so keep it readable by Prometheus only.
 
 ## Rotation and role changes
-
-For a metrics key, provision its replacement and update Prometheus first,
-confirm successful authenticated scrapes, and only then revoke the old key.
-This ordering avoids a monitoring gap while preserving immediate revocation
-once the old credential is removed.
 
 `POST /api/v1/keys/{id}/rotate` regenerates an existing key's secret in place.
 The key id, name, role, and tenant stay stable so every consumer that references
@@ -180,13 +204,21 @@ replaced atomically inside a transaction, the auth cache is flushed, and an
 operators can correlate a rotation with a specific compromised credential.
 `PATCH /api/v1/keys/{id}` changes the role with the same audit semantics.
 
+Rotation has no overlap period: the old secret stops working at once. For the
+platform key, that means Prometheus scrapes fail from the rotation until its
+credentials file is updated. Do not `PATCH` the platform key to a lower role.
+The server allows it, and nothing but a restart, which bootstraps a new platform
+key, undoes it.
+
 ## Audit logging
 
-Every control-plane mutation (tenant create/delete, API key create/delete,
-agent reload) is appended to a dedicated SQLite file (`.mockagents-audit.db`)
+Every control-plane mutation (tenants, API keys, agent and pipeline writes,
+agent reloads) and every rejected management request is appended to a dedicated SQLite file (`.mockagents-audit.db`)
 and exposed for query at `GET /api/v1/audit`. Audit is always on — there's no
 flag to enable it because the cost is a handful of SQLite writes per admin
-action.
+action, or per denied request. Events are written in the background, so a flood of
+requests can drop some, with a warning in the log. Set
+`MOCKAGENTS_AUDIT_MAX_ROWS` to bound the file.
 
 ```bash
 # Fetch all recent events
@@ -200,7 +232,8 @@ curl -H "Authorization: Bearer $ADMIN_KEY" \
 Supported `kind` values: `tenant.created`, `tenant.deleted`, `api_key.created`,
 `api_key.deleted`, `api_key.role_changed`, `api_key.rotated`, `agent.reloaded`,
 `agent.created`, `agent.updated`, `agent.deleted`, `pipeline.saved`,
-`auth.denied`. Additional filters: `actor` (exact-match actor name), `since`
+`auth.denied`. Any other value is a `400`. Additional filters: `actor`
+(exact-match actor name, which is the key id), `since`
 (RFC3339 lower bound), `limit` (default 100, max 1000).
 
 Each event records the authenticated principal's tenant id, key id, role, and
@@ -209,20 +242,44 @@ are never written to the audit log — the `api_key.created` event carries only
 the key's opaque id, its public prefix, its name, and its role.
 
 When multi-tenant mode is enabled, `GET /api/v1/audit` requires the admin role;
-in single-tenant mode it is open (matching the rest of the management API).
+in single-tenant mode it is open (matching the rest of the management API). An
+admin sees its own tenant's events. A platform caller sees all of them,
+including denied requests that carried no valid key and so belong to no tenant.
 
-## What's deliberately deferred
+Interaction logs and costs have no such cross-tenant view: every caller, the
+platform operator included, sees only its own tenant's. Run `mockagents logs` on
+the host to read everything.
 
-- **Tenant-scoped agent data isolation per name.** Agents can carry
-  `metadata.tenant_id` and the engine resolves with tenant visibility, but
-  agents still share a global name namespace — two tenants can't both own an
-  `echo` agent. Needs the Postgres slice.
-- **Postgres backend.** The tenancy store is pure-Go SQLite
-  (`.mockagents-tenancy.db`); the `Store` interface makes a Postgres
-  implementation straightforward once it's needed.
-- **Billing, quotas, usage metering.** SaaS primitives — separate slice.
-- **SSO / OAuth.** API keys only for now.
+## Quotas, Postgres and SSO
 
-> Several of the "deferred" items above (Postgres backend, per-tenant quotas +
-> monthly spend caps, OIDC SSO) have since landed — see the `tenancy`, `quota`,
-> and `oidcauth` packages and the `CHANGELOG`.
+- **Quotas.** `MOCKAGENTS_DEFAULT_RATE_PER_SEC`, `MOCKAGENTS_DEFAULT_RATE_BURST`
+  and `MOCKAGENTS_DEFAULT_MONTHLY_SPEND_USD` set the limits for every tenant, and
+  `PUT /api/v1/tenants/{id}/quota` overrides them for one. Over the rate is a
+  `429` with `Retry-After`; over the spend cap is a `402`. Spend is estimated
+  from the pricing table, and streamed responses do not count towards it.
+- **Postgres.** `MOCKAGENTS_TENANCY_DSN` moves tenants, keys, SSO sessions, quota
+  overrides and monthly spend from `.mockagents-tenancy.db` to a Postgres
+  database that several replicas can share.
+- **SSO.** Setting the `MOCKAGENTS_OIDC_*` variables adds an OpenID Connect login
+  at `/auth/login`. A user is created on first login, in the tenant that
+  `MOCKAGENTS_OIDC_DOMAIN_MAP` gives for its verified email domain, and works
+  through a session cookie instead of a key.
+
+The variables are in the
+[configuration reference](../../site/docs/reference/configuration.md), the
+routes in the [management API guide](../../site/docs/guides/management-api.md),
+and running it day to day in the
+[operations guide](../../site/docs/guides/operations.md).
+
+## What it does not do
+
+- **Share anything but tenancy between replicas.** Agents written through the
+  API, sessions, interaction logs, the audit trail and rate-limit counters are
+  per process, even with Postgres. A quota override reaches the other replicas
+  only when they restart.
+- **Migrate SQLite to Postgres.** Switching `MOCKAGENTS_TENANCY_DSN` on starts
+  with an empty store and a new platform key.
+- **Mint a second platform key**, or a read-only one for metrics.
+- **Clean up after a deleted tenant.** Its keys stop working, but its agent files
+  and interaction rows stay.
+- **Bill anyone.** Spend is an estimate for capping mock traffic, not an invoice.
