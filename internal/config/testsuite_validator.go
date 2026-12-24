@@ -222,8 +222,7 @@ func validateTestAssertion(ctx *validationContext, field string, a *types.TestAs
 // assertionFields lists the fields each assertion type accepts, required or
 // optional: those that evaluateAssertion (internal/runner) reads for it. A type
 // that gains a field must gain it here and in the per-type rules of
-// schema/mockagents-v1-testsuite.json. One entry is ahead of the runner: tool on
-// tool_call_count, which #245 makes count the calls to that tool.
+// schema/mockagents-v1-testsuite.json.
 var assertionFields = map[string][]string{
 	types.AssertToolCall:         {"tool", "arguments", "node_id"},
 	types.AssertToolCallArgs:     {"tool", "arguments", "node_id"},
