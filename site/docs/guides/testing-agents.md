@@ -78,7 +78,8 @@ Suite: tool-router-suite (agent:tool-router)
 ✓   PASS  weather-question-calls-get_weather (0s)
 ✓   PASS  order-question-calls-search_orders (0s)
 ✓   PASS  smalltalk-calls-no-tool (0s)
-  3 passed, 0 failed in 0s
+✓   PASS  weather-then-order-calls-each-tool-once (0s)
+  4 passed, 0 failed in 0s
 
 # CI:
 $ mockagents test --agents-dir examples examples/tool-routing-suite.yaml --format junit > report.xml
@@ -105,6 +106,28 @@ cases:
       - type: response_contains       # the final turn's answer
         value: "booked"
 ```
+
+**Counting calls to one tool.** `tool_call_count` counts every tool call. Add
+`tool` to count only the calls to that tool; `count: 0` then asserts it was never
+called:
+
+```yaml
+- type: tool_call_count
+  count: 2                 # two calls in total
+- type: tool_call_count
+  tool: search_flights
+  count: 1                 # one of them to search_flights
+- type: tool_call_count
+  tool: cancel_booking
+  count: 0                 # never called
+```
+
+On a pipeline target both forms count the calls of every node; add `node_id` to
+count one node's calls in the final turn. The name must match exactly.
+
+!!! note "Needs a release newer than v0.5.0"
+    `mockagents` v0.5.0 and older accept `tool` on `tool_call_count` but ignore
+    it and count every call.
 
 **Asserting nested arguments.** `tool_call` matches whole top-level argument
 values; `tool_call_args` reaches into nested objects with dotted-path keys and
@@ -243,7 +266,10 @@ test("support trajectory", async () => {
 These are the same `tool_call_sequence` / `tool_call_count` assertions used by
 Option A's YAML suite, with the same semantics: read the aggregate across every
 turn, and compare the sequence for **full equality** rather than as a
-subsequence. A check moves between the two forms unchanged.
+subsequence. A check moves between the two forms unchanged, including the count
+for one tool: `to_have_tool_call_count(1, name="get_weather")` and
+`toHaveToolCallCount(1, "get_weather")` are `tool_call_count` with
+`tool: get_weather`.
 
 `node_sequence` — the pipeline equivalent — is also available from typed HTTP
 pipeline results as Python `to_have_node_sequence` and TypeScript

@@ -131,6 +131,15 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 ### Fixed
 
+- **TestSuite `tool_call_count` honours `tool`.** The field was accepted but
+  ignored, so `{type: tool_call_count, tool: no_such_tool, count: 1}` passed
+  whenever any one tool was called. With `tool` set, only the calls to that tool
+  are counted, across every turn and pipeline node, or in one node with
+  `node_id`. This matches the named tool-call count in the Python, TypeScript and
+  Go SDKs. Assertions without `tool` still compare the total. **Migration:** an
+  assertion that sets `tool` and passed on the total may now fail; correct its
+  `count`, or remove `tool` to keep counting every call.
+
 Fixes from the 2026-10-14 bug sweep:
 
 - **GUI sign-out now revokes every persisted OIDC session before clearing local

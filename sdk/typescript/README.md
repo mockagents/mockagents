@@ -66,9 +66,9 @@ turn** of a scenario — a multi-turn trajectory is every call it made, in order
 `toHaveToolCallSequence` is full equality, not a subsequence: an unexpected extra
 call fails it.
 
-The two-argument `toHaveToolCallCount(n, name)` narrows to a single tool. That is
-an SDK-only convenience with no YAML equivalent — use the one-argument form when
-you want a check that transfers to a YAML suite.
+The two-argument `toHaveToolCallCount(n, name)` narrows to a single tool, like
+`tool_call_count` with `tool` set. A YAML suite needs a `mockagents` release newer
+than v0.5.0 for that: older ones ignore `tool` and count every call.
 
 Pipeline trajectories use the same entry point:
 

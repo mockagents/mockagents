@@ -111,8 +111,8 @@ func (e *Expectation) ToHaveToolCallCount(count int) *Expectation {
 }
 
 // ToHaveToolCallCountByName asserts how many calls to one tool were made across the
-// whole trajectory. It is an SDK-only convenience (the TypeScript and Python
-// SDKs' named tool-call count) with no YAML equivalent.
+// whole trajectory. This is the `tool_call_count` assertion of `kind: TestSuite`
+// YAML with `tool` set, and the TypeScript and Python SDKs' named tool-call count.
 func (e *Expectation) ToHaveToolCallCountByName(name string, count int) *Expectation {
 	e.t.Helper()
 	got := 0

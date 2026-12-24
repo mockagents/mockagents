@@ -187,9 +187,8 @@ class ResponseExpect:
         ``kind: TestSuite`` YAML: the **total** across every interaction, compared
         for exact equality.
 
-        Passing ``name`` narrows the count to one tool. That is an SDK-only
-        convenience with no YAML equivalent — reach for the unnamed form when you
-        want a check that transfers to a YAML suite.
+        Passing ``name`` narrows the count to one tool, like the same assertion
+        with ``tool`` set.
 
         Args:
             count: Expected number of tool calls.

@@ -204,7 +204,7 @@ func validateTestAssertion(ctx *validationContext, field string, a *types.TestAs
 	case types.AssertToolCallCount:
 		if a.Count == nil {
 			ctx.addError(field+".count", "tool_call_count assertion missing count",
-				"Set assertions[].count to the exact number of tool calls expected (0 for none).")
+				"Set assertions[].count to the exact number of tool calls expected (0 for none); add tool to count only the calls to that tool.")
 		} else if *a.Count < 0 {
 			ctx.addError(field+".count", "tool_call_count count must not be negative",
 				"Set assertions[].count to a non-negative integer.")
