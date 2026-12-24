@@ -245,9 +245,9 @@ It mints an app key on the bootstrap key's `default` tenant, sets a tiny quota
 traffic to trip **429 (rate)** / **402 (spend)**, then reads quota usage and the
 cost aggregate.
 
-> **Gemini auth gotcha:** pass the tenant key as **`Authorization: Bearer <key>`**,
-> not the genai client's usual `x-goog-api-key` header — MockAgents resolves the
-> tenant from the Authorization/X-Api-Key header. The walkthrough script does this.
+> **Gemini auth:** pass the tenant key as the genai client's `api_key`. The client
+> sends it as `x-goog-api-key`, and MockAgents resolves the tenant from that header.
+> A `?key=` query parameter is ignored, because URLs end up in access logs.
 > Costs are non-zero because the demo uses real, priced Gemini model names.
 
 ---
@@ -258,7 +258,7 @@ cost aggregate.
 | --- | --- |
 | `404 ... agent not found` | The request `model` matches no agent. Use `gemini-2.0-flash` (triage), `gemini-2.5-flash` (flaky), `gemini-1.5-flash` (load), or `gpt-4o` (LiteLLM bridge); check `GET /v1/models`. |
 | ADK calls the real Gemini API | `GOOGLE_GEMINI_BASE_URL` isn't set (or set after the client was built). `app/mock_setup.py` sets it; ensure `configure_gemini_env()` runs first. |
-| Multi-tenant quota/cost shows nothing for Gemini | You passed the key as `x-goog-api-key`. Use `Authorization: Bearer` so the tenant resolves (the genai key header isn't used for tenant resolution). |
+| Multi-tenant quota/cost shows nothing for Gemini | The key was not recognised, so the calls ran anonymously. Check it with `GET /api/v1/identity` (401 means it is wrong), send it as `x-goog-api-key` rather than `?key=`, and rebuild if your MockAgents predates `x-goog-api-key` support. |
 | `/v1/costs` shows `(unknown)` / zero for Gemini | You're on an old MockAgents without the Gemini cost-extractor / pricing / loggable-path fixes. Rebuild from this repo. |
 | Resilience demo never 503s | The fail-first counter already advanced. Restart MockAgents. |
 | LiteLLM bridge loops / wrong scenario | The OpenAI fixture is `turn_number`-gated; `app/litellm_demo.py` sets a per-conversation `X-Session-Id` via LiteLLM `extra_headers` — keep that. |

@@ -6,7 +6,7 @@ The main listener defaults to `http://127.0.0.1:8080`. MCP HTTP defaults to `127
 
 ## Authentication and tenant scope
 
-Single-tenant mode is unauthenticated. With `MOCKAGENTS_MULTI_TENANT=1`, non-exempt routes require a valid MockAgents API key or SSO session. Accepted key headers are Bearer Authorization, `X-Api-Key`, then Azure `api-key`; session cookies and session-token Bearer credentials are supported. `/api/v1/health` and `/api/v1/ready` are public probes; auth login/callback/logout perform their own flow checks.
+Single-tenant mode is unauthenticated. With `MOCKAGENTS_MULTI_TENANT=1`, non-exempt routes require a valid MockAgents API key or SSO session. Accepted key headers are Bearer Authorization, `X-Api-Key`, Azure `api-key`, then Google `x-goog-api-key`; the first one present decides, and a `?key=` query parameter is never read because URLs reach access logs. Session cookies and session-token Bearer credentials are supported. `/api/v1/health` and `/api/v1/ready` are public probes; auth login/callback/logout perform their own flow checks.
 
 Provider adapter paths are auth-exempt for SDK compatibility. A valid MockAgents credential attaches a principal and scopes agent/resource access; a missing or invalid credential may continue anonymously and use the global namespace. The optional `/v1/engines/process` test route is also open and unmetered. Do not use provider HTTP success to validate a key or assume multi-tenant mode protects the entire listener from anonymous traffic.
 

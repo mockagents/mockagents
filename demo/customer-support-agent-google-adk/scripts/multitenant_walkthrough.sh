@@ -8,11 +8,9 @@
 #     Pass it in:  BOOTSTRAP_KEY=<key> ./scripts/multitenant_walkthrough.sh
 #   * jq on PATH.
 #
-# IMPORTANT: on the Gemini surface the tenant API key must go in the
-# `Authorization: Bearer` header. The genai client's normal `x-goog-api-key`
-# header is NOT used for tenant resolution, so quota/cost would not attribute to
-# the tenant. (MockAgents now logs + quota-enforces the Gemini route, so with the
-# Bearer header this attributes correctly.)
+# The Gemini calls send the tenant key as `x-goog-api-key`, exactly as the genai
+# client does with `api_key=`, and quota/cost attribute to that tenant. The key
+# is not read from a `?key=` query parameter.
 set -euo pipefail
 
 BASE="${BASE:-http://localhost:8080}"
@@ -32,8 +30,8 @@ say "2. Mint an editor app key on the default tenant"
 TENANT_KEY=$(curl -fsS "${BASE}/api/v1/tenants/${TENANT_ID}/keys" "${PLAT[@]}" "${JSON[@]}" \
   -d '{"name":"adk-app","role":"editor"}' | jq -r '.plaintext // .Plaintext')
 echo "app key: ${TENANT_KEY:0:12}..."
-# Pass the tenant key as a Bearer token (see note above).
-TEN=(-H "authorization: Bearer ${TENANT_KEY}")
+TEN=(-H "authorization: Bearer ${TENANT_KEY}")   # management API
+GEM=(-H "x-goog-api-key: ${TENANT_KEY}")         # Gemini surface
 
 say "3. Set a tiny quota (2 req/s, burst 3, \$0.00003/month — Gemini is cheap)"
 curl -fsS -X PUT "${BASE}/api/v1/tenants/${TENANT_ID}/quota" "${PLAT[@]}" "${JSON[@]}" \
@@ -42,7 +40,7 @@ curl -fsS -X PUT "${BASE}/api/v1/tenants/${TENANT_ID}/quota" "${PLAT[@]}" "${JSO
 say "4. Burst 10 generateContent requests — expect 429 (rate) and/or 402 (spend)"
 for i in $(seq 1 10); do
   code=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/v1beta/models/${MODEL}:generateContent" \
-    "${TEN[@]}" "${JSON[@]}" \
+    "${GEM[@]}" "${JSON[@]}" \
     -d '{"contents":[{"role":"user","parts":[{"text":"hello there how are you today"}]}]}')
   echo "  request ${i}: HTTP ${code}"
 done

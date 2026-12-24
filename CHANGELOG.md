@@ -131,6 +131,18 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 ### Fixed
 
+- **Google's Gen AI SDKs are recognised in multi-tenant mode.** They send the
+  key as `x-goog-api-key`, which the server did not read, so Gemini callers with
+  a valid tenant key were treated as anonymous: they saw shared agents only, and
+  no tenant quota, cost or log attribution applied. The header is now read after
+  `Authorization`, `X-Api-Key` and `api-key`, whose precedence is unchanged. An
+  unknown key is still anonymous on the model endpoints and a 401 on the
+  management API. CORS now allows `X-Goog-Api-Key` and `X-Goog-Api-Client`, which
+  Google's browser SDKs send together. The `?key=` query parameter is
+  deliberately not read, because URLs end up in proxy and access logs.
+  **Upgrading:** Gemini callers that already send a valid tenant key move from
+  anonymous to that tenant, so its quota starts to apply, its own agents win over
+  shared ones, and an unknown model is a 404 even when only one agent is loaded.
 - **The console can create a new tenant's first API key.**
   `GET /api/v1/tenants/{id}/keys` answered `null` instead of `[]` for a tenant
   without keys. The console read that as "not authorized" and hid the
