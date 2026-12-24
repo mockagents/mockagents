@@ -78,6 +78,12 @@ mockagents start [flags]
 
 Environment variables: `MOCKAGENTS_HOST`, `MOCKAGENTS_PORT`.
 
+If you name no agents directory and `./agents` does not exist, `start` serves one
+built-in example agent (model `gpt-4o`) and logs a warning. Agents you create
+then are kept in memory only. Run `mockagents init` to scaffold a project. A
+directory that you name, or that exists but holds no agents, is an error, and
+`--watch` always needs a directory.
+
 State & logging knobs:
 
 | Variable | Default | What it does |

@@ -16,6 +16,7 @@ import (
 	"context"
 
 	"github.com/mockagents/mockagents/internal/audit"
+	"github.com/mockagents/mockagents/internal/cli"
 	"github.com/mockagents/mockagents/internal/clientip"
 	"github.com/mockagents/mockagents/internal/config"
 	"github.com/mockagents/mockagents/internal/engine"
@@ -32,12 +33,18 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// defaultAgentsDir is where agents are looked for when none is named.
+const defaultAgentsDir = "./agents"
+
 var startCmd = &cobra.Command{
 	Use:   "start",
 	Short: "Start the mock agent server",
 	Long: `Start the MockAgents HTTP server, loading all agent definitions from
 the agents directory. The server serves multiple agents simultaneously
-and supports hot-reload via the management API.`,
+and supports hot-reload via the management API.
+
+With no --agents-dir (or MOCKAGENTS_AGENTS_DIR) and no ./agents directory, it
+serves one built-in example agent so a first run works without any setup.`,
 	RunE: runStart,
 }
 
@@ -137,27 +144,17 @@ func runStart(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// Resolve agents directory.
-	agentsDir, _ := cmd.Flags().GetString("agents-dir")
-	info, err := os.Stat(agentsDir)
-	if err != nil {
-		return fmt.Errorf("agents directory %q: %w", agentsDir, err)
-	}
-	if !info.IsDir() {
-		return fmt.Errorf("%q is not a directory", agentsDir)
-	}
-
 	// Load every document kind in the directory. Agents are required
 	// (the server won't start without at least one), but pipelines,
 	// test suites, and MCP server stubs are optional extras that add
 	// surface area to the GUI / management API when present.
-	docs, loadErrs := config.LoadAllDocuments(agentsDir)
-	for _, e := range loadErrs {
-		logger.Warn("failed to load document", "error", e)
+	agentsDir, docs, err := loadStartDocuments(cmd, logger)
+	if err != nil {
+		return err
 	}
 	results := docs.Agents
 	if len(results) == 0 {
-		return fmt.Errorf("no valid agent definitions found in %q", agentsDir)
+		return fmt.Errorf("no valid agent definitions found in %q (run `mockagents init` to scaffold a project)", agentsDir)
 	}
 
 	// Build registry.
@@ -493,6 +490,52 @@ func runStart(cmd *cobra.Command, args []string) error {
 	case err := <-errCh:
 		return err
 	}
+}
+
+// loadStartDocuments resolves the agents directory and loads it. When the user
+// named no directory and the default one does not exist, it returns the built-in
+// example agent with an empty directory, which the server treats as in-memory
+// only. A directory that was named, or exists, is never replaced by the example:
+// a mistyped path or a failed mount must stop the server, not serve other data.
+func loadStartDocuments(cmd *cobra.Command, logger *slog.Logger) (string, *config.Documents, error) {
+	agentsDir, _ := cmd.Flags().GetString("agents-dir")
+	if useBuiltInExample(cmd) {
+		name, content, err := cli.ExampleAgent()
+		if err != nil {
+			return "", nil, err
+		}
+		example, err := config.LoadBytes(name, content)
+		if err != nil {
+			return "", nil, fmt.Errorf("built-in example agent: %w", err)
+		}
+		logger.Warn("no agents directory found; serving the built-in example agent",
+			"looked_for", agentsDir,
+			"hint", "run `mockagents init` to scaffold a project, or pass --agents-dir; agents created now are not saved to disk")
+		return "", &config.Documents{Agents: []*config.LoadResult{example}}, nil
+	}
+
+	info, err := os.Stat(agentsDir)
+	if err != nil {
+		return "", nil, fmt.Errorf("agents directory %q: %w", agentsDir, err)
+	}
+	if !info.IsDir() {
+		return "", nil, fmt.Errorf("%q is not a directory", agentsDir)
+	}
+	docs, loadErrs := config.LoadAllDocuments(agentsDir)
+	for _, e := range loadErrs {
+		logger.Warn("failed to load document", "error", e)
+	}
+	return agentsDir, docs, nil
+}
+
+func useBuiltInExample(cmd *cobra.Command) bool {
+	// --watch needs a real directory to observe.
+	if watchDir || cmd.Flags().Changed("agents-dir") || os.Getenv("MOCKAGENTS_AGENTS_DIR") != "" {
+		return false
+	}
+	// Lstat, so a dangling ./agents symlink is still reported as an error.
+	_, err := os.Lstat(defaultAgentsDir)
+	return errors.Is(err, os.ErrNotExist)
 }
 
 func registerSearchServices(results []*config.SearchServiceLoadResult, logger *slog.Logger) (*types.SearchServiceDefinition, map[string]types.SearchFaults) {
