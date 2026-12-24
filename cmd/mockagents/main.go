@@ -61,7 +61,7 @@ var (
 )
 
 func init() {
-	rootCmd.PersistentFlags().String("agents-dir", envOrDefault("MOCKAGENTS_AGENTS_DIR", "./agents"), "Directory containing agent definition files")
+	rootCmd.PersistentFlags().String("agents-dir", envOrDefault("MOCKAGENTS_AGENTS_DIR", defaultAgentsDir), "Directory containing agent definition files")
 	rootCmd.PersistentFlags().String("log-level", envOrDefault("MOCKAGENTS_LOG_LEVEL", "info"), "Log level (debug, info, warn, error)")
 	rootCmd.PersistentFlags().BoolVar(&noColor, "no-color", false, "Disable colored output")
 

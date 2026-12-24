@@ -11,7 +11,7 @@ which fires on any pushed `v*` tag and:
 - publishes the Python SDK to PyPI (`mockagents`, via Trusted Publishing);
 - publishes the npm packages: `mockagents` (the `npx` launcher),
   `@mockagents/sdk`, and `@mockagents/vitest`;
-- publishes the Homebrew cask to `mockagents/homebrew-tap` for stable releases.
+- publishes the Homebrew formula to `mockagents/homebrew-tap` for stable releases.
 
 The whole thing is driven by **one tag push** — but several **one-time account
 setups** must be done first, or individual publish jobs will fail.
@@ -55,11 +55,10 @@ verification; their presence here is not evidence that they are configured.
 - [ ] **npm** — the unscoped package `mockagents` and the `@mockagents` org/scope
       (for `@mockagents/sdk` and `@mockagents/vitest`). Create the `@mockagents`
       org on npmjs.com.
-- [ ] **Homebrew tap** (required for stable releases, macOS) — create the repo
+- [ ] **Homebrew tap** (required for stable releases) — create the repo
       `github.com/mockagents/homebrew-tap`. The release publishes a Homebrew
-      **cask** (the modern path for prebuilt binaries; macOS only — Linux users
-      use the binary / `go install` / Docker / npx / pipx). Prereleases do not
-      update this stable channel.
+      **formula** for macOS and Linux. Prereleases do not update this stable
+      channel.
 
 ### 2. Repository secrets (`Settings → Secrets and variables → Actions`)
 
@@ -67,8 +66,8 @@ verification; their presence here is not evidence that they are configured.
 |---|---|---|
 | `DOCKERHUB_USERNAME` | `release-docker` | Docker Hub push |
 | `DOCKERHUB_TOKEN` | `release-docker` | Docker Hub push (access token, not password) |
-| `NPM_TOKEN` | `release-npm` | npm publish (Automation token with publish rights) |
-| `HOMEBREW_TAP_TOKEN` | `release-homebrew` | push the cask to the tap (a PAT with Contents write on `homebrew-tap`); required for stable tags. |
+| `NPM_TOKEN` | `release-npm` | the **first** publish of each npm package only; see [npm](#npm--release-npm) |
+| `HOMEBREW_TAP_TOKEN` | `release-homebrew` | push the formula to the tap (a fine-grained PAT with Contents write on `homebrew-tap`); required for stable tags. |
 
 `GITHUB_TOKEN` (GHCR push, GitHub Release) and PyPI Trusted Publishing need no
 manually-created secret.
@@ -105,6 +104,10 @@ missing Docker Hub credential blocks the GHCR push too.
    gh secret set DOCKERHUB_TOKEN    --repo mockagents/mockagents   # paste at the prompt
    ```
 
+After the first release, open the `mockagents` package in the GitHub org and
+check that its visibility is **Public**; otherwise `docker pull` from GHCR is
+denied.
+
 > **GHCR-only fallback** (skip Docker Hub): in `release.yml`, remove the
 > `mockagents/mockagents` line from the `docker/metadata-action` `images:` and
 > delete the "Login to Docker Hub" step. GHCR needs no external account.
@@ -113,12 +116,31 @@ missing Docker Hub credential blocks the GHCR push too.
 Publishes `mockagents` (the unscoped npx launcher), `@mockagents/sdk`, and
 `@mockagents/vitest`.
 
+Publishing uses [trusted publishing](https://docs.npmjs.com/trusted-publishers)
+(OIDC), so no long-lived token is stored. npm configures it in a package's own
+settings, so the package has to exist first and the **first** publish needs a
+token. The release preflight (`scripts/check-npm-auth.sh`) requires `NPM_TOKEN`
+only while one of the three packages is missing from the registry.
+
+First publish:
+
 1. On npmjs.com create the **`@mockagents`** org (Add Organization). Ensure the
    unscoped **`mockagents`** name is free (it is claimed on first publish).
-2. npmjs.com → **Access Tokens → Generate New Token → Automation** (CI-safe; bypasses 2FA). Copy it.
+2. npmjs.com → **Access Tokens → Generate New Token**: a *granular* token with
+   **Read and write (publish and stage)**, **Bypass 2FA** on, and the shortest
+   expiry that covers the release. npm has announced that such tokens stop
+   publishing directly on
+   [February 28, 2027](https://blog.github.com/changelog/2026-12-14-npm-ending-bypass-2fa-direct-publishing-feb-28-2027-whats-next-ga/).
 3. ```bash
-   gh secret set NPM_TOKEN --repo mockagents/mockagents   # paste the automation token
+   gh secret set NPM_TOKEN --repo mockagents/mockagents   # paste the token
    ```
+
+Then, shortly before the next release, for **each** package: Settings →
+**Trusted Publisher → GitHub Actions**, organization `mockagents`, repository
+`mockagents`, workflow `release.yml`, no environment. Allow **`npm publish`**;
+new configurations allow only `npm stage publish` by default. A configuration
+expires if it is not used for a publish within two days. Once a release has
+published this way, delete the secret and revoke the token.
 
 #### PyPI → `release-python` (Trusted Publishing — no token)
 Uses OIDC, so there is no API token to store — register a **trusted publisher**:
@@ -132,13 +154,14 @@ Uses OIDC, so there is no API token to store — register a **trusted publisher*
 2. Nothing else: the job already sets `permissions: id-token: write`, and the
    `pypi` GitHub environment auto-creates on first run (no protection rules needed).
 
-#### Homebrew (stable releases) → cask from prepared archives
+#### Homebrew (stable releases) → formula from prepared archives
 
-The cask references the same prepared macOS archives and checksums attached to
-the GitHub Release. Prereleases leave the stable tap unchanged.
+`scripts/render-homebrew-formula.sh` writes the formula from the same prepared
+archives and checksums attached to the GitHub Release. Prereleases leave the
+stable tap unchanged.
 
-1. Create the public repo **`github.com/mockagents/homebrew-tap`** (empty).
-2. Create a GitHub **PAT** (classic with `repo`, or fine-grained with Contents:write on `homebrew-tap`).
+1. Create the public repo **`github.com/mockagents/homebrew-tap`** with `main` as its default branch.
+2. Create a fine-grained GitHub **PAT** with Contents:write on `homebrew-tap` only.
 3. ```bash
    gh secret set HOMEBREW_TAP_TOKEN --repo mockagents/mockagents   # paste the PAT
    ```
@@ -237,6 +260,7 @@ above is done.
 ## Maintenance note
 
 Homebrew distribution is generated by `release-homebrew` from the checksums of
-the already prepared GitHub archives. The cask is **macOS-only** — there is no
-Linux Homebrew path by design. GoReleaser itself is pinned to the exact version
-recorded in the candidate manifest.
+the already prepared GitHub archives. It is a **formula**, not a cask: Homebrew
+quarantines cask downloads, and the binaries are not signed or notarized, so
+macOS Gatekeeper would block them. A formula also covers Linux. GoReleaser
+itself is pinned to the exact version recorded in the candidate manifest.
