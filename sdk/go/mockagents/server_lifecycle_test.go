@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -227,7 +228,9 @@ func TestServerStartMissingBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = srv.Start(context.Background(), time.Second)
-	if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "no-such-binary") {
+	// Windows resolves the path itself and reports exec.ErrNotFound.
+	missingErr := errors.Is(err, os.ErrNotExist) || errors.Is(err, exec.ErrNotFound)
+	if !missingErr || !strings.Contains(err.Error(), "no-such-binary") {
 		t.Fatalf("Start = %v, want a not-exist error naming the binary", err)
 	}
 	if srv.IsRunning() {

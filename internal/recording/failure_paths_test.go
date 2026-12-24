@@ -157,7 +157,7 @@ func TestLoad_Failures(t *testing.T) {
 	}
 	for name, path := range map[string]string{
 		"directory":            dir,
-		"file as a directory":  filepath.Join(write("f", ""), "x"),
+		"unopenable path":      filepath.Join(dir, "a\x00b"), // refused on every platform, and not as "does not exist"
 		"corrupt middle line":  write("mid", `{"hash":"a"}`+"\n{torn\n"+`{"hash":"b"}`+"\n"),
 		"over the byte limit":  huge,
 		"line over the buffer": write("line", strings.Repeat("x", MaxCassetteLine+1)),
