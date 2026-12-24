@@ -8,8 +8,8 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 MockAgents is a single pure-Go binary that stands in for the services your agent
-talks to — the OpenAI, Anthropic, and Google Gemini HTTP APIs, MCP servers, and
-A2A agents. Point your app's base URL at it and your existing SDK code just
+talks to — the OpenAI, Anthropic, Google Gemini, Amazon Bedrock, and Ollama HTTP
+APIs, MCP servers, A2A agents, and vector databases. Point your app's base URL at it and your existing SDK code just
 works, returning **deterministic** responses, simulated tool calls, and real SSE
 streams with **no real LLM calls**. Your tests stop costing a dollar a run, stop
 flaking on model updates, and run fully offline.
@@ -280,11 +280,11 @@ publication (see the table above); until then, install from the repo with
 |---|---|---|---|---|---|
 | **Language / requires** | Go binary, no runtime | Node.js | JVM 17+ | Python 3.10+ | JVM 17+ (Kotlin/Ktor) |
 | **LLM-API-specific** | Yes | Yes | No — general HTTP mock | Yes | Yes |
-| **Providers** | OpenAI, Anthropic, Gemini (+ Azure, Responses, Embeddings, Moderations) | 14 incl. OpenAI, Anthropic, Gemini, Bedrock, Vertex, Ollama | Any HTTP API via stubs (LLM templates exist) | OpenAI, Anthropic | OpenAI, Anthropic, Gemini, Ollama |
+| **Providers** | OpenAI (Chat, Responses, Realtime, Embeddings, Moderations), Azure OpenAI, Anthropic, Gemini, Bedrock Converse, Ollama | 14 incl. OpenAI, Anthropic, Gemini, Bedrock, Vertex, Ollama | Any HTTP API via stubs (LLM templates exist) | OpenAI, Anthropic | OpenAI, Anthropic, Gemini, Ollama |
 | **SSE streaming** | Per-token pacing + TTFT/ITL physics + stream faults | Yes (approx. timing) | Limited¹ | Yes (char-level) | Yes — headline feature |
 | **Tool-call simulation** | Canned `tool_calls`/`tool_use`/`functionCall` | Replayed tool rounds (fixtures) + MCP | No | No | No |
 | **Scenario matching** | Declarative YAML: content, regex, turn, `has_image` | JSON fixtures | Handlebars templating | YAML prompt→response | Kotlin DSL matchers (content/param) |
-| **MCP mocking** | JSON-RPC 2.0 + bidirectional SSE | Yes (+ A2A) | No | No | A2A protocol |
+| **MCP mocking** | Streamable HTTP + stdio (+ A2A) | Yes (+ A2A) | No | No | A2A protocol |
 | **Chaos / fault injection** | Latency dists, HTTP errors, rate-limit, connection-layer faults, stream truncation | Errors, disconnects, malformed | Delays + bad-response faults (OSS); more in Cloud | Latency only | Delays, errors, malformed, timeouts |
 | **Record & replay** | SSE cassettes, redaction, record-on-miss, importers (vcrpy / OpenAI stored) | Timing-aware fixtures, drift detection | No | No | No |
 | **Contract testing** | Extract + diff in CI | No | No | No | No |
@@ -298,8 +298,8 @@ mock available — if your stack isn't LLM-specific, it's an excellent choice.
 
 **MockAgents isn't always the right tool.** Need a general HTTP mock for non-LLM
 APIs? Use **WireMock**. Mocking inside a **JVM/Kotlin** test suite? **ai-mocks**
-fits cleanly in-process. Want the **widest provider count** (Bedrock, Ollama,
-ElevenLabs, vector DBs)? **aimock** covers more surface. What MockAgents commits to:
+fits cleanly in-process. Want the **widest provider count** (Vertex, ElevenLabs
+and more)? **aimock** covers more surface. What MockAgents commits to:
 a single static Go binary, real LLM wire-protocol fidelity, and **Apache-2.0 with no
 account, no open-core, no paid tier** — ever. When
 [LocalStack moved its free tier behind an account and non-commercial-only terms in 2026](https://blog.localstack.cloud/the-road-ahead-for-localstack/),

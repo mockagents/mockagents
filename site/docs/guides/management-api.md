@@ -37,7 +37,7 @@ curl http://localhost:8080/api/v1/health
 ```
 
 ```json
-{ "status": "ok", "version": "0.4.0", "uptime": "5m32.1s", "uptime_seconds": 332, "agents_loaded": 23 }
+{ "status": "ok", "version": "0.5.0", "uptime": "5m32.1s", "uptime_seconds": 332, "agents_loaded": 23 }
 ```
 
 Always `200` while the process is up, and always unauthenticated.
@@ -76,7 +76,7 @@ the caller's role:
   "key_id": "key_ec8a028aa511c3a5",
   "role": "viewer",
   "capabilities": ["agents.read", "costs.read", "health.read", "identity.read", "keys.me.burn.write", "keys.me.rotate.write", "logs.read", "logs.stream.read", "pipelines.read", "pipelines.run.write", "quota.read", "ready.read"],
-  "server": { "version": "0.4.0" }
+  "server": { "version": "0.5.0" }
 }
 ```
 

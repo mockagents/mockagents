@@ -65,7 +65,7 @@ agent back:
 ```console
 $ curl -s -w " %{http_code}
 " localhost:8080/api/v1/health
-{"status":"ok","version":"0.4.0","uptime":"11.3s","uptime_seconds":11,"agents_loaded":0} 200
+{"status":"ok","version":"0.5.0","uptime":"11.3s","uptime_seconds":11,"agents_loaded":0} 200
 ```
 
 Both endpoints stay **unauthenticated even in multi-tenant mode**: a kubelet or

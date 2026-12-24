@@ -152,7 +152,7 @@ read through the API.
   "key_id": "key_ac0f3545f968c1d4",
   "role": "editor",
   "capabilities": ["agents.read", "agents.write", "pipelines.run.write"],
-  "server": { "version": "0.4.0" }
+  "server": { "version": "0.5.0" }
 }
 ```
 
