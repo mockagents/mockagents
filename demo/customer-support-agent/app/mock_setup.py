@@ -6,8 +6,8 @@ SDK switches — your agent code (tools, instructions, the run loop) is unchange
 Two switches matter:
 
 1. ``set_default_openai_api("chat_completions")`` — the Agents SDK defaults to the
-   OpenAI *Responses* API (``/v1/responses``), which MockAgents does not implement.
-   MockAgents speaks Chat Completions (``/v1/chat/completions``), so we force it.
+   OpenAI *Responses* API (``/v1/responses``). This demo uses Chat Completions
+   (``/v1/chat/completions``), so we force it.
 
 2. A stable ``X-Session-Id`` header per conversation — MockAgents keys turn/session
    state off this header. Turn-gated scenarios (``turn_number: 1`` => tool call,

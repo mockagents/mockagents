@@ -1,8 +1,18 @@
 # Python SDK Guide
 
+## Install
+
+The package is not on PyPI yet, so `pip install mockagents` fails. Install it from
+the repository, in a virtual environment:
+
 ```bash
-pip install mockagents
+pip install "mockagents @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"
 ```
+
+Python 3.10 or later. The SDK starts the `mockagents` server binary for you, but
+does not include it. Either [install the binary](../getting-started/installation.md)
+in `/usr/local/bin`, set `MOCKAGENTS_BINARY` to its absolute path, or run
+`mockagents-install` to download a checksum-verified copy.
 
 ## Start here: pytest, zero config
 
@@ -32,16 +42,32 @@ $ pytest -q
 1 passed in 3.23s
 ```
 
-The agents directory resolves in this order: `--mockagents-agents-dir`, the
-`mockagents_agents_dir` ini option, `$MOCKAGENTS_AGENTS_DIR`, then `./agents`.
+The agents directory resolves in this order: `--mockagents-agents-dir`,
+`$MOCKAGENTS_AGENTS_DIR`, the `mockagents_agents_dir` ini option, then `./agents`.
 Point at a specific binary with `--mockagents-binary` or `$MOCKAGENTS_BINARY`.
 
-!!! warning "Gemini caveat"
-    The env-var redirect reaches Gemini only through the newer `google-genai`
-    client, which reads `GOOGLE_GEMINI_BASE_URL`. The legacy
-    `google-generativeai` SDK has no base-URL env var — redirect it explicitly
-    with `genai.configure(client_options={"api_endpoint": url})`, or the test
-    silently calls the real Google endpoint.
+### What the fixture cannot redirect
+
+The `mockagents` fixture works by setting environment variables for one test. Two
+kinds of client do not pick them up.
+
+**Clients created at import time.** A module-level `client = OpenAI()` reads the
+environment when the module is first imported, usually during test collection,
+before the fixture runs. It keeps calling the real provider. Create clients inside
+a function, or pass `base_url=mockagents.url + "/v1"` in the test.
+
+**Gemini clients, unless they use `v1beta`.** MockAgents serves Gemini under
+`/v1beta` only. `google-genai` 3.x calls `/v1` by default, so with the fixture
+alone it gets `404 page not found`. Set the version for the whole test run:
+
+```bash
+export GOOGLE_GENAI_API_VERSION=v1beta
+```
+
+or in your code: `genai.Client(http_options={"api_version": "v1beta"})`. The
+legacy `google-generativeai` SDK has no base-URL env var at all — redirect it
+explicitly with `genai.configure(client_options={"api_endpoint": url})`, or the
+test silently calls the real Google endpoint.
 
 ### Assert the trajectory
 
@@ -65,8 +91,11 @@ def test_support_flow(mockagents_client):
     expect(result).to_have_tool_call("get_weather", {"city": "London"})
 ```
 
-Wrong tool, wrong order, one call too many — three bugs a text assertion cannot
-see. See [Assertions](#assertions) for the exact semantics.
+This passes with
+[`examples/tool-routing-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/tool-routing-agent.yaml)
+as the only file in the agents directory. Wrong tool, wrong order, one call too
+many — three bugs a text assertion cannot see. See [Assertions](#assertions) for
+the exact semantics.
 
 ### Wiring fixtures by hand
 
@@ -140,8 +169,9 @@ server = MockAgentServer.from_config("agents/my-agent.yaml")
 server = MockAgentServer.from_config(["agents/a.yaml", "other/b.yaml"])
 ```
 
-`from_config` validates each file (multi-document `---` files included) and
-copies the listed files into a private temporary directory that the server
+Each file must hold exactly one YAML document; the server rejects a file with a
+second `---` document, and `start()` raises `ServerError`. `from_config` copies the
+listed files into a private temporary directory that the server
 serves, so neighbouring YAML files are not loaded and files from different
 directories work. The directory is removed when the server object is garbage
 collected.
@@ -163,12 +193,15 @@ response = client.chat(
     messages=[{"role": "user", "content": "hello"}],
     model="gpt-4o"
 )
-print(response.content)        # "Hello!"
+print(response.content)        # "Hello! I'm your mock assistant. How can I help?"
 print(response.model)          # "gpt-4o"
 print(response.finish_reason)  # "stop"
-print(response.usage.total_tokens)  # 15
+print(response.usage.total_tokens)  # 12
 print(response.tool_calls)     # []
 ```
+
+The outputs are from the agent that `mockagents init` creates. `base_url` defaults
+to `http://127.0.0.1:8080`, and `timeout` to 30 seconds.
 
 **Credentials.** In multi-tenant mode pass `api_key=`. The client sends it on
 every request (chat, messages, every streaming call and the management calls)
@@ -283,7 +316,8 @@ with MockAgentServer(agents_dir="./agents") as server:
 
 ## Assertions
 
-Fluent assertion library for expressive tests.
+Fluent assertion library for expressive tests. The lines below show each form;
+they are not one passing test.
 
 ```python
 from mockagents import expect
@@ -300,7 +334,7 @@ expect(result).to_have_malformed_tool_arguments("search")     # arguments were n
 
 # Trajectory — the ordered shape of what the agent did.
 # Both read the AGGREGATE across every turn of a ScenarioResult.
-expect(result).to_have_tool_call_sequence(["search", "summarize"])  # full equality, not a subsequence
+expect(result).to_have_tool_call_sequence(["search", "search", "summarize"])  # full equality, not a subsequence
 expect(result).to_have_tool_call_count(3)                          # total across all turns
 expect(result).to_have_tool_call_count(2, name="search")           # narrowed to one tool (SDK-only)
 
@@ -309,8 +343,8 @@ expect(result).to_have_tool_error("NOT_FOUND")
 expect(result).to_have_tool_error("NOT_FOUND", tool="lookup_order")
 
 # Status and finish reason
-expect(result).to_have_status(200)
-expect(result).to_have_finish_reason("stop")
+expect(result).to_have_status(200)               # a non-2xx reply raises requests.HTTPError before this
+expect(result).to_have_finish_reason("stop")     # "tool_calls" when the last turn calls a tool
 
 # Value assertions
 expect(result.latency_ms).to_be_less_than(100)
@@ -348,20 +382,24 @@ and `mockagents test` without changing meaning:
   `to_have_any_response_containing` checks every turn.
 - `to_have_tool_error` reads every turn, like the YAML `tool_error` assertion.
 
-Pipeline trajectories are typed and use the same exact-order rule:
+Pipeline trajectories are typed and use the same exact-order rule. This runs the
+pipeline in
+[`examples/research-pipeline.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/research-pipeline.yaml):
 
 ```python
-result = client.run_pipeline("research", "summarize the evidence")
-expect(result).to_have_node_sequence(["plan", "research", "write"])
+result = client.run_pipeline("research-pipeline", "summarize the evidence")
+expect(result).to_have_node_sequence(["researcher", "summarizer"])
 ```
 
 ## Framework adapters & MCP
 
 - `mockagents.adapters` — zero-boilerplate factories for LangChain / LangGraph
   / CrewAI (`chat_openai`, `chat_anthropic`, `crewai_mock_llm`, `patched_env`);
-  install extras with `pip install 'mockagents[langchain]'` or
-  `'mockagents[crewai]'`. See
-  [Testing with Agent Frameworks](../guides/framework-testing.md).
+  the `langchain` and `crewai` extras install the frameworks, for example
+  `pip install "mockagents[langchain] @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"`.
+  See [Testing with Agent Frameworks](../guides/framework-testing.md).
 - `McpClient` — drives the mock MCP server's bidirectional channel
   (`sampling/createMessage`, `roots/list`) — see the
-  [MCP guide](../guides/mcp.md).
+  [MCP guide](../guides/mcp.md). Pass
+  `base_url="http://127.0.0.1:8081"`: the client defaults to port 8080, but
+  `mockagents mcp` listens on 8081.

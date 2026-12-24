@@ -47,8 +47,9 @@ MOCKAGENTS_BIN=../../../mockagents npm test
 The redirect is one line in every framework. What differs — and what these
 files exist to pin down — is the thing each one gets wrong the first time.
 
-**OpenAI Agents SDK.** The SDK builds its own client, so patching
-`OPENAI_BASE_URL` redirects nothing; you must call `set_default_openai_client`.
+**OpenAI Agents SDK.** Current versions read `OPENAI_BASE_URL`, but only a client
+of your own can carry the `X-Session-Id` header that turn-gated scenarios need,
+so the recipe calls `set_default_openai_client`.
 And `set_tracing_disabled(True)` is not optional: without it the SDK posts a
 trace to the *real* OpenAI backend on every run, so your offline suite quietly
 phones home.
@@ -62,8 +63,9 @@ the difference between them that matters: only the instance form can carry an
 you get turn 1's answer forever — though the loop still terminates, because the
 engine drops a tool call whose result the model has already been given.
 
-**CrewAI.** Everything goes through LiteLLM, which needs the `openai/` model
-prefix or it auto-detects a provider from the model name and routes elsewhere.
+**CrewAI.** The `openai/` model prefix selects CrewAI's OpenAI provider; without
+it CrewAI picks a provider from the model name and may route elsewhere. (CrewAI
+1.x calls the API with its own client; older versions go through LiteLLM.)
 Note where the prefix lands: you pass `openai/gpt-4o`, and CrewAI 1.x splits it
 into `provider="openai"` + `model="gpt-4o"`. Also, `LLM.call` returns a
 **string** for a content answer and a **list of tool calls** when the model

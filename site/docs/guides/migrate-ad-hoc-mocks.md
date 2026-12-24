@@ -60,14 +60,17 @@ Validate the fixture before using it:
 mockagents validate agents/support.yaml
 ```
 
-The pytest plugin starts one session server when a test requests the
-function-scoped `mockagents` fixture. That fixture redirects provider
-environment variables for the test and restores them afterwards:
+The pytest plugin comes with the [Python SDK](framework-testing.md). It starts
+one server per session when a test first requests the `mockagents` fixture. The
+fixture redirects the provider environment variables for that test and restores
+them afterwards:
 
 ```python
 import os
+import pytest
 from openai import AsyncOpenAI
 
+@pytest.mark.asyncio
 async def test_refund_answer(mockagents):
     client = AsyncOpenAI(
         api_key="mock",
@@ -79,22 +82,32 @@ async def test_refund_answer(mockagents):
     assert answer == "Refunds take 5 days."
 ```
 
-Set `MOCKAGENTS_AGENTS_DIR=agents` for the test process. The application still
-uses the official OpenAI client, so the test exercises its normal transport and
-response model.
+```bash
+pip install pytest-asyncio          # pytest needs a plugin to run async tests
+MOCKAGENTS_AGENTS_DIR=agents pytest
+```
+
+Set `MOCKAGENTS_BINARY` too if the plugin can't find the `mockagents` binary. The
+application still uses the official OpenAI client, so the test exercises its
+normal transport and response model.
+
+!!! warning "An unmatched prompt succeeds by default"
+    When no scenario matches, MockAgents answers 200 with the text
+    `Mock response from support`. Assert on the exact answer, or add a last
+    scenario without a `match` whose text makes the mistake obvious.
 
 ## Translate behavior, not implementation
 
 | Ad hoc mock technique | MockAgents representation |
 |---|---|
 | Branch on prompt text | `match.content_contains` or `content_regex` |
-| Return a different value on the nth call | Ordered scenarios, `turn_number`, or sequence responses |
+| Return a different value on the nth call | `match.turn_number`, which counts requests per `X-Session-Id` header |
 | Return a tool/function call | `spec.tools` and `response.tool_calls` |
-| Raise a rate-limit/server exception | Provider-shaped chaos error or named chaos preset |
-| Sleep before returning | Deterministic chaos latency |
-| Yield hand-built stream chunks | Declarative streaming and stream fault controls |
-| Inspect mock call arguments | Trajectory and journal assertions |
-| Reset global mock state | Use the SDK lifecycle and test-isolated fixture directories |
+| Raise a rate-limit/server exception | `behavior.chaos.errors` or a [named chaos preset](yaml-schema.md#named-presets) |
+| Sleep before returning | `behavior.chaos.latency` |
+| Yield hand-built stream chunks | [`behavior.streaming`](yaml-schema.md#specbehaviorstreaming), with optional stream faults |
+| Inspect mock call arguments | [Trajectory assertions](testing-agents.md), or the [interaction logs](management-api.md) |
+| Reset global mock state | A different `X-Session-Id` per test, or a server per test directory |
 
 Do not copy implementation details such as `MagicMock` response trees into
 YAML. Describe the request condition and wire-visible response that the
@@ -126,10 +139,23 @@ spec:
               arguments: { order_id: ORD-123 }
 ```
 
-Use deterministic chaos for retry tests instead of making a mock method throw
-based on process-global counters. Configure a seed, scope the fault to the
-smallest useful operation or scenario, and assert the resulting retry timeline
-through the journal.
+For retry tests, `errors.fail_first` replaces a mock method that throws the first
+few times. This agent fails twice with a 503 and then answers:
+
+```yaml
+behavior:
+  chaos:
+    errors:
+      fail_first: 2
+      status_code: 503
+      message: Temporarily unavailable
+```
+
+The counter belongs to the agent and goes back to zero when the server restarts or
+the agent is reloaded, not between tests. Give each retry test its own agent (with
+its own `model`) or its own server. Avoid a `rate` between 0 and 1 in these tests: it picks failing calls at
+random. Check the number of attempts in the
+[interaction logs](management-api.md).
 
 For streaming tests, let MockAgents emit the provider's actual SSE shape. Test
 the application-level output and selected trajectory rather than asserting a
@@ -144,10 +170,10 @@ private list of chunks owned by the old fake.
 5. Add explicit fixtures for error, tool, multi-turn, and streaming paths.
 6. Run the suite with provider egress blocked before deleting the old helper.
 
-Test-specific behavior belongs in a small scenario pack or a test-only agents
-directory. Reusable failures should have stable names such as `rate-limited` or
-`flaky-then-healthy`; avoid one fixture copy per test when the behavior is the
-same.
+Test-specific behavior belongs in a small [scenario pack](scenario-packs.md) or a
+test-only agents directory. Give reusable failures their own agent with a stable
+name such as `rate-limited`; avoid one fixture copy per test when the behavior is
+the same.
 
 ## What should remain an in-process fake
 

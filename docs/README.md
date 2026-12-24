@@ -1,6 +1,6 @@
 # MockAgents documentation
 
-Start with the [developer handoff](handoff/README.md) for a connected explanation of the product, implementation, contracts, and operating model. The [user documentation](../site/docs/index.md) contains task-oriented recipes; the [OpenAPI document](api-spec.yaml) describes the management API and selected provider operations.
+Start with the [developer handoff](handoff/README.md) for a connected explanation of the product, implementation, contracts, and operating model. The [user documentation](../site/docs/index.md) has the getting-started guides, a guide for each feature and provider, and the reference pages; the [OpenAPI document](api-spec.yaml) describes the management API and selected provider operations.
 
 | Directory / document | Purpose |
 | --- | --- |

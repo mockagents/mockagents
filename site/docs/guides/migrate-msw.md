@@ -48,7 +48,8 @@ strict request validation, and retries multiply that code.
 
 ## After: a declarative MockAgents scenario
 
-Create `agents/support.yaml`:
+Install the `mockagents` binary ([installation](../getting-started/installation.md))
+and create `agents/support.yaml`:
 
 ```yaml
 apiVersion: mockagents/v1
@@ -85,17 +86,47 @@ const client = new OpenAI({
 
 The application still calls the official SDK. Only its base URL changes.
 
+!!! warning "An unmatched prompt succeeds by default"
+    The MSW handler above answers 503 when nothing matches. MockAgents answers
+    **200** with the text `Mock response from support`, which a loose assertion
+    can miss. Assert on the exact answer, or add a last scenario without a
+    `match` whose text makes the mistake obvious, such as
+    `content: "NO FIXTURE MATCHED"`. An unknown `model` is a 404.
+
 ## Test lifecycle
 
-For Vitest or Jest, `setupMockAgents()` starts one static-binary server for the
-test file, exports the provider base URLs, then stops it and restores the
-environment after the suite:
+For Vitest or Jest, `setupMockAgents()` starts one server for the test file,
+exports the provider base URLs, then stops it and restores the environment after
+the suite:
 
 ```ts
+import OpenAI from "openai";
+import { expect, test } from "vitest";
 import { setupMockAgents } from "@mockagents/vitest";
 
 setupMockAgents({ agentsDir: "./agents" });
+
+test("answers the refund question", async () => {
+  const client = new OpenAI();   // reads OPENAI_BASE_URL and OPENAI_API_KEY
+  const reply = await client.chat.completions.create({
+    model: "gpt-4o",
+    messages: [{ role: "user", content: "When is my refund?" }],
+  });
+  expect(reply.choices[0].message.content).toBe("Refunds take 5 days.");
+});
 ```
+
+- Create the client inside a test or hook, not at module level. The base URL is
+  set only once the server has started.
+- The server doesn't look for `mockagents` on your `PATH`. If it isn't in a
+  standard system location, pass `binaryPath` or set `MOCKAGENTS_BINARY` to its
+  absolute path.
+- With Jest, import from `@mockagents/vitest/jest` and run Jest in ESM mode
+  (`NODE_OPTIONS=--experimental-vm-modules`).
+- If npm can't find `@mockagents/vitest`, build it from
+  [`sdk/vitest`](https://github.com/mockagents/mockagents/tree/main/sdk/vitest)
+  in the repository, or start `mockagents` yourself and set the base URL as
+  shown above.
 
 Keep the MSW server/worker active for non-AI handlers. Remove only provider
 handlers whose base URLs now point to MockAgents. This supports incremental
@@ -106,19 +137,20 @@ migration instead of a flag day.
 | MSW behavior | MockAgents representation |
 |---|---|
 | Inspect the last user message | `match.content_contains` or `content_regex` |
-| Branch by conversation step | `match.turn_number` or ordered scenarios |
+| Branch by conversation step | `match.turn_number`, which counts requests per `X-Session-Id` header |
 | Return a tool call | `response.tool_calls` plus `spec.tools` |
-| Return HTTP 429/5xx | `behavior.chaos.errors` or a named chaos preset |
+| Return HTTP 429/5xx | `behavior.chaos.errors` or a [named chaos preset](yaml-schema.md#named-presets) |
 | Delay a response | `behavior.chaos.latency` |
 | Stream tokens | `behavior.streaming` (TTFT, pacing, jitter, truncation) |
 | Override one test | Use a scenario pack or a test-specific agents directory |
-| Assert what was called | Use MockAgents trajectory/journal assertions |
+| Assert what was called | [Trajectory assertions](testing-agents.md), or the [interaction logs](management-api.md) |
 
 Tool-call example:
 
 ```yaml
 spec:
   protocol: openai-chat-completions
+  model: gpt-4o
   tools:
     - name: get_order
       parameters:
@@ -140,21 +172,29 @@ spec:
 
 MSW commonly uses `server.use(...)` inside a test. In MockAgents, put the
 variant in a small scenario pack or test-only agents directory and start the
-fixture with that path. For broadly reusable failures, keep named agents such
-as `rate-limited`, `flaky-then-healthy`, or `connection-reset` and select the
-one the test needs.
+fixture with that path. For failures you reuse, keep one agent per failure with
+its own `model` name, and have the test select it by model:
 
 ```yaml
-behavior:
-  chaos:
-    preset: rate-limited
-  scenarios:
-    - name: unreachable
-      response: { content: never returned }
+spec:
+  protocol: openai-chat-completions
+  model: gpt-4o-rate-limited
+  behavior:
+    chaos:
+      preset: rate-limited
+    scenarios:
+      - name: unreachable
+        response: { content: never returned }
 ```
 
-Chaos is deterministic when you configure a seed. Narrower request, sequence,
-fixture, operation, and service controls override global defaults.
+This returns a 429 with `Retry-After: 1` on every call. The presets are
+`server-down`, `rate-limited`, `access-denied`, `unauthorized`, `flaky`, `slow`,
+and `connection-reset`.
+
+For a repeatable retry test, use a rate of `1.0`, or `errors.fail_first` to fail
+the first few calls and then recover; the `flaky` preset does that for two calls.
+A `rate` between 0 and 1 picks failing calls at random. See
+[flaky then healthy](yaml-schema.md#stateful-flaky-then-healthy-trigger-fail_first).
 
 ## What should stay in MSW
 

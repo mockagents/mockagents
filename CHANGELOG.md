@@ -427,6 +427,21 @@ Fixes from the 2026-10-14 bug sweep:
 - Go `Expectation.ToHaveToolCallCountByName`, matching the TS/Python named
   tool-call count.
 
+### Documentation
+
+- User documentation covers every feature. New getting-started guides (choosing a
+  path, a step-by-step first agent, core concepts, Docker, CI, team server); a guide
+  for each provider (OpenAI, Azure OpenAI, Anthropic, Gemini, Bedrock, Ollama); guides
+  for response templates, tool calling, streaming, sessions, pipelines, test suites,
+  contract testing, managing agents, the web console, interaction logs, deployment,
+  security, multi-tenancy, costs and quotas, examples and troubleshooting; and a
+  feature matrix, document-kind, HTTP-header and glossary reference.
+- Every existing guide was checked by running its commands and samples, and corrected.
+  Notable fixes: Google Gen AI SDK 3.x needs API version `v1beta`; `chaos.enabled: false`
+  does not switch off a configured chaos block; recording does not redact by default;
+  install commands for packages that are not published yet now have working
+  alternatives.
+
 ### Security
 
 - **GUI: `?error=` no longer renders URL text.** `/login`, `/account`, `/admin/tenants`, `/admin/tenants/{id}` and the agent catalog carried free-text errors in the query string and printed them verbatim, so a crafted link could show phishing copy under the console's chrome. They now carry a short error code mapped to fixed copy (`gui/lib/errors.ts`); unknown values render a generic message. Upstream detail for a failed admin action travels through the server-side flash store, never the URL (review K-18).

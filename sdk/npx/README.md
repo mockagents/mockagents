@@ -4,6 +4,9 @@ Run the [MockAgents](https://github.com/mockagents/mockagents) mock server with
 no install — a drop-in mock for the OpenAI, Anthropic & Gemini APIs for testing
 AI agents.
 
+> **Not on npm yet.** `npx mockagents` fails until the package is published. To
+> run the launcher now, use a checkout: `npx ./mockagents/sdk/npx start --agents-dir ./agents`.
+
 ```bash
 npx mockagents start --agents-dir ./agents
 # then point your app at it (no code changes):
@@ -30,11 +33,13 @@ The launcher forwards `SIGINT`, `SIGTERM` and `SIGHUP` to the server and exits
 with the server's exit code (or signal), so stopping `npx mockagents` from a
 process supervisor or a cancelled CI step stops the server too.
 
-**Other installs:** `brew install mockagents/tap/mockagents`,
-`docker run -p 8080:8080 mockagents/mockagents`, or
-`go install github.com/mockagents/mockagents/cmd/mockagents@latest`.
+**Other installs:** a binary from
+[GitHub Releases](https://github.com/mockagents/mockagents/releases), or
+`go install github.com/mockagents/mockagents/cmd/mockagents@latest`. The Homebrew
+formula (`brew install mockagents/tap/mockagents`) and the container image
+(`mockagents/mockagents`) are not published yet.
 
-> This package is the CLI launcher. The TypeScript SDK (the in-process client
-> library) is published separately as `@mockagents/sdk`.
+> This package is the CLI launcher. The TypeScript SDK (a client library and server
+> manager for tests) is a separate package, `@mockagents/sdk`.
 
 License: Apache-2.0.

@@ -32,15 +32,29 @@ When that scenario matches, the mock responds normally **and** sets a header:
 X-Mockagents-Hallucination: ungrounded
 ```
 
-So a negative test can detect the planted fixture (and knows the ground truth)
-without parsing the body — then assert that *your* guardrail flagged it.
+So a negative test can detect the planted fixture without parsing the body —
+then assert that *your* guardrail flagged it. The header is set on every provider
+endpoint, streamed or not. It carries only the type (`true` if you left `type`
+out); `ground_truth` and `note` stay in the YAML as documentation for whoever
+reads the fixture, so copy the correct answer into your test if you need it there.
 
 See [`examples/hallucination-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/hallucination-agent.yaml)
-for one fixture per type, and
+for a fixture of each type except `other`, and
 [`examples/support-flow-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/support-flow-agent.yaml)
 for a hallucination embedded in a realistic support flow.
 
 ## Assert your guardrail catches it (pytest)
+
+The `mockagents` fixture serves the agents in `./agents`, so put the example
+there first (see [Testing AI Agents](testing-agents.md#option-b-pytest-against-your-real-application-code)
+for the fixture's setup):
+
+```bash
+mkdir -p agents && cp examples/hallucination-agent.yaml agents/
+```
+
+`my_grounding_guardrail` stands for your own check, returning `False` when an
+answer isn't supported by its sources.
 
 ```python
 def test_grounding_guardrail_flags_ungrounded_answer(mockagents):
@@ -71,5 +85,8 @@ def test_grounding_guardrail_flags_ungrounded_answer(mockagents):
 | `bad_tool_result` | a fabricated tool result presented as fact |
 | `other` | anything else you want flagged as a planted bad output |
 
-Pair this with [chaos + streaming faults](yaml-schema.md) and
+The type is a label for your tests. It doesn't change the response, and any other
+value is a validation error.
+
+Pair this with [chaos + streaming faults](chaos.md) and
 [scenario packs](scenario-packs.md) to test the full unhappy-path surface.

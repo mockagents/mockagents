@@ -45,8 +45,7 @@ For turn numbers to advance, every request in one conversation must send a **sta
 work:
 
 1. `set_default_openai_api("chat_completions")` — the Agents SDK defaults to the
-   Responses API, which MockAgents doesn't implement; MockAgents speaks Chat
-   Completions.
+   Responses API; this demo uses Chat Completions.
 2. A per-conversation `X-Session-Id` header.
 
 ## Layout
