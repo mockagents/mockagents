@@ -184,4 +184,54 @@ describe("createSetup lifecycle", () => {
     await runAfterAll();
     expect(process.env.OPENAI_API_KEY).toBe("preexisting");
   });
+
+  it("leaves env untouched and has nothing to stop when the server fails to start", async () => {
+    const { hooks, runBeforeAll, runAfterAll } = captureHooks();
+    const srv = fakeServer();
+    srv.start.mockRejectedValue(new Error("did not become ready"));
+    const handle = createSetup(hooks, () => srv)({ env: { CUSTOM_VAR: "x" } });
+
+    await expect(runBeforeAll()).rejects.toThrow("did not become ready");
+    expect(process.env.OPENAI_BASE_URL).toBeUndefined();
+    expect(process.env.CUSTOM_VAR).toBeUndefined();
+    expect(() => handle.url).toThrow(/not running yet/i);
+
+    await runAfterAll(); // frameworks still run afterAll after a failed beforeAll
+    expect(srv.stop).not.toHaveBeenCalled();
+  });
+
+  it("restores env even when stop() fails, and surfaces the failure", async () => {
+    process.env.ANTHROPIC_BASE_URL = "https://real.example";
+    const { hooks, runBeforeAll, runAfterAll } = captureHooks();
+    const srv = fakeServer();
+    srv.stop.mockRejectedValue(new Error("did not exit"));
+    const handle = createSetup(hooks, () => srv)();
+    await runBeforeAll();
+
+    await expect(runAfterAll()).rejects.toThrow("did not exit");
+    expect(process.env.ANTHROPIC_BASE_URL).toBe("https://real.example");
+    expect(process.env.OPENAI_BASE_URL).toBeUndefined();
+    expect(() => handle.server).toThrow(/not running yet/i);
+  });
+
+  it("starts a fresh server when the hooks run again", async () => {
+    const { hooks, runBeforeAll, runAfterAll } = captureHooks();
+    const servers = [fakeServer("http://localhost:1"), fakeServer("http://localhost:2")];
+    let next = 0;
+    const handle = createSetup(hooks, () => servers[next++])();
+    await runBeforeAll();
+    await runAfterAll();
+    await runBeforeAll();
+    expect(handle.url).toBe("http://localhost:2");
+    expect(process.env.OPENAI_BASE_URL).toBe("http://localhost:2/v1");
+    await runAfterAll();
+    expect(servers.map((s) => s.stop.mock.calls.length)).toEqual([1, 1]);
+  });
+
+  it("wraps the SDK's MockAgentServer by default", async () => {
+    const { hooks, runBeforeAll, runAfterAll } = captureHooks();
+    createSetup(hooks)({ binaryPath: "definitely-missing-mockagents-binary", startTimeoutMs: 1_000 });
+    await expect(runBeforeAll()).rejects.toThrow(/did not become ready within 1000ms/);
+    await runAfterAll();
+  });
 });

@@ -74,6 +74,8 @@ func TestStoreConformance(t *testing.T) {
 		{"TenantQuota", conformTenantQuota},
 		{"SpendLedger", conformSpendLedger},
 		{"SpendConcurrent", conformSpendConcurrent},
+		{"InvalidInput", conformInvalidInput},
+		{"OutageIsNotADenial", conformOutage},
 	}
 	for _, f := range factories {
 		t.Run(f.name, func(t *testing.T) {

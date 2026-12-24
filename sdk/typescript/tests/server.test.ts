@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  findBinary,
   findBinaryInTrustedLocations,
   findFreePort,
   MockAgentServer,
@@ -79,6 +80,20 @@ describe("MockAgentServer process lifecycle", () => {
 
     expect(child.signals).toEqual(["SIGTERM", "SIGKILL"]);
     expect(server.isRunning).toBe(false);
+  });
+
+  it("reports a child that survives SIGKILL and keeps tracking it", async () => {
+    const server = new MockAgentServer({ binaryPath: "unused" });
+    const child = new FakeChild();
+    child.kill = (signal) => {
+      child.signals.push(signal ?? "SIGTERM");
+      return true;
+    };
+    (server as unknown as { process: FakeChild }).process = child;
+
+    await expect(server.stop(5)).rejects.toThrow("did not exit after SIGKILL");
+    expect(child.signals).toEqual(["SIGTERM", "SIGKILL"]);
+    expect(server.isRunning).toBe(true);
   });
 
   it("coalesces concurrent stop calls and signals once", async () => {
@@ -209,6 +224,21 @@ describe("findBinary discovery", () => {
     expect(() =>
       findBinaryInTrustedLocations([{ root: trustedRoot, directory: outside }]),
     ).toThrow(/binary not found/);
+  });
+
+  it("findBinary and the constructor default honour the env override", () => {
+    const explicit = fakeFile("fake-a");
+    process.env.MOCKAGENTS_BINARY = explicit;
+    expect(findBinary()).toBe(explicit);
+    expect(new MockAgentServer().binaryPath).toBe(explicit);
+  });
+
+  it.skipIf(process.platform === "win32")("skips an installed file that is not executable", () => {
+    delete process.env.MOCKAGENTS_BINARY;
+    delete process.env.MOCKAGENTS_BIN;
+    const installed = trustedFixture();
+    chmodSync(installed.binary, 0o644);
+    expect(() => findBinaryInTrustedLocations([installed.location])).toThrow(/binary not found/);
   });
 
   it("fails closed when no trusted candidate exists", () => {

@@ -192,3 +192,16 @@ describe("toHaveToolCall argument presence", () => {
     );
   });
 });
+
+describe("outcome matchers report mismatches", () => {
+  const response = fakeResponse({ content: "x".repeat(200) });
+
+  it("finish reason and status code", () => {
+    vexpect(() => expect(response).toHaveFinishReason("length")).toThrow("expected finish_reason=length, got stop");
+    vexpect(() => expect(response).toHaveStatusCode(500)).toThrow("expected status_code=500, got 200");
+  });
+
+  it("truncates long content in the failure message", () => {
+    vexpect(() => expect(response).toHaveResponseContaining("y")).toThrow(`got "${"x".repeat(120)}..."`);
+  });
+});

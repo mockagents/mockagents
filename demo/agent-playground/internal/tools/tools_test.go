@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/mockagents/mockagents/demo/agent-playground/internal/llm"
 )
 
 func TestEvaluate(t *testing.T) {
@@ -97,5 +99,65 @@ func TestRefundIsApprovalGatedAndIdempotent(t *testing.T) {
 	refund2, _ := NewRegistry().Get("issue_refund")
 	if res, _ := refund2.Execute(ctx, map[string]any{"order_id": "ORD-1001", "amount": 1.0, "reason": "x"}); res.(map[string]any)["status"] != "refunded" {
 		t.Error("registries must not share order state")
+	}
+}
+
+// typed is a tool whose schema uses every type ParseArgs understands.
+type typed struct{ calculator }
+
+func (typed) Spec() llm.ToolSpec {
+	return llm.ToolSpec{Name: "typed", Parameters: schema(nil, map[string]any{
+		"string": map[string]any{"type": "string"}, "number": map[string]any{"type": "number"},
+		"integer": map[string]any{"type": "integer"}, "boolean": map[string]any{"type": "boolean"},
+		"object": map[string]any{"type": "object"}, "array": map[string]any{"type": "array"},
+		"any": map[string]any{"type": "any"}, "untyped": map[string]any{}, "exotic": map[string]any{"type": "exotic"},
+	})}
+}
+
+func TestParseArgsTypeChecks(t *testing.T) {
+	values := map[string]string{"string": `"s"`, "number": "1.5", "integer": "2", "boolean": "true", "object": "{}", "array": "[]"}
+	for want := range values {
+		for kind, raw := range values {
+			_, err := ParseArgs(typed{}, `{"`+want+`":`+raw+`}`)
+			ok := want == kind || want == "number" && kind == "integer"
+			if (err == nil) != ok {
+				t.Errorf("a %s argument given %s: err=%v, want accepted=%v", want, raw, err, ok)
+			}
+			if err != nil && !strings.Contains(err.Error(), `argument "`+want+`" must be of type `+want) {
+				t.Errorf("unhelpful message %q", err)
+			}
+		}
+	}
+	// Unconstrained and unknown schema types accept anything; so do no arguments.
+	for _, raw := range []string{`{"any":[1]}`, `{"untyped":null}`, `{"exotic":7}`, "", "  "} {
+		if args, err := ParseArgs(typed{}, raw); err != nil || args == nil {
+			t.Errorf("ParseArgs(%q) = %v, %v", raw, args, err)
+		}
+	}
+	if _, err := ParseArgs(typed{}, "null"); err == nil || !strings.Contains(err.Error(), "must be a JSON object") {
+		t.Errorf("null arguments: %v", err)
+	}
+}
+
+func TestCalculatorRejectsHostileInput(t *testing.T) {
+	calc, _ := NewRegistry().Get("calculator")
+	for expr, want := range map[string]string{
+		strings.Repeat("1", 201): "too long",
+		"10^400":                 "not a finite number",
+		"1 + (2 * ":              "unexpected end",
+		"3 - *":                  "unexpected",
+		"2 ^ )":                  "unexpected",
+		"4 / x":                  "unexpected",
+	} {
+		if _, err := calc.Execute(context.Background(), map[string]any{"expression": expr}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%.20q: err %v, want %q", expr, err, want)
+		}
+	}
+}
+
+func TestRefundUnknownOrder(t *testing.T) {
+	refund, _ := NewRegistry().Get("issue_refund")
+	if _, err := refund.Execute(context.Background(), map[string]any{"order_id": "ORD-404", "amount": 1.0}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("err %v", err)
 	}
 }

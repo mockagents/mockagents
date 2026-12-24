@@ -45,3 +45,23 @@ def test_launcher_reports_missing_binary(monkeypatch, capsys):
 
     assert launcher.main() == 1
     assert "mockagents: not found here" in capsys.readouterr().err
+
+
+def test_launcher_replaces_itself_on_posix(monkeypatch):
+    monkeypatch.setattr(launcher, "ensure_binary", lambda **kw: "/fake/mockagents")
+    monkeypatch.setattr(launcher.sys, "argv", ["mockagents", "validate", "a b"])
+    monkeypatch.setattr(launcher.os, "name", "posix")
+    captured = []
+    monkeypatch.setattr(launcher.os, "execv", lambda path, argv: captured.append((path, argv)))
+
+    launcher.main()
+    # argv[0] is the binary itself; arguments are passed through unsplit.
+    assert captured == [("/fake/mockagents", ["/fake/mockagents", "validate", "a b"])]
+
+
+def test_launcher_propagates_the_child_exit_code(monkeypatch):
+    monkeypatch.setattr(launcher, "ensure_binary", lambda **kw: "/fake/mockagents")
+    monkeypatch.setattr(launcher.sys, "argv", ["mockagents"])
+    monkeypatch.setattr(launcher.os, "name", "nt")
+    monkeypatch.setattr(launcher.subprocess, "call", lambda argv: 7)
+    assert launcher.main() == 7

@@ -457,3 +457,241 @@ def test_versioned_cache_layout_matches_npx_launcher(tmp_path, monkeypatch):
     assert _binary.versioned_archive_path("v0.5.0", tmp_path) == (
         tmp_path / "0.5.0" / "linux-amd64" / "mockagents_0.5.0_linux_amd64.tar.gz"
     )
+
+
+# --- failure paths of the download, extraction and cache code ---
+
+ASSET = "mockagents_0.5.0_linux_amd64.tar.gz"
+BASE = "https://github.com/mockagents/mockagents/releases/download/v0.5.0"
+
+
+@pytest.fixture
+def linux(tmp_path, monkeypatch):
+    """Linux/amd64, an empty cache, no trusted installs and no env overrides."""
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setattr(platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(_binary, "cache_dir", lambda: tmp_path)
+    monkeypatch.setattr(_binary, "_trusted_install_locations", lambda: ())
+    for name in ("MOCKAGENTS_BINARY", "MOCKAGENTS_BIN", "MOCKAGENTS_AUTO_DOWNLOAD"):
+        monkeypatch.delenv(name, raising=False)
+    return tmp_path
+
+
+@pytest.fixture
+def release():
+    """Mocked release endpoints: ``release(archive, checksums=...)``."""
+    responses = pytest.importorskip("responses")
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
+
+        def publish(archive, checksums=None):
+            rsps.add(responses.GET, f"{BASE}/{ASSET}", body=archive)
+            if checksums is None:
+                checksums = f"{hashlib.sha256(archive).hexdigest()}  {ASSET}\n"
+            rsps.add(responses.GET, f"{BASE}/checksums.txt", body=checksums)
+            return rsps
+
+        yield publish
+
+
+def _targz(*members: tuple[tarfile.TarInfo, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        for info, content in members:
+            info.size = len(content)
+            tf.addfile(info, io.BytesIO(content))
+    return buf.getvalue()
+
+
+def _installed_files(root: Path) -> list[str]:
+    return sorted(str(p.relative_to(root)) for p in root.rglob("*") if not p.is_dir())
+
+
+@pytest.mark.parametrize(
+    "checksums",
+    [
+        "",
+        f"{'0' * 64}  some_other_asset.tar.gz\n",
+        f"{'0' * 64}  {ASSET}.sbom\n",  # a longer name is not this asset
+        f"{ASSET}\n",  # no hash column
+    ],
+)
+def test_download_refuses_when_the_asset_has_no_checksum(linux, release, checksums):
+    release(_linux_targz(b"payload"), checksums)
+    with pytest.raises(BinaryNotFoundError, match="no checksum for .*refusing to install"):
+        _binary.download_binary("0.5.0")
+    assert _installed_files(linux) == []
+
+
+def test_download_accepts_binary_mode_checksum_marker(linux, release):
+    archive = _linux_targz(b"payload")
+    release(archive, f"{hashlib.sha256(archive).hexdigest()} *{ASSET}\n")
+    assert Path(_binary.download_binary("v0.5.0")).read_bytes() == b"payload"
+
+
+def test_download_refuses_when_checksums_are_unreachable(linux, release):
+    import requests
+
+    # A registered exception body is raised by the mocked transport.
+    release(_linux_targz(b"payload"), requests.ConnectionError("offline"))
+    with pytest.raises(BinaryNotFoundError, match="could not fetch checksums.txt.*[Rr]efusing"):
+        _binary.download_binary("0.5.0")
+    assert _installed_files(linux) == []
+
+
+def test_download_server_error_is_not_reported_as_a_missing_release(linux):
+    import requests
+
+    responses = pytest.importorskip("responses")
+    with responses.RequestsMock() as rsps:
+        rsps.add(responses.GET, f"{BASE}/{ASSET}", status=503)
+        with pytest.raises(requests.HTTPError, match="503"):
+            _binary.download_binary("0.5.0")
+    assert _installed_files(linux) == []
+
+
+def test_download_verify_opt_out_never_fetches_checksums(linux, release):
+    rsps = release(_linux_targz(b"payload"), "")
+    path = _binary.download_binary("0.5.0", verify=False)
+    assert Path(path).read_bytes() == b"payload"
+    assert [c.request.url for c in rsps.calls] == [f"{BASE}/{ASSET}"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
+def test_download_marks_the_binary_executable(linux, release):
+    release(_linux_targz(b"payload"))
+    assert os.stat(_binary.download_binary("0.5.0")).st_mode & 0o111 == 0o111
+
+
+def test_archive_member_paths_cannot_escape_the_cache_slot(linux, release):
+    """Only the member's bytes are used; its path never picks the destination."""
+    archive = _targz(
+        (tarfile.TarInfo("../../../evil"), b"evil"),
+        (tarfile.TarInfo("../../../mockagents"), b"payload"),
+    )
+    release(archive)
+    path = Path(_binary.download_binary("0.5.0"))
+    assert path == linux / "0.5.0" / "linux-amd64" / "mockagents"
+    assert path.read_bytes() == b"payload"
+    assert _installed_files(linux) == [
+        os.path.join("0.5.0", "linux-amd64", "mockagents"),
+        os.path.join("0.5.0", "linux-amd64", ASSET),
+    ]
+    assert not (linux.parent / "evil").exists()
+
+
+def _symlink_member() -> bytes:
+    info = tarfile.TarInfo("mockagents")
+    info.type = tarfile.SYMTYPE
+    info.linkname = "/etc/passwd"
+    return _targz((info, b""))
+
+
+def _directory_member() -> bytes:
+    info = tarfile.TarInfo("mockagents")
+    info.type = tarfile.DIRTYPE
+    return _targz((info, b""))
+
+
+@pytest.mark.parametrize(
+    ("archive", "error"),
+    [
+        (_targz((tarfile.TarInfo("README.md"), b"docs")), BinaryNotFoundError),
+        (_directory_member(), BinaryNotFoundError),
+        (_symlink_member(), (BinaryNotFoundError, KeyError)),
+        (b"this is not an archive", tarfile.TarError),
+    ],
+    ids=["missing binary", "directory", "symlink out of the archive", "corrupt"],
+)
+def test_unusable_archives_install_nothing(linux, release, archive, error):
+    release(archive)
+    with pytest.raises(error):
+        _binary.download_binary("0.5.0")
+    assert _installed_files(linux) == []
+    assert list((linux / "0.5.0" / "linux-amd64").iterdir()) == []
+
+
+def test_archive_falls_back_to_the_other_platform_binary_name():
+    names = ["docs/README.md", "mockagents_dir/mockagents.exe"]
+    assert _binary._match_member(names, "mockagents") == names[1]
+
+
+def test_ensure_binary_downloads_once_then_reuses_the_verified_cache(linux, release):
+    rsps = release(_linux_targz(b"payload"))
+    first = _binary.ensure_binary("0.5.0", auto_download=True)
+    second = _binary.ensure_binary("0.5.0")
+    assert os.path.realpath(first) == second
+    asset_fetches = [c for c in rsps.calls if c.request.url == f"{BASE}/{ASSET}"]
+    assert len(asset_fetches) == 1
+
+
+def test_a_corrupted_cache_is_replaced_by_auto_download(linux, release):
+    release(_linux_targz(b"payload"))
+    path = Path(_binary.ensure_binary("0.5.0", auto_download=True))
+    path.write_bytes(b"tampered")
+    with pytest.raises(BinaryNotFoundError, match="binary was not found"):
+        _binary.ensure_binary("0.5.0")
+    assert Path(_binary.ensure_binary("0.5.0", auto_download=True)).read_bytes() == b"payload"
+
+
+def test_cached_binary_with_an_uninspectable_archive_is_rejected(linux, release):
+    # Officially checksummed, yet not a readable archive.
+    garbage = b"this is not an archive"
+    release(garbage)
+    cached = _binary.versioned_binary_path("0.5.0")
+    cached.parent.mkdir(parents=True)
+    cached.write_bytes(b"x")
+    _binary.versioned_archive_path("0.5.0").write_bytes(garbage)
+    with pytest.raises(BinaryNotFoundError, match="could not inspect retained release archive"):
+        _binary._verify_cached_binary("0.5.0", cached)
+    assert _binary.find_binary(version="0.5.0") is None
+
+
+def test_find_binary_never_returns_an_excluded_cache_entry(linux, release):
+    release(_linux_targz(b"payload"))
+    path = _binary.download_binary("0.5.0")
+    assert _binary.find_binary(version="0.5.0") == os.path.realpath(path)
+    assert _binary.find_binary(exclude=[path], version="0.5.0") is None
+
+
+def test_large_pe_files_are_never_scanned_as_wrappers(tmp_path, monkeypatch):
+    exe = tmp_path / "mockagents.exe"
+    exe.write_bytes(b"MZ" + bytes(200) + b"python.exe")
+    assert _binary._looks_like_python_wrapper(str(exe)) is True
+    monkeypatch.setattr(_binary, "_MAX_WRAPPER_BYTES", 100)
+    assert _binary._looks_like_python_wrapper(str(exe)) is False
+    assert _binary._looks_like_python_wrapper(str(tmp_path / "missing")) is False
+
+
+@pytest.mark.parametrize(
+    ("system", "env", "want"),
+    [
+        ("Linux", {"XDG_CACHE_HOME": "/xdg"}, Path("/xdg/mockagents")),
+        ("Linux", {}, Path("/home/u/.cache/mockagents")),
+        ("Darwin", {}, Path("/home/u/Library/Caches/mockagents")),
+        ("Windows", {"LOCALAPPDATA": "/local"}, Path("/local/mockagents")),
+        ("Windows", {}, Path("/home/u/AppData/Local/mockagents")),
+    ],
+)
+def test_cache_dir_per_platform(monkeypatch, system, env, want):
+    monkeypatch.setattr(platform, "system", lambda: system)
+    monkeypatch.setattr(Path, "home", lambda: Path("/home/u"))
+    for name in ("XDG_CACHE_HOME", "LOCALAPPDATA"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    assert _binary.cache_dir() == want
+
+
+@pytest.mark.parametrize("system", ["Linux", "Darwin", "Windows"])
+def test_trusted_install_locations_stay_inside_their_root(monkeypatch, system):
+    monkeypatch.setattr(platform, "system", lambda: system)
+    locations = _binary._trusted_install_locations()
+    assert locations
+    for root, directory in locations:
+        assert directory == root / "bin"
+
+
+def test_unsupported_operating_system(monkeypatch):
+    monkeypatch.setattr(platform, "system", lambda: "SunOS")
+    with pytest.raises(BinaryNotFoundError, match="unsupported OS.*SunOS"):
+        _binary.asset_os_arch()

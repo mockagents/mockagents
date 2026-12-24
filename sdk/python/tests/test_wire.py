@@ -358,3 +358,163 @@ def test_run_scenario_keeps_empty_assistant_turns(server):
 def test_run_scenario_rejects_scenarios_without_user_steps(steps):
     with pytest.raises(ValueError, match="at least one user step"):
         run_scenario(MockAgentClient("http://127.0.0.1:9"), Scenario(name="s", steps=steps))
+
+
+# --- streamed aggregation, request shaping and management failures ---
+
+
+def _anthropic_sse(*events: dict[str, Any]) -> bytes:
+    return "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events).encode()
+
+
+def test_streamed_anthropic_message_aggregates_text_tools_and_usage(server):
+    httpd, url = server
+    body = _anthropic_sse(
+        {"type": "message_start", "message": {"model": "claude", "usage": {"input_tokens": 11}}},
+        {"type": "content_block_start", "index": 0, "content_block": {"type": "text"}},
+        {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hel"}},
+        {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "lo"}},
+        {"type": "content_block_stop", "index": 0},
+        {"type": "content_block_start", "index": 1,
+         "content_block": {"type": "tool_use", "id": "t1", "name": "lookup"}},
+        {"type": "content_block_delta", "delta": {"type": "input_json_delta", "partial_json": '{"id":'}},
+        {"type": "content_block_delta", "delta": {"type": "input_json_delta", "partial_json": " 7}"}},
+        {"type": "content_block_stop", "index": 1},
+        {"type": "message_delta", "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 5}},
+        {"type": "message_stop"},
+        {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "after the end"}},
+    )
+    httpd.RequestHandlerClass.routes[("POST", "/v1/messages")] = lambda h: h.sse_reply(body)
+    with MockAgentClient(url) as client:
+        resp = client.message([{"role": "user", "content": "x"}], stream=True)
+    assert resp.content == "Hello"
+    assert (resp.model, resp.finish_reason, resp.truncated) == ("claude", "tool_use", False)
+    assert [(c.id, c.name, c.arguments) for c in resp.tool_calls] == [("t1", "lookup", {"id": 7})]
+    assert (resp.usage.prompt_tokens, resp.usage.completion_tokens) == (11, 5)
+
+
+def test_streamed_openai_chat_assembles_interleaved_tool_calls_and_usage(server):
+    httpd, url = server
+
+    def tool(index: int, **fields: Any) -> str:
+        return json.dumps({"model": "m", "choices": [{"delta": {"tool_calls": [{"index": index, **fields}]}}]})
+
+    body = _openai_sse(
+        json.dumps({"model": "m", "choices": []}),
+        tool(1, id="b", function={"name": "second", "arguments": '{"n"'}),
+        tool(0, id="a", function={"name": "first", "arguments": "{}"}),
+        tool(1, function={"arguments": ": 2}"}),
+        json.dumps({"choices": [{"delta": {}, "finish_reason": "tool_calls"}]}),
+        json.dumps({"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 4, "total_tokens": 7}}),
+    )
+    httpd.RequestHandlerClass.routes[("POST", "/v1/chat/completions")] = lambda h: h.sse_reply(body)
+    with MockAgentClient(url) as client:
+        resp = client.chat([{"role": "user", "content": "x"}], stream=True)
+    assert [(c.id, c.name, c.arguments) for c in resp.tool_calls] == [
+        ("a", "first", {}),
+        ("b", "second", {"n": 2}),
+    ]
+    assert (resp.model, resp.finish_reason, resp.usage.total_tokens) == ("m", "tool_calls", 7)
+
+
+def test_request_options_reach_the_wire(server):
+    httpd, url = server
+    routes = httpd.RequestHandlerClass.routes
+    seen = httpd.RequestHandlerClass.seen
+    routes[("POST", "/v1/chat/completions")] = _openai_json()
+    routes[("POST", "/v1/messages")] = _anthropic_json()
+    messages = [{"role": "user", "content": "x"}]
+    tools = [{"name": "t"}]
+    with MockAgentClient(url + "/") as client:
+        client.chat(messages, model="m", tools=tools, tool_choice="auto", session_id="s", temperature=0)
+        client.message(messages, model="m", tools=tools, system="sys", max_tokens=7, session_id="s", top_k=1)
+    assert seen[0]["body"] == {
+        "model": "m", "messages": messages, "stream": False, "tools": tools,
+        "tool_choice": "auto", "temperature": 0,
+    }
+    assert seen[1]["body"] == {
+        "model": "m", "messages": messages, "stream": False, "tools": tools,
+        "system": "sys", "max_tokens": 7, "top_k": 1,
+    }
+    assert [r["headers"]["x-session-id"] for r in seen] == ["s", "s"]
+
+
+def test_management_calls_escape_names_and_raise_on_errors(server):
+    httpd, url = server
+    seen = httpd.RequestHandlerClass.seen
+    with MockAgentClient(url) as client:
+        for call in (
+            lambda: client.get_agent("a/../b"),
+            lambda: client.reload_agent("a b"),
+            lambda: client.run_pipeline("p?x", "in", session_id="s"),
+            client.list_agents,
+            client.health,
+        ):
+            with pytest.raises(requests.HTTPError, match="404"):
+                call()
+    assert [(r["method"], r["path"]) for r in seen] == [
+        ("GET", "/api/v1/agents/a%2F..%2Fb"),
+        ("POST", "/api/v1/agents/a%20b/reload"),
+        ("POST", "/api/v1/pipelines/p%3Fx/run"),
+        ("GET", "/api/v1/agents"),
+        ("GET", "/api/v1/health"),
+    ]
+    assert seen[2]["body"] == {"input": "in", "session_id": "s"}
+
+
+def test_run_pipeline_rejects_a_non_object_response(server):
+    httpd, url = server
+    httpd.RequestHandlerClass.routes[("POST", "/api/v1/pipelines/p/run")] = lambda h: h.json_reply([1])
+    with MockAgentClient(url) as client, pytest.raises(ValueError, match="must be a JSON object"):
+        client.run_pipeline("p", "in")
+
+
+def test_request_timeout_is_enforced(server):
+    httpd, url = server
+    release = threading.Event()
+    httpd.RequestHandlerClass.routes[("GET", "/api/v1/health")] = lambda h: release.wait(10)
+    try:
+        with MockAgentClient(url, timeout=0.2) as client, pytest.raises(requests.Timeout):
+            client.health()
+    finally:
+        release.set()
+
+
+# --- MCP over a socket ---
+
+
+def test_mcp_round_trip_over_http(server):
+    from mockagents.mcp import McpClient
+
+    httpd, url = server
+    routes = httpd.RequestHandlerClass.routes
+    seen = httpd.RequestHandlerClass.seen
+    routes[("GET", "/mcp/events")] = lambda h: h.sse_reply(
+        b":heartbeat\n\n"
+        b'event: request\ndata: {"jsonrpc":"2.0","id":"r1","method":"echo","params":{"q":"h\xc3\xa9"}}\n\n'
+        b"data: [1, 2]"  # default kind, non-object payload, no closing blank line
+    )
+    routes[("POST", "/mcp/response")] = lambda h: h.json_reply({}, status=202)
+    with McpClient(url + "/", timeout=10) as client, client.connect() as stream:
+        request, tail = list(stream)
+        assert client.dispatch_request(request, {"echo": lambda p: {"got": p["q"]}}) == {"got": "h\u00e9"}
+    assert (tail.kind, tail.payload, tail.is_notification, tail.method) == (
+        "message", {"__raw__": [1, 2]}, True, "",
+    )
+    assert seen[0]["headers"]["accept"] == "text/event-stream"
+    assert seen[1]["body"] == {"jsonrpc": "2.0", "id": "r1", "result": {"got": "h\u00e9"}}
+
+
+def test_mcp_http_errors_surface(server):
+    from mockagents.mcp import McpClient, McpEvent
+
+    _, url = server
+    event = McpEvent("request", {"id": 1, "method": "m"})
+    with McpClient(url) as client:
+        for call in (
+            client.connect,
+            lambda: client.send_response(1, result={}),
+            lambda: client.dispatch_request(event, {"m": lambda _p: {}}),
+        ):
+            with pytest.raises(requests.HTTPError, match="404"):
+                call()
