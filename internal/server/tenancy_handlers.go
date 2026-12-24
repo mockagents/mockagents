@@ -125,7 +125,7 @@ func (h *TenancyHandlers) ListTenants(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, tenants)
+	writeJSON(w, http.StatusOK, listOf(tenants))
 }
 
 // CreateTenantRequest is the JSON body accepted by POST /api/v1/tenants.
@@ -186,7 +186,7 @@ func (h *TenancyHandlers) ListAPIKeys(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, keys)
+	writeJSON(w, http.StatusOK, listOf(keys))
 }
 
 // CreateAPIKeyRequest is the JSON body accepted by POST /api/v1/tenants/{id}/keys.
@@ -407,7 +407,7 @@ func (h *TenancyHandlers) BulkRotateTenantKeys(w http.ResponseWriter, r *http.Re
 	}
 	writeJSON(w, http.StatusOK, BulkRotateResult{
 		Count:   len(results),
-		Results: results,
+		Results: listOf(results),
 	})
 }
 

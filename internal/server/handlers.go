@@ -425,6 +425,17 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_, _ = w.Write(re.buf.Bytes())
 }
 
+// listOf returns items, or an empty slice when items is nil. A nil slice
+// encodes as JSON `null`, not `[]`, and the stores return one when no row
+// matches. A list response documented as an array goes through here, so a
+// client never has to tell "none" from "no answer".
+func listOf[T any](items []T) []T {
+	if items == nil {
+		return []T{}
+	}
+	return items
+}
+
 // ErrorResponse is the canonical management-API error envelope.
 //
 // A fixed struct encodes without the map allocation the literal incurred on
