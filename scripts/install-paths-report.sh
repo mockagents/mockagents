@@ -15,6 +15,10 @@
 # The second is the unusual one, and it is deliberate: without it, a successful
 # publish leaves the docs claiming the path is unavailable and nobody notices.
 #
+# A release candidate (a version with a suffix) rehearses every channel it
+# publishes, so the pending list does not apply: all of them must work. Homebrew
+# is exempt because only stable releases update the tap.
+#
 # Lives in a script rather than inline YAML so it can be tested without running
 # the workflow — see scripts/install-paths-report.test.sh.
 
@@ -34,8 +38,15 @@ fi
 # Pending ids, comments and blank lines stripped.
 pending_ids=$(grep -vE '^[[:space:]]*(#|$)' "$pending" 2>/dev/null || true)
 
+candidate=false
+[[ "$expected_version" == *-* ]] && candidate=true
+
 is_pending() {
-  printf '%s\n' "$pending_ids" | grep -qxF "$1"
+  if [ "$candidate" = true ]; then
+    [ "$1" = homebrew ]
+  else
+    printf '%s\n' "$pending_ids" | grep -qxF "$1"
+  fi
 }
 
 broken=()
@@ -106,7 +117,11 @@ if [ ${#broken[@]} -gt 0 ]; then
     echo
     for x in "${broken[@]}"; do echo "- $x"; done
     echo
-    echo "Not listed in \`$pending\`, so it was expected to work. This is a regression."
+    if [ "$candidate" = true ]; then
+      echo "A release candidate must work on every channel it publishes."
+    else
+      echo "Not listed in \`$pending\`, so it was expected to work. This is a regression."
+    fi
     echo
   } >> "$summary"
 fi

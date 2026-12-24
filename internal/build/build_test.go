@@ -5,13 +5,16 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// TestBinaryBuild verifies the Go binary compiles successfully.
+// TestBinaryBuild verifies the Go binary compiles and reports the version the
+// release stamps into it. The linker silently ignores -X for a variable without
+// a constant initializer, so only running the binary proves the stamp works.
 func TestBinaryBuild(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping build test in short mode")
@@ -23,7 +26,14 @@ func TestBinaryBuild(t *testing.T) {
 		binary += ".exe"
 	}
 
-	cmd := exec.Command("go", "build", "-o", binary, "../../cmd/mockagents/")
+	const stamp = "-X main.version="
+	for _, file := range []string{".goreleaser.yml", "Dockerfile", "Makefile"} {
+		data, err := os.ReadFile(filepath.Join("../..", file))
+		require.NoError(t, err)
+		require.Contains(t, string(data), stamp, "%s must stamp the version", file)
+	}
+
+	cmd := exec.Command("go", "build", "-ldflags", stamp+"1.2.3-rc.1", "-o", binary, "../../cmd/mockagents/")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	output, err := cmd.CombinedOutput()
 	require.NoError(t, err, "build failed: %s", string(output))
@@ -33,11 +43,10 @@ func TestBinaryBuild(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, info.Size() > 0, "binary should not be empty")
 
-	// Verify --version flag works.
 	cmd = exec.Command(binary, "--version")
 	output, err = cmd.CombinedOutput()
 	require.NoError(t, err, "version flag failed: %s", string(output))
-	assert.Contains(t, string(output), "mockagents")
+	assert.Equal(t, "mockagents version 1.2.3-rc.1", strings.TrimSpace(string(output)))
 }
 
 // TestBinaryValidateExamples verifies the binary can validate example agent files.

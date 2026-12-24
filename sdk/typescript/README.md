@@ -7,15 +7,19 @@ real LLM tokens.
 
 ## Install
 
-The package is not on npm yet. Build it from a checkout, then install the tarball in
-your project:
+```bash
+npm install -D @mockagents/sdk
+```
+
+The first version on npm is 0.6.0-rc.1. To use a build from a checkout
+instead, pack it and install the tarball in your project:
 
 ```bash
 git clone https://github.com/mockagents/mockagents.git
 (cd mockagents/sdk/typescript && npm ci && npm run build && npm pack)
 
 # in your project
-npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-0.5.0.tgz
+npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-*.tgz
 ```
 
 Requires Node.js **18 or later** (uses the built-in `fetch`). The package is

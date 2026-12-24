@@ -12,10 +12,15 @@ import (
 )
 
 // version is stamped at release time with -ldflags "-X main.version=...".
-// A binary built by `go install …@vX.Y.Z` has no ldflags, so it falls back to
-// the module version Go records in the build info; it used to report "dev",
-// which made the install-path monitor fail every day (review O-06).
-var version = resolveVersion("dev")
+// Keep the constant initializer: the linker silently ignores -X for a variable
+// that is initialized by a function call.
+var version = "dev"
+
+// buildVersion is the version this binary reports. A binary built by
+// `go install …@vX.Y.Z` has no ldflags, so it falls back to the module version
+// Go records in the build info; it used to report "dev", which made the
+// install-path monitor fail every day (review O-06).
+var buildVersion = resolveVersion(version)
 
 func resolveVersion(stamped string) string {
 	if stamped != "" && stamped != "dev" {
@@ -36,7 +41,7 @@ var rootCmd = &cobra.Command{
 validating AI agent integrations. Define mock agents with configurable
 behaviors, tool responses, latency profiles, and failure modes — without
 calling real LLMs or burning tokens.`,
-	Version: version,
+	Version: buildVersion,
 	// Errors are printed once, by main. Without these cobra printed
 	// "Error: X", the full usage text, and then main printed X again for
 	// every runtime failure; usage is only useful for a usage mistake, which

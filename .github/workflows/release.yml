@@ -102,6 +102,11 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
           mkdir candidate/inspect
           tar -xzf "candidate/binaries/mockagents_${{ needs.preflight.outputs.version }}_linux_amd64.tar.gz" -C candidate/inspect
+          # Published versions are immutable: a wrong stamp must stop here.
+          observed=$(candidate/inspect/mockagents --version)
+          [[ "$observed" == "mockagents version ${{ needs.preflight.outputs.version }}" ]] || {
+            echo "::error::the candidate binary reports '$observed'"; exit 1
+          }
           go version -m candidate/inspect/mockagents > candidate/binary-toolchain.txt
           govulncheck -mode=binary candidate/inspect/mockagents > candidate/binary-govulncheck.txt
           rm -rf candidate/inspect

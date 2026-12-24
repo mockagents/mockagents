@@ -5,8 +5,12 @@ Auto-spawn [MockAgents](https://github.com/mockagents/mockagents) in your
 at it — so your existing application code runs against a deterministic mock,
 with no token spend and no code changes.
 
-The packages are not on npm yet. Build them from a checkout, the SDK first, then
-install the tarballs in your project:
+```bash
+npm install -D @mockagents/sdk @mockagents/vitest vitest
+```
+
+The first version on npm is 0.6.0-rc.1. To use builds from a checkout instead,
+pack both, the SDK first, and install the tarballs in your project:
 
 ```bash
 git clone https://github.com/mockagents/mockagents.git
@@ -14,8 +18,8 @@ git clone https://github.com/mockagents/mockagents.git
 (cd mockagents/sdk/vitest && npm ci && npm run build && npm pack)
 
 # in your project
-npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-0.5.0.tgz \
-  /path/to/mockagents/sdk/vitest/mockagents-vitest-0.5.0.tgz vitest
+npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-*.tgz \
+  /path/to/mockagents/sdk/vitest/mockagents-vitest-*.tgz vitest
 ```
 
 Requires Node.js **18+**. The `mockagents` Go binary must be installed in a

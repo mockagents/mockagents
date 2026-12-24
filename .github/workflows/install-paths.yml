@@ -66,9 +66,8 @@ jobs:
           if [[ -z "$tag" ]]; then
             tag=$(gh release list --repo "${{ github.repository }}" --exclude-pre-releases --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
           fi
-          # A completed prerelease must be verified too. Stable-only channels
-          # (currently Homebrew) remain declared pending and therefore do not
-          # make an otherwise complete prerelease look broken.
+          # A completed prerelease must be verified too. The report expects
+          # every channel to work for one, except Homebrew (stable-only).
           [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-([0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*))?$ ]] || {
             echo "invalid release tag: $tag"; exit 1;
           }
@@ -173,8 +172,14 @@ jobs:
           check npm-sdk "npm @mockagents/sdk" \
             bash -c 'cd "$(mktemp -d)" && npm init -y >/dev/null && npm install --silent "@mockagents/sdk@$TARGET_VERSION" && node --input-type=module -e "await import(\"@mockagents/sdk\")" && printf "%s\n" "$TARGET_VERSION"'
 
+          # The main entry imports vitest, which refuses to load outside a run.
           check npm-vitest "npm @mockagents/vitest" \
-            bash -c 'cd "$(mktemp -d)" && npm init -y >/dev/null && npm install --silent "@mockagents/sdk@$TARGET_VERSION" "@mockagents/vitest@$TARGET_VERSION" vitest@2 && node --input-type=module -e "await import(\"@mockagents/vitest\"); await import(\"@mockagents/vitest/jest\")" && printf "%s\n" "$TARGET_VERSION"'
+            bash -c 'cd "$(mktemp -d)" && npm init -y >/dev/null && npm install --silent "@mockagents/sdk@$TARGET_VERSION" "@mockagents/vitest@$TARGET_VERSION" vitest@2 \
+                     && node --input-type=module -e "await import(\"@mockagents/vitest/jest\")" \
+                     && printf "%s\n" "import { expect, test } from \"vitest\";" "import { setupMockAgents } from \"@mockagents/vitest\";" \
+                          "test(\"imports\", () => expect(setupMockAgents).toBeTypeOf(\"function\"));" > probe.test.mjs \
+                     && npx vitest run probe.test.mjs >&2 \
+                     && printf "%s\n" "$TARGET_VERSION"'
 
           check pipx "pipx run mockagents" \
             bash -c 'pip install --quiet pipx \

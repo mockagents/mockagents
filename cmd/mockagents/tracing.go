@@ -41,7 +41,7 @@ func otelServiceName() string {
 // With neither exporter variable set the provider is a no-op, so the only cost
 // on the default path is this function call.
 func setupTracing(ctx context.Context, logger *slog.Logger) observability.Shutdown {
-	_, shutdown, err := observability.NewTracerProvider(ctx, otelServiceName(), version)
+	_, shutdown, err := observability.NewTracerProvider(ctx, otelServiceName(), buildVersion)
 	if err != nil {
 		// A tracing backend is an observability aid, not a dependency: a bad
 		// endpoint must not stop the mock server from serving. Say so loudly

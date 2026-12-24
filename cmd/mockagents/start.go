@@ -247,7 +247,7 @@ func runStart(cmd *cobra.Command, args []string) error {
 	cfg.Port = port
 	cfg.EnableEngineEndpoint = engineEndpoint
 	cfg.AgentsDir = agentsDir
-	cfg.Version = version
+	cfg.Version = buildVersion
 	cfg.LogStore = logStore
 	cfg.Pipelines = pipelineReg
 	cfg.VectorStore = vectorStore
@@ -257,7 +257,7 @@ func runStart(cmd *cobra.Command, args []string) error {
 	// Stamp the real build version onto mockagents_build_info. The default
 	// registry is created at package init, before the ldflags-set version is
 	// readable, so it starts as "dev" until this call (FR-J02).
-	metrics.SetVersion(version)
+	metrics.SetVersion(buildVersion)
 
 	// Interaction-log privacy + retention controls (SEC-05):
 	//   MOCKAGENTS_LOG_BODIES   = full | sanitized | none  (default full)
