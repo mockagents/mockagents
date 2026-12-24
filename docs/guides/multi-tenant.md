@@ -112,6 +112,42 @@ reload remains available for the unowned global agents used by that mode.
 provider API keys which MockAgents ignores, and forcing a second layer of
 credentials would break every existing SDK.
 
+## Passing the tenant key from a provider SDK
+
+A model endpoint that receives a valid tenant key resolves that tenant's agents
+as well as the shared ones, and counts the call against the tenant's quota and
+costs. Pass the tenant key where the SDK expects its provider key:
+
+| SDK | Header it sends | How to pass the tenant key |
+| --- | --- | --- |
+| OpenAI | `Authorization: Bearer` | `api_key=` |
+| Anthropic | `X-Api-Key` | `api_key=` |
+| Azure OpenAI | `api-key` | `api_key=` |
+| Google Gen AI | `x-goog-api-key` | `api_key=` |
+
+The headers are read in the order of the table, and the first one present
+decides. A wrong key there is not rescued by a valid key in a later header.
+
+MockAgents serves Gemini under `/v1beta`. Version 3 of Google's SDKs calls `/v1`
+unless told otherwise, so set the API version as well as the base URL:
+
+```python
+client = genai.Client(
+    api_key=TENANT_KEY,
+    http_options={"base_url": "http://localhost:8080", "api_version": "v1beta"},
+)
+```
+
+**An unknown key is not an error on a model endpoint.** The call proceeds
+anonymously: it sees shared agents only, and no tenant quota applies. To check a
+key, call `GET /api/v1/identity` with it, which answers 401 if the key is wrong.
+
+**The `?key=` query parameter is ignored.** Google's REST API also accepts a key
+in the URL, but URLs are written to proxy and access logs, and a tenant key works
+on the management API too. Raw HTTP callers that use
+`...:generateContent?key=<key>` should send `x-goog-api-key: <key>` instead;
+until they do, their calls are anonymous.
+
 `GET /api/v1/identity` reports the calling principal and what it may do:
 
 ```json

@@ -307,7 +307,7 @@ sequenceDiagram
     Log->>CORS: apply CORS headers
     CORS->>MaxBody: wrap body in http.MaxBytesReader
     MaxBody->>Auth: best-effort principal (route is in skipAuth)
-    Note over Auth: API key (Authorization/X-Api-Key/api-key)<br/>or mockagents_session cookie.<br/>Invalid/absent credential proceeds anonymously.<br/>A fixture can still inject a 401 downstream.
+    Note over Auth: API key (Authorization/X-Api-Key/api-key/<br/>x-goog-api-key)<br/>or mockagents_session cookie.<br/>Invalid/absent credential proceeds anonymously.<br/>A fixture can still inject a 401 downstream.
     Auth->>Scope: attach Principal.TenantID via engine.WithTenantID
     Scope->>Cap: wrap ResponseWriter to capture status+body
     Cap->>Met: reads Cap's engine.RequestMeta (protocol, agent)

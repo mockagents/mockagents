@@ -253,7 +253,7 @@ sequenceDiagram
     Log->>CORS: apply CORS headers
     CORS->>MaxBody: wrap body in http.MaxBytesReader
     MaxBody->>Auth: best-effort principal (route is intentionally open)
-    Note over Auth: API key (Authorization/X-Api-Key/api-key)<br/>or mockagents_session cookie.<br/>Invalid/absent credential proceeds anonymously —<br/>this route never 401s.
+    Note over Auth: API key (Authorization/X-Api-Key/api-key/<br/>x-goog-api-key)<br/>or mockagents_session cookie.<br/>Invalid/absent credential proceeds anonymously —<br/>this route never 401s.
     Auth->>Scope: attach Principal.TenantID to context
     Scope->>Cap: wrap ResponseWriter to capture status+body
     Cap->>Quota: (only if tenant is non-empty)
