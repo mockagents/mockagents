@@ -341,12 +341,12 @@ expect(result)
 expect(research)
   .toHaveToolCallSequence(["search", "search", "summarize"])  // full equality, not a subsequence
   .toHaveToolCallCount(3)                                     // total across all turns
-  .toHaveToolCallCount(2, "search");                          // narrowed to one tool (SDK-only)
+  .toHaveToolCallCount(2, "search");                          // narrowed to one tool
 ```
 
 ### Trajectory semantics
 
-`toHaveToolCallSequence` and the one-argument `toHaveToolCallCount` match the
+`toHaveToolCallSequence` and `toHaveToolCallCount` match the
 `tool_call_sequence` / `tool_call_count` assertions in `kind: TestSuite` YAML
 and the Python SDK, so a check means the same thing in all three places:
 
@@ -356,8 +356,9 @@ and the Python SDK, so a check means the same thing in all three places:
   the **final** turn.)
 - The sequence is **full equality**, not a subsequence: an unexpected extra
   call fails it. A silent extra retrieval is a bug worth failing on.
-- The two-argument `toHaveToolCallCount(n, name)` has **no YAML equivalent** —
-  use the one-argument form when you want a check that transfers.
+- `toHaveToolCallCount(n, name)` counts only the calls to one tool, like
+  `tool_call_count` with `tool` set. YAML suites need a release newer than
+  v0.5.0 for this: older ones ignore `tool` and count every call.
 
 Pipeline trajectories are typed and use the same exact-order rule. This runs the
 pipeline in

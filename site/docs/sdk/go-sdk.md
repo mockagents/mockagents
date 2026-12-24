@@ -268,8 +268,9 @@ mockagents.ExpectScenario(t, result).
 The sequence is compared for full equality, not as a subsequence: an
 unexpected extra call fails it. `result.ToolCalls()` returns the same
 aggregate if you want to inspect it directly. `ToHaveToolCallCountByName(name,
-n)` narrows the count to one tool (an SDK-only convenience, like the
-two-argument TypeScript form).
+n)` counts only the calls to one tool, like `tool_call_count` with `tool` set.
+YAML suites need a release newer than v0.5.0 for this: older ones ignore `tool`
+and count every call.
 
 `ToHaveToolCall` compares argument values as JSON, so `5`, `int64(5)`, `5.0`
 and `json.Number("5")` all match a wire argument of `5`. A key the call omitted

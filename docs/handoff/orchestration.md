@@ -35,7 +35,7 @@ The server supplies a nonblocking node recorder so every attempted node can prod
 | `response_contains`, `response_matches`, `refusal` | Final response content/refusal |
 | `scenario_matched` | Selected scenario in the relevant final response |
 | `tool_call`, `tool_call_args` | Named calls; the latter supports dotted argument paths and tolerant numeric comparison |
-| `tool_call_count`, `tool_call_sequence`, `no_tool_call` | Tool trajectory across user turns |
+| `tool_call_count`, `tool_call_sequence`, `no_tool_call` | Tool trajectory across user turns; `tool_call_count` with `tool` counts only the calls to that tool |
 | `node_sequence` | Ordered pipeline nodes accumulated across turns |
 | `tool_error` | Simulated tool error result in the trajectory |
 | `handles_tool_error` | Earlier error plus clean, nonempty, non-refusal final answer without final-turn tool errors |

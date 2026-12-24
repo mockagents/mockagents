@@ -48,6 +48,10 @@ Only kinds that exist in all three SDKs are part of the contract.
 | `status_code` | `code` | `to_have_status` | `toHaveStatusCode` | `ToHaveStatusCode` |
 | `stream_text_matches_nonstream` | — | runner check over `iter_stream` | runner check over `iterStream` | runner check over `IterStream` |
 
+`tool_call_count` with `name` is the `tool_call_count` assertion of
+`kind: TestSuite` YAML with `tool` set; `internal/runner/runner_test.go` covers
+the YAML side.
+
 Semantics shared by all three: outcome kinds (`response_contains`,
 `finish_reason`, `status_code`) read the **final** turn; trajectory kinds
 (`tool_call*`) read the aggregate of **all** turns; `tool_call` argument matching

@@ -3414,7 +3414,7 @@ Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go#L77).
 | `Args` | `map[string]any` | `arguments,omitempty` | `arguments,omitempty` |  |
 | `Value` | `string` | `value,omitempty` | `value,omitempty` |  |
 | `MaxMs` | `int64` | `max_ms,omitempty` | `max_ms,omitempty` |  |
-| `Count` | `*int` | `count,omitempty` | `count,omitempty` | Count is the expected number of tool calls for tool_call_count (a pointer so an omitted count is distinguishable from an explicit 0 = "no tool calls"). |
+| `Count` | `*int` | `count,omitempty` | `count,omitempty` | Count is the expected number of tool calls for tool_call_count, or of calls to Tool when that is set (a pointer so an omitted count is distinguishable from an explicit 0 = "no tool calls"). |
 | `Sequence` | `[]string` | `sequence,omitempty` | `sequence,omitempty` | Sequence is the expected ordered list for tool_call_sequence (tool-call names in the response) or node_sequence (pipeline node ids that ran). |
 | `NodeID` | `string` | `node_id,omitempty` | `node_id,omitempty` |  |
 

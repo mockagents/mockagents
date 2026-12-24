@@ -111,11 +111,6 @@ func TestAssertionFields_ValidatorMatchesRunner(t *testing.T) {
 				suite.APIVersion, suite.Kind = types.AgentAPIVersion, types.TestSuiteKind
 				errs := config.ValidateTestSuite(suite, "", nil)
 				read := evaluateAssertion(a, ec) != ""
-				if typ == types.AssertToolCallCount && field == "tool" {
-					// Accepted before the runner reads it: #245 adds the count per tool.
-					assert.Nil(t, errs, field)
-					continue
-				}
 				assert.Equal(t, read, errs == nil, "field %s: runner reads it = %v, validator errors = %v", field, read, errs)
 			}
 		})

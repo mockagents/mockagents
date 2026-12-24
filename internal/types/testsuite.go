@@ -10,7 +10,7 @@ const (
 	// Agent-trajectory assertions (NF-03): deeper tool-call / planning checks
 	// that catch the most common 2026 agent bugs (wrong tool, wrong count, wrong
 	// order). tool_call already does subset/partial argument matching.
-	AssertToolCallCount    = "tool_call_count"    // exact number of tool calls in the response
+	AssertToolCallCount    = "tool_call_count"    // exact number of tool calls across the run, or of calls to `tool` when set
 	AssertToolCallSequence = "tool_call_sequence" // ordered tool-call names in the response
 	AssertNodeSequence     = "node_sequence"      // ordered pipeline node ids that ran (pipeline targets)
 	// Cheap behavioral assertions: catch a wrongly-eager tool call, a missing
@@ -80,8 +80,9 @@ type TestAssertion struct {
 	Args  map[string]any `yaml:"arguments,omitempty" json:"arguments,omitempty"`
 	Value string         `yaml:"value,omitempty" json:"value,omitempty"`
 	MaxMs int64          `yaml:"max_ms,omitempty" json:"max_ms,omitempty"`
-	// Count is the expected number of tool calls for tool_call_count (a pointer
-	// so an omitted count is distinguishable from an explicit 0 = "no tool calls").
+	// Count is the expected number of tool calls for tool_call_count, or of calls
+	// to Tool when that is set (a pointer so an omitted count is distinguishable
+	// from an explicit 0 = "no tool calls").
 	Count *int `yaml:"count,omitempty" json:"count,omitempty"`
 	// Sequence is the expected ordered list for tool_call_sequence (tool-call
 	// names in the response) or node_sequence (pipeline node ids that ran).
