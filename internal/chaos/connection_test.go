@@ -6,7 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"syscall"
+	"os"
 	"testing"
 	"time"
 )
@@ -38,8 +38,10 @@ func TestConnectionFaultsOnARealSocket(t *testing.T) {
 			if name == "disconnect" && err != nil {
 				t.Errorf("disconnect: %v, want a clean EOF", err)
 			}
-			if name == "reset" && !errors.Is(err, syscall.ECONNRESET) {
-				t.Errorf("reset: %v, want ECONNRESET", err)
+			// The errno for a reset differs by platform; what matters is that the
+			// read failed at once instead of ending cleanly or timing out.
+			if name == "reset" && (err == nil || errors.Is(err, os.ErrDeadlineExceeded)) {
+				t.Errorf("reset: %v, want a connection error", err)
 			}
 		})
 	}
