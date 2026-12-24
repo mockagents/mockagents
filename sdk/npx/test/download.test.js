@@ -48,7 +48,9 @@ async function sandbox(t, routes) {
   Object.assign(process.env, env);
 
   const server = http.createServer((req, res) => {
-    const route = routes[path.posix.basename(req.url)];
+    // A Map, so a path such as /constructor is a 404 and not Object.prototype's.
+    // Built per request because tests add routes after the server starts.
+    const route = new Map(Object.entries(routes)).get(path.posix.basename(req.url));
     if (typeof route === 'function') return route(req, res);
     if (route === undefined) res.statusCode = 404;
     res.end(route);
