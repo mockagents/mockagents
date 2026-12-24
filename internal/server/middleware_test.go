@@ -66,16 +66,18 @@ func TestCORS_OptionsPreflightReturns204(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, rec.Code)
 }
 
-// TestCORS_AllowsGoogleSDKHeaders: Google's browser SDKs send both headers on
-// every call, so a preflight that allows only one still blocks the request.
+// TestCORS_AllowsGoogleSDKHeaders: Google's browser SDKs send the first two
+// headers on every call and the third with a timeout, and a preflight that
+// misses any of them blocks the request.
 func TestCORS_AllowsGoogleSDKHeaders(t *testing.T) {
-	req := httptest.NewRequest("OPTIONS", "/v1beta/models/m:generateContent", nil)
+	req := httptest.NewRequest("OPTIONS", "/v1/models/m:generateContent", nil)
 	rec := httptest.NewRecorder()
 	CORS(nil)(dummyHandler()).ServeHTTP(rec, req)
 
 	allowed := strings.Split(strings.ToLower(rec.Header().Get("Access-Control-Allow-Headers")), ", ")
 	assert.Contains(t, allowed, "x-goog-api-key")
 	assert.Contains(t, allowed, "x-goog-api-client")
+	assert.Contains(t, allowed, "x-server-timeout")
 }
 
 // TestCORS_ConfigurableOrigins covers F-MW-001: with an explicit allowlist

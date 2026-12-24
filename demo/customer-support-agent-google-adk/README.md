@@ -13,7 +13,9 @@ four feature areas. It ships **two backends**:
 
 - **Native Gemini (primary)** — ADK with a Gemini model, pointed at MockAgents'
   native Gemini endpoint (`/v1beta/models/<model>:generateContent`). Exercises
-  MockAgents' Gemini wire format + function calling.
+  MockAgents' Gemini wire format + function calling. `app/streaming_demo.py` uses the
+  `google-genai` client directly, which calls `/v1` from release 3.0; MockAgents
+  serves both, so any `google-genai` from `requirements.txt` works.
 - **LiteLLM bridge (alternative)** — ADK's `LiteLlm` wrapper pointed at
   MockAgents' OpenAI-compatible endpoint (`/v1/chat/completions`).
 
@@ -37,7 +39,8 @@ second-class citizen versus OpenAI/Anthropic. The demo depends on four
 improvements (all general, not demo-specific):
 
 1. **Gemini prices** added to the cost table (it served Gemini but priced it at 0).
-2. **Quota enforcement** now covers the Gemini route (`/v1beta/models/...`).
+2. **Quota enforcement** now covers the Gemini routes (`/v1/models/...:generateContent`
+   and `/v1beta/models/...`).
 3. **Interaction logging** (and thus the cost dashboard + spend accrual) now
    covers the Gemini route.
 4. **Cost extraction** now parses the Gemini response shape (`modelVersion` +

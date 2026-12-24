@@ -56,18 +56,10 @@ environment when the module is first imported, usually during test collection,
 before the fixture runs. It keeps calling the real provider. Create clients inside
 a function, or pass `base_url=mockagents.url + "/v1"` in the test.
 
-**Gemini clients, unless they use `v1beta`.** MockAgents serves Gemini under
-`/v1beta` only. `google-genai` 3.x calls `/v1` by default, so with the fixture
-alone it gets `404 page not found`. Set the version for the whole test run:
-
-```bash
-export GOOGLE_GENAI_API_VERSION=v1beta
-```
-
-or in your code: `genai.Client(http_options={"api_version": "v1beta"})`. The
-legacy `google-generativeai` SDK has no base-URL env var at all — redirect it
-explicitly with `genai.configure(client_options={"api_endpoint": url})`, or the
-test silently calls the real Google endpoint.
+**The legacy `google-generativeai` SDK.** It has no base-URL env var at all —
+redirect it explicitly with `genai.configure(client_options={"api_endpoint": url})`,
+or the test silently calls the real Google endpoint. Its successor, `google-genai`,
+needs nothing extra.
 
 ### Assert the trajectory
 

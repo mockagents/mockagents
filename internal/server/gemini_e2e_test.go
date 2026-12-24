@@ -92,6 +92,11 @@ func TestE2E_DropInRecipeRoutes(t *testing.T) {
 			headers: map[string]string{"X-Api-Key": "mock"},
 		},
 		{
+			name: "gemini /v1/models/{model}:generateContent",
+			path: "/v1/models/gemini-1.5-pro:generateContent",
+			body: `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`,
+		},
+		{
 			name: "gemini /v1beta/models/{model}:generateContent",
 			path: "/v1beta/models/gemini-1.5-pro:generateContent",
 			body: `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`,

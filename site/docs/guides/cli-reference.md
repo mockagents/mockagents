@@ -154,7 +154,7 @@ mockagents start --json-logs --log-level warn
 | `POST` | `/v1/messages` | Anthropic Messages |
 | `POST` | `/v1/messages/count_tokens` | Anthropic token counting |
 | `POST`/`GET` | `/v1/messages/batches…` | Anthropic Message Batches |
-| `POST` | `/v1beta/models/{model}:generateContent`, `:streamGenerateContent`, `:countTokens` | Google Gemini |
+| `POST` | `/v1/models/{model}:generateContent`, `:streamGenerateContent`, `:countTokens`, and the same under `/v1beta` | Google Gemini |
 | `POST` | `/api/chat` | Ollama native chat (JSON or default NDJSON stream) |
 | `POST` | `/model/{modelId}/converse` | Amazon Bedrock Converse |
 | `POST` | `/model/{modelId}/converse-stream` | Amazon Bedrock ConverseStream (AWS EventStream frames) |

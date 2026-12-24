@@ -45,8 +45,8 @@ it stops.
 
 | Message | Cause and fix |
 |---|---|
-| `404 page not found` | Wrong base URL. OpenAI needs `/v1` at the end; Anthropic, Bedrock, and Ollama must not have it |
-| `404 page not found` with the Google SDK | Recent versions call `/v1`. Set the API version to `v1beta`. See [Gemini](providers/gemini.md) |
+| `404 page not found` | Wrong base URL. OpenAI needs `/v1` at the end; Anthropic, Gemini, Bedrock, and Ollama must not have it |
+| `404 page not found` with the Google SDK and a correct base URL | MockAgents 0.5.0 or older with version 3 of the SDK. Upgrade, or see [Gemini](providers/gemini.md#connect) |
 | `agent not found: "gpt-4o" (available: [...])` | No agent has this `spec.model`. The list shows agent *names*; `GET /v1/models` lists the models |
 | `401 authentication_error` from `/v1/messages` | Anthropic's API needs a key. Send any text as `x-api-key` |
 | `401` from `/api/v1/...` | The server is in [multi-tenant mode](multi-tenancy.md). Send an API key |

@@ -47,8 +47,7 @@ an error: the request is treated as anonymous. So check what your SDK sends:
 
 | SDK | How to pass the tenant key |
 |---|---|
-| OpenAI, Azure OpenAI, Anthropic | As the API key |
-| Google GenAI | As the API key. Also set the [API version](providers/gemini.md#connect) to `v1beta` |
+| OpenAI, Azure OpenAI, Anthropic, Google GenAI | As the API key |
 | Ollama | `Client(host=..., headers={"Authorization": "Bearer ..."})` |
 | boto3 for Bedrock | Not possible with AWS credentials: a signed request is anonymous |
 
