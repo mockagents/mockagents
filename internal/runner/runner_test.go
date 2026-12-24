@@ -368,6 +368,138 @@ func TestRunSuite_ToolCallCountAndSequence(t *testing.T) {
 	}
 }
 
+// TestRunSuite_ToolCallCountByTool covers tool_call_count with `tool` set, which
+// counts only the calls to that tool. The runner used to ignore the field and
+// compare the total, so naming a tool that was never called could pass.
+func TestRunSuite_ToolCallCountByTool(t *testing.T) {
+	calls := func(names ...string) types.ScenarioResponse {
+		resp := types.ScenarioResponse{Content: "ok"}
+		for _, n := range names {
+			resp.ToolCalls = append(resp.ToolCalls, types.ToolCallSpec{Name: n})
+		}
+		return resp
+	}
+	// "first" makes three calls (two to search), any other input makes one.
+	agent := func(name, other string) *types.AgentDefinition {
+		return &types.AgentDefinition{
+			APIVersion: types.AgentAPIVersion, Kind: types.AgentKind,
+			Metadata: types.Metadata{Name: name},
+			Spec: types.AgentSpec{
+				Protocol: "openai-chat-completions",
+				Tools: []types.ToolDefinition{
+					{Name: "search", Parameters: types.JSONSchemaObject{"type": "object"}},
+					{Name: "summarize", Parameters: types.JSONSchemaObject{"type": "object"}},
+				},
+				Behavior: types.BehaviorConfig{Scenarios: []types.Scenario{
+					{
+						Name:     "first",
+						Match:    &types.MatchRule{ContentContains: "first"},
+						Response: calls("search", "summarize", "search"),
+					},
+					{Name: "other", Response: calls(other)},
+				}},
+			},
+		}
+	}
+	reg := engine.NewAgentRegistry()
+	reg.Register(agent("finder", "search"))
+	reg.Register(agent("writer", "summarize"))
+	eng := engine.NewEngine(reg, state.NewMemoryStore(state.DefaultSessionTTL),
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	pipeReg := engine.NewPipelineRegistry()
+	pipeReg.Register(&types.PipelineDefinition{
+		APIVersion: types.AgentAPIVersion, Kind: types.PipelineKind,
+		Metadata: types.Metadata{Name: "flow"},
+		Spec: types.PipelineSpec{
+			Topology: types.TopologySequential,
+			Agents:   []types.PipelineAgent{{ID: "find", Ref: "finder"}, {ID: "write", Ref: "writer"}},
+		},
+	})
+	r := New(eng, pipeReg)
+
+	agentTarget := types.TestTarget{Agent: "finder"}
+	pipeline := types.TestTarget{Pipeline: "flow"}
+	oneTurn := []string{"first"}
+	twoTurns := []string{"first", "next"}
+
+	cases := []struct {
+		name   string
+		target types.TestTarget
+		turns  []string
+		node   string
+		tool   string
+		count  int
+		// want is the exact failure message; empty means the case passes.
+		want string
+	}{
+		// Single agent, one turn: search, summarize, search.
+		{name: "agent repeated tool", target: agentTarget, turns: oneTurn, tool: "search", count: 2},
+		{name: "agent other tool", target: agentTarget, turns: oneTurn, tool: "summarize", count: 1},
+		{name: "agent uncalled tool is zero", target: agentTarget, turns: oneTurn, tool: "no_such_tool", count: 0},
+		{name: "agent uncalled tool matching the total", target: agentTarget, turns: oneTurn, tool: "no_such_tool", count: 3,
+			want: `tool_call_count: expected 3 call(s) to "no_such_tool", got 0 [search summarize search]`},
+		{name: "agent named tool matching the total", target: agentTarget, turns: oneTurn, tool: "search", count: 3,
+			want: `tool_call_count: expected 3 call(s) to "search", got 2 [search summarize search]`},
+		{name: "agent tool name is case-sensitive", target: agentTarget, turns: oneTurn, tool: "Search", count: 2,
+			want: `tool_call_count: expected 2 call(s) to "Search", got 0 [search summarize search]`},
+
+		// Without tool, the total is compared as before.
+		{name: "agent total", target: agentTarget, turns: oneTurn, count: 3},
+		{name: "agent wrong total", target: agentTarget, turns: oneTurn, count: 2,
+			want: "tool_call_count: expected 2 tool call(s), got 3 [search summarize search]"},
+
+		// Both forms read every turn: the second turn adds one search.
+		{name: "agent multi-turn named", target: agentTarget, turns: twoTurns, tool: "search", count: 3},
+		{name: "agent multi-turn total", target: agentTarget, turns: twoTurns, count: 4},
+
+		// Pipeline, one turn: find makes three calls. write is given find's
+		// output ("ok"), so it makes one call, to summarize.
+		{name: "pipeline all nodes", target: pipeline, turns: oneTurn, tool: "summarize", count: 2},
+		{name: "pipeline total", target: pipeline, turns: oneTurn, count: 4},
+		{name: "pipeline uncalled tool matching the total", target: pipeline, turns: oneTurn, tool: "no_such_tool", count: 4,
+			want: `tool_call_count: expected 4 call(s) to "no_such_tool", got 0 [search summarize search summarize]`},
+
+		// node_id narrows to one node first, then tool filters its calls.
+		{name: "node find", target: pipeline, turns: oneTurn, node: "find", tool: "summarize", count: 1},
+		{name: "node write", target: pipeline, turns: oneTurn, node: "write", tool: "summarize", count: 1},
+		{name: "node total", target: pipeline, turns: oneTurn, node: "find", count: 3},
+		{name: "node tool called only by another node", target: pipeline, turns: oneTurn, node: "write", tool: "search", count: 0},
+		{name: "node tool matching the node total", target: pipeline, turns: oneTurn, node: "write", tool: "search", count: 1,
+			want: `tool_call_count: expected 1 call(s) to "search", got 0 [summarize]`},
+
+		// node_id reads the final turn only, where find makes one search call.
+		{name: "pipeline multi-turn named", target: pipeline, turns: twoTurns, tool: "search", count: 3},
+		{name: "node multi-turn reads the final turn", target: pipeline, turns: twoTurns, node: "find", tool: "search", count: 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			tc := types.TestCase{
+				Name: "case",
+				Assertions: []types.TestAssertion{{
+					Type: types.AssertToolCallCount, Tool: c.tool, NodeID: c.node, Count: intPtr(c.count),
+				}},
+			}
+			for _, turn := range c.turns {
+				tc.Steps = append(tc.Steps, types.TestStep{Role: "user", Content: turn})
+			}
+			res, err := r.RunSuite(&types.TestSuiteDefinition{
+				Metadata: types.Metadata{Name: "count-by-tool"},
+				Spec:     types.TestSuiteSpec{Target: c.target, Cases: []types.TestCase{tc}},
+			})
+			if err != nil {
+				t.Fatalf("RunSuite error: %v", err)
+			}
+			var want []string
+			if c.want != "" {
+				want = []string{c.want}
+			}
+			if got := res.Cases[0].Failures; !equalStrings(got, want) {
+				t.Errorf("failures = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestRunSuite_NodeSequence(t *testing.T) {
 	reg := engine.NewAgentRegistry()
 	for _, name := range []string{"researcher", "summarizer"} {

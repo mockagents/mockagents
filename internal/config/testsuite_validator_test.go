@@ -256,6 +256,10 @@ spec:
       assertions:
         - type: tool_call_count
           count: 0
+        - type: tool_call_count
+          tool: search
+          count: 2
+          node_id: n1
         - type: tool_call_sequence
           sequence: [a, b]
         - type: node_sequence

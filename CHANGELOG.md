@@ -145,6 +145,14 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 ### Fixed
 
+- **TestSuite `tool_call_count` honours `tool`.** The field was accepted but
+  ignored, so `{type: tool_call_count, tool: no_such_tool, count: 1}` passed
+  whenever any one tool was called. With `tool` set, only the calls to that tool
+  are counted, across every turn and pipeline node, or in one node with
+  `node_id`. This matches the named tool-call count in the Python, TypeScript and
+  Go SDKs. Assertions without `tool` still compare the total. **Migration:** an
+  assertion that sets `tool` and passed on the total may now fail; correct its
+  `count`, or remove `tool` to keep counting every call.
 - **Google's Gen AI SDKs are recognised in multi-tenant mode.** They send the
   key as `x-goog-api-key`, which the server did not read, so Gemini callers with
   a valid tenant key were treated as anonymous: they saw shared agents only, and

@@ -336,7 +336,7 @@ expect(result).to_have_malformed_tool_arguments("search")     # arguments were n
 # Both read the AGGREGATE across every turn of a ScenarioResult.
 expect(result).to_have_tool_call_sequence(["search", "search", "summarize"])  # full equality, not a subsequence
 expect(result).to_have_tool_call_count(3)                          # total across all turns
-expect(result).to_have_tool_call_count(2, name="search")           # narrowed to one tool (SDK-only)
+expect(result).to_have_tool_call_count(2, name="search")           # narrowed to one tool
 
 # Simulated tool errors (tools[].responses[].error fixtures), at any turn
 expect(result).to_have_tool_error("NOT_FOUND")
@@ -364,8 +364,8 @@ expect(response.model).to_equal("gpt-4o")
 
 ### Trajectory semantics
 
-`to_have_tool_call_sequence` and the one-argument `to_have_tool_call_count` are
-deliberately identical to the `tool_call_sequence` / `tool_call_count`
+`to_have_tool_call_sequence` and `to_have_tool_call_count` are deliberately
+identical to the `tool_call_sequence` / `tool_call_count`
 assertions in `kind: TestSuite` YAML, so a check moves between your test file
 and `mockagents test` without changing meaning:
 
@@ -373,9 +373,9 @@ and `mockagents test` without changing meaning:
   every call the agent made, not just the last response's calls.
 - The sequence is **full equality**, not a subsequence. An unexpected extra
   call fails it. That is the point: a silent extra retrieval is a bug.
-- `to_have_tool_call_count(n, name=...)` narrows to one tool. That two-argument
-  form is an SDK convenience with **no YAML equivalent** — use the unnamed form
-  when you want a check that transfers.
+- `to_have_tool_call_count(n, name=...)` counts only the calls to one tool, like
+  `tool_call_count` with `tool` set. YAML suites need a release newer than
+  v0.5.0 for this: older ones ignore `tool` and count every call.
 - Outcome assertions (`to_have_response_containing`, `to_have_status`,
   `to_have_finish_reason`) read the **final** turn, as the YAML runner and the
   TypeScript and Go SDKs do; they fail on a result with no responses.

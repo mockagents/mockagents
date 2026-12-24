@@ -56,8 +56,8 @@ export interface Expectation {
   /**
    * Assert how many tool calls were made across the whole trajectory. With no
    * `name` this is the `tool_call_count` assertion of `kind: TestSuite` YAML.
-   * Passing `name` narrows to one tool — an SDK-only convenience with no YAML
-   * equivalent.
+   * Passing `name` narrows to one tool, like the same assertion with `tool`
+   * set.
    */
   toHaveToolCallCount(count: number, name?: string): Expectation;
   /**

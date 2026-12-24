@@ -349,7 +349,14 @@ func evaluateAssertion(a types.TestAssertion, ec *evalContext) string {
 		if a.Count == nil {
 			return "tool_call_count: count is required"
 		}
-		if got := len(toolCalls); got != *a.Count {
+		if a.Tool != "" {
+			// Report every call, not just the counted ones, so a misspelled
+			// tool name is visible in the failure.
+			if got := countToolCalls(toolCalls, a.Tool); got != *a.Count {
+				return fmt.Sprintf("tool_call_count: expected %d call(s) to %q, got %d %v",
+					*a.Count, a.Tool, got, toolCallNames(toolCalls))
+			}
+		} else if got := len(toolCalls); got != *a.Count {
 			return fmt.Sprintf("tool_call_count: expected %d tool call(s), got %d %v",
 				*a.Count, got, toolCallNames(toolCalls))
 		}
@@ -381,6 +388,17 @@ func toolCallNames(calls []types.ToolCallSpec) []string {
 		out[i] = c.Name
 	}
 	return out
+}
+
+// countToolCalls returns how many of the calls are to the named tool.
+func countToolCalls(calls []types.ToolCallSpec, name string) int {
+	n := 0
+	for _, c := range calls {
+		if c.Name == name {
+			n++
+		}
+	}
+	return n
 }
 
 // equalStrings reports whether two string slices are equal element-wise.

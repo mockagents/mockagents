@@ -83,11 +83,11 @@
                         "node_sequence"
                       ]
                     },
-                    "tool": { "type": "string" },
+                    "tool": { "type": "string", "description": "Tool name to match. Required for tool_call and tool_call_args; optional for tool_call_count (count only the calls to this tool) and tool_error (match only this tool's errors)." },
                     "arguments": { "type": "object" },
                     "value": { "type": "string" },
                     "max_ms": { "type": "integer", "minimum": 1, "description": "Latency budget in ms for latency_ms_lt (must be positive)." },
-                    "count": { "type": "integer", "minimum": 0, "description": "Exact tool-call count for tool_call_count." },
+                    "count": { "type": "integer", "minimum": 0, "description": "Exact tool-call count for tool_call_count: every tool call, or only the calls to tool when it is set." },
                     "sequence": {
                       "type": "array",
                       "items": { "type": "string" },

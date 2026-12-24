@@ -128,7 +128,7 @@ Assertions about the reply look at the **last** step. Assertions about tools loo
 | `tool_call` | `tool`, `arguments` (optional) | The tool was called in some step; the listed top-level arguments are equal |
 | `tool_call_args` | `tool`, `arguments` | As above, and keys can be paths such as `options.verbose` |
 | `no_tool_call` | | No step called a tool |
-| `tool_call_count` | `count` | Exactly this many calls, **to any tool**. A `tool` field is accepted but ignored |
+| `tool_call_count` | `count`, `tool` (optional) | Exactly this many calls, to any tool; with `tool`, exactly this many calls to that tool. v0.5.0 and older ignore `tool` |
 | `tool_call_sequence` | `sequence` | The calls, in order, are exactly this list |
 | `tool_error` | `tool`, `value` (both optional) | A simulated tool result was an error; `value` is found in its code or message |
 | `handles_tool_error` | `value` (optional) | A step had a tool error, and the last step answers with text, no tool error, and no refusal; the text contains `value` if given |
