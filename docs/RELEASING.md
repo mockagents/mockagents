@@ -226,7 +226,8 @@ Once the one-time setup is in place:
 
 A tag with a suffix, such as `v0.6.0-rc.1`, rehearses the release. It publishes a
 GitHub prerelease, images under that exact tag, npm packages under `next`, and a
-Python prerelease. It does not move the `latest` image or the Homebrew tap.
+Python prerelease. It does not move the `latest` image or the Homebrew tap. The
+first version of a new npm package also becomes its `latest`, whatever its tag.
 
 - Bump the package versions and their lock files, but skip the changelog
   promotion in step 2. `README.md`, `CITATION.cff`, `docs/api-spec.yaml` and the
