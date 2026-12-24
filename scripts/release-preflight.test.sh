@@ -19,7 +19,12 @@ run() {
   fi
 }
 
-run stable v0.5.0 0 stable=true
+# Without "classify only", the tag must equal the package versions in this
+# checkout, so read them: a fixed tag would fail the gate for every new release.
+current=$(node -p "require('./sdk/npx/package.json').version")
+run current "v$current" 0 "version=$current"
+run mismatch v0.0.1 1 '!= 0.0.1'
+run stable v0.5.0 0 stable=true true
 run prerelease v0.5.0-rc.1 0 npm-channel=next true
 run malformed v0.5 1 malformed
 run leading-zero v00.5.0 1 malformed

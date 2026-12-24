@@ -222,6 +222,24 @@ Once the one-time setup is in place:
    wait for `release-binaries`. Public-channel smoke verification runs through
    `install-paths.yml` after the release workflow completes and on its schedule.
 
+### Release candidates
+
+A tag with a suffix, such as `v0.6.0-rc.1`, rehearses the release. It publishes a
+GitHub prerelease, images under that exact tag, npm packages under `next`, and a
+Python prerelease. It does not move the `latest` image or the Homebrew tap. The
+first version of a new npm package also becomes its `latest`, whatever its tag.
+
+- Bump the package versions and their lock files, but skip the changelog
+  promotion in step 2. `README.md`, `CITATION.cff`, `docs/api-spec.yaml` and the
+  chart (`Chart.yaml`, `README.md`, `ci/test-values.yaml`) also wait for the
+  stable release.
+- Describe the candidate in `docs/release-notes/v$VERSION.md`; without that file
+  GitHub generates the notes.
+- The install check that runs afterwards passes only if every channel except
+  Homebrew works. Leave the README and `.github/install-paths-pending.txt` alone
+  until the stable release: the README's `docker run` names no tag, so it needs
+  the `latest` image, which a candidate does not publish.
+
 ### Verify
 
 Verify immutable versions and digests for every enabled channel. A prerelease

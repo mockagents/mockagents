@@ -5,7 +5,11 @@ MCP, and A2A APIs so application and agent tests do not call live providers.
 
 ## Install
 
-The package is not on PyPI yet. Install it from the repository:
+```bash
+pip install mockagents
+```
+
+The first version on PyPI is 0.6.0-rc.1. To install from the repository instead:
 
 ```bash
 pip install "mockagents @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"

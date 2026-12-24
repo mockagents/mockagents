@@ -14,8 +14,8 @@ git clone https://github.com/mockagents/mockagents.git
 Then, in your own project (`"type": "module"` in its `package.json`):
 
 ```bash
-npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-0.5.0.tgz \
-  /path/to/mockagents/sdk/vitest/mockagents-vitest-0.5.0.tgz vitest
+npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-*.tgz \
+  /path/to/mockagents/sdk/vitest/mockagents-vitest-*.tgz vitest
 ```
 
 Keep the checkout outside your project, or Vitest will collect its tests too.
