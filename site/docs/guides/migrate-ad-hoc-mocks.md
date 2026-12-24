@@ -151,9 +151,9 @@ behavior:
       message: Temporarily unavailable
 ```
 
-The counter belongs to the agent and goes back to zero only when the server
-restarts, so give each retry test its own agent (with its own `model`) or its own
-server. Avoid a `rate` between 0 and 1 in these tests: it picks failing calls at
+The counter belongs to the agent and goes back to zero when the server restarts or
+the agent is reloaded, not between tests. Give each retry test its own agent (with
+its own `model`) or its own server. Avoid a `rate` between 0 and 1 in these tests: it picks failing calls at
 random. Check the number of attempts in the
 [interaction logs](management-api.md).
 

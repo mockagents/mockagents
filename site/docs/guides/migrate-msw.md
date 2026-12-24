@@ -192,8 +192,8 @@ This returns a 429 with `Retry-After: 1` on every call. The presets are
 and `connection-reset`.
 
 For a repeatable retry test, use a rate of `1.0`, or `errors.fail_first` to fail
-the first few calls and then recover. A `rate` between 0 and 1, and the `flaky`
-preset, pick failing calls at random. See
+the first few calls and then recover; the `flaky` preset does that for two calls.
+A `rate` between 0 and 1 picks failing calls at random. See
 [flaky then healthy](yaml-schema.md#stateful-flaky-then-healthy-trigger-fail_first).
 
 ## What should stay in MSW
