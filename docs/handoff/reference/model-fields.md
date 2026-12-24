@@ -2,9 +2,965 @@
 
 Generated from named Go structs with JSON or YAML tags in production source (including SDK Go types). Tables preserve exact tags and Go field types. `omitempty` describes serialization, **not** validation or requiredness. Pointer fields distinguish omission from explicit zero. `-` excludes a field. Untagged embedded fields are shown where present. Inline anonymous request structs and dynamic maps remain defined in the linked handler source; consult the [API guide](../api.md) for wire behavior and [data models](../data-models.md) for validation, relationships, and custom serializers. Source comments below are discovery aids and may describe historical intent; the behavioral guides take precedence over stale comments.
 
+## cmd/mockagents.validateReport
+
+Source: [cmd/mockagents/validate.go](../../../cmd/mockagents/validate.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Valid` | `bool` | `valid` | `` |  |
+| `Files` | `int` | `files` | `` |  |
+| `Errors` | `[]*config.ValidationError` | `errors` | `` |  |
+| `LoadErrors` | `[]string` | `load_errors` | `` |  |
+| `Warnings` | `[]*config.ValidationError` | `warnings` | `` |  |
+
+## demo/agent-playground/internal/agents.Event
+
+Source: [demo/agent-playground/internal/agents/runtime.go](../../../demo/agent-playground/internal/agents/runtime.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Type` | `string` | `type` | `` |  |
+| `Data` | `map[string]any` | `data,omitempty` | `` |  |
+
+## demo/agent-playground/internal/agents.ApprovalRequest
+
+Source: [demo/agent-playground/internal/agents/runtime.go](../../../demo/agent-playground/internal/agents/runtime.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Agent` | `string` | `agent` | `` |  |
+| `Tool` | `string` | `tool` | `` |  |
+| `CallID` | `string` | `call_id` | `` |  |
+| `Arguments` | `map[string]any` | `arguments` | `` |  |
+
+## demo/agent-playground/internal/agents.Approval
+
+Source: [demo/agent-playground/internal/agents/runtime.go](../../../demo/agent-playground/internal/agents/runtime.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Approved` | `bool` | `approved` | `` |  |
+| `Comment` | `string` | `comment,omitempty` | `` |  |
+| `Reviewer` | `string` | `reviewer,omitempty` | `` |  |
+
+## demo/agent-playground/internal/agents.ToolExecution
+
+Source: [demo/agent-playground/internal/agents/runtime.go](../../../demo/agent-playground/internal/agents/runtime.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `CallID` | `string` | `call_id` | `` |  |
+| `Tool` | `string` | `tool` | `` |  |
+| `Arguments` | `string` | `arguments` | `` |  |
+| `Result` | `any` | `result,omitempty` | `` |  |
+| `Error` | `string` | `error,omitempty` | `` |  |
+| `Outcome` | `string` | `outcome` | `` | ok &#124; error &#124; invalid_arguments &#124; declined &#124; unknown_tool |
+| `Approval` | `*Approval` | `approval,omitempty` | `` |  |
+| `DurationMS` | `int64` | `duration_ms` | `` |  |
+
+## demo/agent-playground/internal/agents.ModelCall
+
+Source: [demo/agent-playground/internal/agents/runtime.go](../../../demo/agent-playground/internal/agents/runtime.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Model` | `config.ModelRef` | `model` | `` |  |
+| `Fallback` | `bool` | `fallback` | `` |  |
+| `Attempts` | `int` | `attempts` | `` |  |
+| `Outcome` | `string` | `outcome` | `` | ok &#124; failed |
+| `Error` | `string` | `error,omitempty` | `` |  |
+
+## demo/agent-playground/internal/agents.Result
+
+Source: [demo/agent-playground/internal/agents/runtime.go](../../../demo/agent-playground/internal/agents/runtime.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Agent` | `string` | `agent` | `` |  |
+| `Output` | `string` | `output` | `` |  |
+| `Tier` | `string` | `tier` | `` |  |
+| `Model` | `config.ModelRef` | `model` | `` |  |
+| `RouteReason` | `string` | `route_reason` | `` |  |
+| `FinishReason` | `string` | `finish_reason` | `` |  |
+| `Refused` | `bool` | `refused,omitempty` | `` |  |
+| `Attempts` | `int` | `attempts` | `` |  |
+| `Retries` | `int` | `retries` | `` |  |
+| `FallbackUsed` | `bool` | `fallback_used` | `` |  |
+| `ModelCalls` | `[]ModelCall` | `model_calls` | `` |  |
+| `ToolExecutions` | `[]ToolExecution` | `tool_executions,omitempty` | `` |  |
+| `Continuations` | `int` | `continuations,omitempty` | `` |  |
+| `StreamFallback` | `bool` | `stream_fallback,omitempty` | `` |  |
+| `Turns` | `int` | `turns` | `` |  |
+| `Usage` | `llm.Usage` | `usage` | `` |  |
+| `CostUSD` | `float64` | `cost_usd` | `` |  |
+| `LatencyMS` | `int64` | `latency_ms` | `` |  |
+| `MockHeaders` | `map[string]string` | `mock_headers,omitempty` | `` |  |
+| `SessionID` | `string` | `session_id` | `` |  |
+
+## demo/agent-playground/internal/api.ExecuteToolRequest
+
+Source: [demo/agent-playground/internal/api/agents.go](../../../demo/agent-playground/internal/api/agents.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Arguments` | `map[string]any` | `arguments` | `` |  |
+
+## demo/agent-playground/internal/api.InvokeRequest
+
+Source: [demo/agent-playground/internal/api/agents.go](../../../demo/agent-playground/internal/api/agents.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Input` | `string` | `input` | `` |  |
+| `Tier` | `string` | `tier,omitempty` | `` |  |
+| `Stream` | `bool` | `stream,omitempty` | `` |  |
+| `Options` | `workflow.RunOptions` | `options` | `` |  |
+
+## demo/agent-playground/internal/api.InvokeResponse
+
+Source: [demo/agent-playground/internal/api/agents.go](../../../demo/agent-playground/internal/api/agents.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `RunID` | `string` | `run_id` | `` |  |
+| `Status` | `workflow.Status` | `status` | `` |  |
+| `Phase` | `string` | `phase` | `` |  |
+| `Result` | `any` | `result,omitempty` | `` |  |
+| `Error` | `*workflow.RunError` | `error,omitempty` | `` |  |
+| `PendingReviews` | `[]workflow.ReviewItem` | `pending_reviews,omitempty` | `` |  |
+| `Links` | `map[string]string` | `links` | `` |  |
+
+## demo/agent-playground/internal/api.StartRunRequest
+
+Source: [demo/agent-playground/internal/api/runs.go](../../../demo/agent-playground/internal/api/runs.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Input` | `map[string]any` | `input` | `` |  |
+| `Options` | `workflow.RunOptions` | `options` | `` |  |
+
+## demo/agent-playground/internal/api.CancelRequest
+
+Source: [demo/agent-playground/internal/api/runs.go](../../../demo/agent-playground/internal/api/runs.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Reason` | `string` | `reason` | `` |  |
+
+## demo/agent-playground/internal/api.DecisionRequest
+
+Source: [demo/agent-playground/internal/api/runs.go](../../../demo/agent-playground/internal/api/runs.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Action` | `string` | `action` | `` |  |
+| `Comment` | `string` | `comment` | `` |  |
+| `Reviewer` | `string` | `reviewer` | `` |  |
+
+## demo/agent-playground/internal/api.ErrorBody
+
+Source: [demo/agent-playground/internal/api/server.go](../../../demo/agent-playground/internal/api/server.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Error` | `struct { Code string `json:"code"` Message string `json:"message"` Details any `json:"details,omitempty"` }` | `error` | `` |  |
+
+## demo/agent-playground/internal/api.agentView
+
+Source: [demo/agent-playground/internal/api/server.go](../../../demo/agent-playground/internal/api/server.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `(embedded)` | `config.Agent` | `` | `` |  |
+| `EffectiveRoute` | `any` | `effective_route` | `` |  |
+| `EffectiveRetry` | `any` | `effective_retry` | `` |  |
+| `ToolDetails` | `any` | `tool_details,omitempty` | `` |  |
+
+## demo/agent-playground/internal/cli.Run
+
+Source: [demo/agent-playground/internal/cli/client.go](../../../demo/agent-playground/internal/cli/client.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `ID` | `string` | `id` | `` |  |
+| `Workflow` | `string` | `workflow` | `` |  |
+| `Status` | `string` | `status` | `` |  |
+| `Phase` | `string` | `phase` | `` |  |
+| `CurrentStep` | `string` | `current_step` | `` |  |
+| `Input` | `map[string]any` | `input` | `` |  |
+| `Output` | `any` | `output` | `` |  |
+| `Error` | `*struct { Code string `json:"code"` Message string `json:"message"` Step string `json:"step"` }` | `error` | `` |  |
+| `Steps` | `[]struct { ID string `json:"id"` Name string `json:"name"` Kind string `json:"kind"` Status string `json:"status"` Agent string `json:"agent"` Tier string `json:"tier"` Model string `json:"model"` Attempts int `json:"attempts"` Retries int `json:"retries"` Fallback bool `json:"fallback"` Escalated bool `json:"escalated"` DurationMS int64 `json:"duration_ms"` Error string `json:"error"` Notes []string `json:"notes"` }` | `steps` | `` |  |
+| `ReviewIDs` | `[]string` | `review_ids` | `` |  |
+| `Stats` | `struct { LLMCalls int `json:"llm_calls"` Attempts int `json:"attempts"` Retries int `json:"retries"` Fallbacks int `json:"fallbacks"` Escalations int `json:"escalations"` ToolCalls int `json:"tool_calls"` CostUSD float64 `json:"cost_usd"` SLMCalls int `json:"slm_calls"` LLMTierCall int `json:"llm_tier_calls"` }` | `stats` | `` |  |
+| `DurationMS` | `int64` | `duration_ms` | `` |  |
+
+## demo/agent-playground/internal/cli.Review
+
+Source: [demo/agent-playground/internal/cli/client.go](../../../demo/agent-playground/internal/cli/client.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `ID` | `string` | `id` | `` |  |
+| `RunID` | `string` | `run_id` | `` |  |
+| `Workflow` | `string` | `workflow` | `` |  |
+| `Kind` | `string` | `kind` | `` |  |
+| `Blocking` | `bool` | `blocking` | `` |  |
+| `Title` | `string` | `title` | `` |  |
+| `Agent` | `string` | `agent` | `` |  |
+| `Content` | `string` | `content` | `` |  |
+| `Status` | `string` | `status` | `` |  |
+| `AllowedActions` | `[]string` | `allowed_actions` | `` |  |
+| `Context` | `map[string]any` | `context` | `` |  |
+
+## demo/agent-playground/internal/cli.Span
+
+Source: [demo/agent-playground/internal/cli/commands.go](../../../demo/agent-playground/internal/cli/commands.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `ID` | `string` | `id` | `` |  |
+| `ParentID` | `string` | `parent_id` | `` |  |
+| `Name` | `string` | `name` | `` |  |
+| `Kind` | `string` | `kind` | `` |  |
+| `Start` | `time.Time` | `start` | `` |  |
+| `End` | `*time.Time` | `end` | `` |  |
+| `Status` | `string` | `status` | `` |  |
+| `Error` | `string` | `error` | `` |  |
+| `Attrs` | `map[string]any` | `attrs` | `` |  |
+| `Events` | `[]struct { Name string `json:"name"` Attrs map[string]any `json:"attrs"` }` | `events` | `` |  |
+
+## demo/agent-playground/internal/cli.Check
+
+Source: [demo/agent-playground/internal/cli/verify.go](../../../demo/agent-playground/internal/cli/verify.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Area` | `string` | `area` | `` |  |
+| `Name` | `string` | `name` | `` |  |
+| `Passed` | `bool` | `passed` | `` |  |
+| `Detail` | `string` | `detail` | `` |  |
+| `Took` | `time.Duration` | `took_ns` | `` |  |
+
+## demo/agent-playground/internal/cli.Report
+
+Source: [demo/agent-playground/internal/cli/verify.go](../../../demo/agent-playground/internal/cli/verify.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Checks` | `[]Check` | `checks` | `` |  |
+| `Passed` | `int` | `passed` | `` |  |
+| `Failed` | `int` | `failed` | `` |  |
+
+## demo/agent-playground/internal/config.ModelRef
+
+Source: [demo/agent-playground/internal/config/config.go](../../../demo/agent-playground/internal/config/config.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Provider` | `string` | `provider` | `` |  |
+| `Model` | `string` | `model` | `` |  |
+
+## demo/agent-playground/internal/config.Agent
+
+Source: [demo/agent-playground/internal/config/config.go](../../../demo/agent-playground/internal/config/config.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Name` | `string` | `name` | `` |  |
+| `Description` | `string` | `description` | `` |  |
+| `Role` | `string` | `role` | `` | Role drives tier selection when Tier is "auto". |
+| `Tier` | `string` | `tier` | `` | Tier is "auto" (route by role), "slm" or "llm". |
+| `Models` | `map[string]ModelRef` | `models` | `` | Models maps tier -> model. An agent with both tiers can be routed or escalated; one with a single tier always uses it. |
+| `SystemPrompt` | `string` | `system_prompt` | `` |  |
+| `Temperature` | `*float64` | `temperature,omitempty` | `` |  |
+| `MaxTokens` | `int` | `max_tokens,omitempty` | `` |  |
+| `Tools` | `[]string` | `tools,omitempty` | `` |  |
+| `Fallback` | `[]ModelRef` | `fallback,omitempty` | `` | Fallback models are tried, in order, once the primary model's retries are exhausted. |
+| `Retry` | `*retry.Policy` | `retry,omitempty` | `` | Retry overrides the default retry policy for this agent. |
+| `AttemptTimeoutMS` | `int` | `attempt_timeout_ms,omitempty` | `` | AttemptTimeoutMS overrides the default per-attempt timeout. |
+| `Stream` | `bool` | `stream,omitempty` | `` | Stream asks the provider for SSE delivery by default. |
+| `Mock` | `[]string` | `mock,omitempty` | `` | Mock names the mockagents fixture(s) behind this agent (documentation only). |
+
+## demo/agent-playground/internal/config.Review
+
+Source: [demo/agent-playground/internal/config/config.go](../../../demo/agent-playground/internal/config/config.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Mode` | `string` | `mode` | `` |  |
+| `TimeoutMS` | `int` | `timeout_ms` | `` |  |
+| `OnTimeout` | `string` | `on_timeout` | `` | fail &#124; approve |
+| `MaxRevisions` | `int` | `max_revisions` | `` |  |
+
+## demo/agent-playground/internal/config.Defaults
+
+Source: [demo/agent-playground/internal/config/config.go](../../../demo/agent-playground/internal/config/config.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Retry` | `retry.Policy` | `retry` | `` |  |
+| `AttemptTimeoutMS` | `int` | `attempt_timeout_ms` | `` |  |
+| `RunTimeoutMS` | `int` | `run_timeout_ms` | `` |  |
+| `MaxToolTurns` | `int` | `max_tool_turns` | `` |  |
+| `Review` | `Review` | `review` | `` |  |
+
+## demo/agent-playground/internal/config.Router
+
+Source: [demo/agent-playground/internal/config/config.go](../../../demo/agent-playground/internal/config/config.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Policy` | `map[string]string` | `policy` | `` | Policy maps role -> tier for agents whose tier is "auto". |
+| `EscalationThreshold` | `float64` | `escalation_threshold` | `` | EscalationThreshold: an SLM answer reporting confidence below this is re-run on the LLM tier. |
+| `EscalateOnGuardFailure` | `bool` | `escalate_on_guard_failure` | `` | EscalateOnGuardFailure re-runs an SLM output that fails a guard on the LLM tier. |
+
+## demo/agent-playground/internal/config.Workflows
+
+Source: [demo/agent-playground/internal/config/config.go](../../../demo/agent-playground/internal/config/config.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `ArbitrationThreshold` | `float64` | `arbitration_threshold` | `` | ArbitrationThreshold: an arbiter verdict below this confidence is escalated to a human decision. |
+| `MaxGroundingRegenerations` | `int` | `max_grounding_regenerations` | `` | MaxGroundingRegenerations bounds hallucination regeneration attempts. |
+| `WatchdogStallMS` | `int` | `watchdog_stall_ms` | `` | WatchdogStallMS fails a run that makes no progress for this long while not waiting on a human. |
+
+## demo/agent-playground/internal/config.Price
+
+Source: [demo/agent-playground/internal/config/config.go](../../../demo/agent-playground/internal/config/config.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `InputPer1K` | `float64` | `input_per_1k` | `` |  |
+| `OutputPer1K` | `float64` | `output_per_1k` | `` |  |
+
+## demo/agent-playground/internal/config.Config
+
+Source: [demo/agent-playground/internal/config/config.go](../../../demo/agent-playground/internal/config/config.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Defaults` | `Defaults` | `defaults` | `` |  |
+| `Router` | `Router` | `router` | `` |  |
+| `Workflows` | `Workflows` | `workflows` | `` |  |
+| `Agents` | `[]Agent` | `agents` | `` |  |
+| `Pricing` | `map[string]Price` | `pricing` | `` |  |
+
+## demo/agent-playground/internal/config.FieldError
+
+Source: [demo/agent-playground/internal/config/config.go](../../../demo/agent-playground/internal/config/config.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Path` | `string` | `path` | `` |  |
+| `Message` | `string` | `message` | `` |  |
+
+## demo/agent-playground/internal/guard.GroundingReport
+
+Source: [demo/agent-playground/internal/guard/guard.go](../../../demo/agent-playground/internal/guard/guard.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Grounded` | `bool` | `grounded` | `` |  |
+| `CheckedFigures` | `[]string` | `checked_figures` | `` |  |
+| `UnsupportedFigures` | `[]string` | `unsupported_figures,omitempty` | `` |  |
+| `Citations` | `[]string` | `citations` | `` |  |
+| `UnknownCitations` | `[]string` | `unknown_citations,omitempty` | `` |  |
+| `UncitedEvidence` | `bool` | `uncited,omitempty` | `` |  |
+
+## demo/agent-playground/internal/llm.anBlock
+
+Source: [demo/agent-playground/internal/llm/anthropic.go](../../../demo/agent-playground/internal/llm/anthropic.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Type` | `string` | `type` | `` |  |
+| `Text` | `string` | `text,omitempty` | `` |  |
+| `ID` | `string` | `id,omitempty` | `` |  |
+| `Name` | `string` | `name,omitempty` | `` |  |
+| `Input` | `json.RawMessage` | `input,omitempty` | `` |  |
+| `ToolUseID` | `string` | `tool_use_id,omitempty` | `` |  |
+| `Content` | `string` | `content,omitempty` | `` |  |
+| `IsError` | `bool` | `is_error,omitempty` | `` |  |
+
+## demo/agent-playground/internal/llm.anMessage
+
+Source: [demo/agent-playground/internal/llm/anthropic.go](../../../demo/agent-playground/internal/llm/anthropic.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Role` | `string` | `role` | `` |  |
+| `Content` | `[]anBlock` | `content` | `` |  |
+
+## demo/agent-playground/internal/llm.anTool
+
+Source: [demo/agent-playground/internal/llm/anthropic.go](../../../demo/agent-playground/internal/llm/anthropic.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Name` | `string` | `name` | `` |  |
+| `Description` | `string` | `description,omitempty` | `` |  |
+| `InputSchema` | `map[string]any` | `input_schema` | `` |  |
+
+## demo/agent-playground/internal/llm.anRequest
+
+Source: [demo/agent-playground/internal/llm/anthropic.go](../../../demo/agent-playground/internal/llm/anthropic.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Model` | `string` | `model` | `` |  |
+| `System` | `string` | `system,omitempty` | `` |  |
+| `Messages` | `[]anMessage` | `messages` | `` |  |
+| `Tools` | `[]anTool` | `tools,omitempty` | `` |  |
+| `MaxTokens` | `int` | `max_tokens` | `` |  |
+| `Temperature` | `*float64` | `temperature,omitempty` | `` |  |
+| `Stream` | `bool` | `stream,omitempty` | `` |  |
+
+## demo/agent-playground/internal/llm.anResponse
+
+Source: [demo/agent-playground/internal/llm/anthropic.go](../../../demo/agent-playground/internal/llm/anthropic.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Model` | `string` | `model` | `` |  |
+| `Content` | `[]anBlock` | `content` | `` |  |
+| `StopReason` | `string` | `stop_reason` | `` |  |
+| `Usage` | `struct { InputTokens int `json:"input_tokens"` OutputTokens int `json:"output_tokens"` }` | `usage` | `` |  |
+
+## demo/agent-playground/internal/llm.gmPart
+
+Source: [demo/agent-playground/internal/llm/gemini.go](../../../demo/agent-playground/internal/llm/gemini.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Text` | `string` | `text,omitempty` | `` |  |
+
+## demo/agent-playground/internal/llm.gmContent
+
+Source: [demo/agent-playground/internal/llm/gemini.go](../../../demo/agent-playground/internal/llm/gemini.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Role` | `string` | `role,omitempty` | `` |  |
+| `Parts` | `[]gmPart` | `parts` | `` |  |
+
+## demo/agent-playground/internal/llm.gmRequest
+
+Source: [demo/agent-playground/internal/llm/gemini.go](../../../demo/agent-playground/internal/llm/gemini.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Contents` | `[]gmContent` | `contents` | `` |  |
+| `SystemInstruction` | `*gmContent` | `systemInstruction,omitempty` | `` |  |
+| `GenerationConfig` | `*struct { Temperature *float64 `json:"temperature,omitempty"` MaxOutputTokens int `json:"maxOutputTokens,omitempty"` }` | `generationConfig,omitempty` | `` |  |
+
+## demo/agent-playground/internal/llm.gmResponse
+
+Source: [demo/agent-playground/internal/llm/gemini.go](../../../demo/agent-playground/internal/llm/gemini.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Candidates` | `[]struct { Content gmContent `json:"content"` FinishReason string `json:"finishReason"` }` | `candidates` | `` |  |
+| `UsageMetadata` | `struct { PromptTokenCount int `json:"promptTokenCount"` CandidatesTokenCount int `json:"candidatesTokenCount"` }` | `usageMetadata` | `` |  |
+| `ModelVersion` | `string` | `modelVersion` | `` |  |
+
+## demo/agent-playground/internal/llm.Message
+
+Source: [demo/agent-playground/internal/llm/llm.go](../../../demo/agent-playground/internal/llm/llm.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Role` | `string` | `role` | `` | Role is "user", "assistant" or "tool". |
+| `Content` | `string` | `content,omitempty` | `` |  |
+| `ToolCalls` | `[]ToolCall` | `tool_calls,omitempty` | `` | ToolCalls are the calls an assistant turn requested. |
+| `ToolCallID` | `string` | `tool_call_id,omitempty` | `` | ToolCallID links a "tool" turn to the call it answers. |
+| `ToolName` | `string` | `tool_name,omitempty` | `` | ToolName is the tool a "tool" turn answers (Gemini/Anthropic bookkeeping). |
+| `IsError` | `bool` | `is_error,omitempty` | `` | IsError marks a tool result that reports a failure. |
+
+## demo/agent-playground/internal/llm.ToolCall
+
+Source: [demo/agent-playground/internal/llm/llm.go](../../../demo/agent-playground/internal/llm/llm.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `ID` | `string` | `id` | `` |  |
+| `Name` | `string` | `name` | `` |  |
+| `Arguments` | `string` | `arguments` | `` |  |
+
+## demo/agent-playground/internal/llm.ToolSpec
+
+Source: [demo/agent-playground/internal/llm/llm.go](../../../demo/agent-playground/internal/llm/llm.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Name` | `string` | `name` | `` |  |
+| `Description` | `string` | `description,omitempty` | `` |  |
+| `Parameters` | `map[string]any` | `parameters,omitempty` | `` |  |
+
+## demo/agent-playground/internal/llm.Usage
+
+Source: [demo/agent-playground/internal/llm/llm.go](../../../demo/agent-playground/internal/llm/llm.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `InputTokens` | `int` | `input_tokens` | `` |  |
+| `OutputTokens` | `int` | `output_tokens` | `` |  |
+
+## demo/agent-playground/internal/llm.Response
+
+Source: [demo/agent-playground/internal/llm/llm.go](../../../demo/agent-playground/internal/llm/llm.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Content` | `string` | `content` | `` |  |
+| `ToolCalls` | `[]ToolCall` | `tool_calls,omitempty` | `` |  |
+| `FinishReason` | `string` | `finish_reason` | `` | FinishReason is normalized to stop &#124; length &#124; tool_calls &#124; content_filter. |
+| `Refusal` | `string` | `refusal,omitempty` | `` |  |
+| `Usage` | `Usage` | `usage` | `` |  |
+| `Model` | `string` | `model` | `` |  |
+| `Streamed` | `bool` | `streamed` | `` |  |
+| `Headers` | `map[string]string` | `headers,omitempty` | `` | Headers keeps the diagnostically interesting response headers: every X-Mockagents-* header (fixture/chaos metadata) and x-request-id. |
+
+## demo/agent-playground/internal/llm.APIError
+
+Source: [demo/agent-playground/internal/llm/llm.go](../../../demo/agent-playground/internal/llm/llm.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Provider` | `string` | `provider` | `` |  |
+| `Status` | `int` | `status` | `` |  |
+| `Type` | `string` | `type,omitempty` | `` |  |
+| `Message` | `string` | `message` | `` |  |
+| `RetryAfter` | `time.Duration` | `retry_after,omitempty` | `` |  |
+| `Headers` | `map[string]string` | `headers,omitempty` | `` |  |
+
+## demo/agent-playground/internal/llm.oaMessage
+
+Source: [demo/agent-playground/internal/llm/openai.go](../../../demo/agent-playground/internal/llm/openai.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Role` | `string` | `role` | `` |  |
+| `Content` | `*string` | `content` | `` |  |
+| `ToolCalls` | `[]oaToolCall` | `tool_calls,omitempty` | `` |  |
+| `ToolCallID` | `string` | `tool_call_id,omitempty` | `` |  |
+| `Refusal` | `string` | `refusal,omitempty` | `` |  |
+
+## demo/agent-playground/internal/llm.oaToolCall
+
+Source: [demo/agent-playground/internal/llm/openai.go](../../../demo/agent-playground/internal/llm/openai.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Index` | `*int` | `index,omitempty` | `` |  |
+| `ID` | `string` | `id,omitempty` | `` |  |
+| `Type` | `string` | `type,omitempty` | `` |  |
+| `Function` | `struct { Name string `json:"name,omitempty"` Arguments string `json:"arguments"` }` | `function` | `` |  |
+
+## demo/agent-playground/internal/llm.oaTool
+
+Source: [demo/agent-playground/internal/llm/openai.go](../../../demo/agent-playground/internal/llm/openai.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Type` | `string` | `type` | `` |  |
+| `Function` | `struct { Name string `json:"name"` Description string `json:"description,omitempty"` Parameters map[string]any `json:"parameters,omitempty"` }` | `function` | `` |  |
+
+## demo/agent-playground/internal/llm.oaRequest
+
+Source: [demo/agent-playground/internal/llm/openai.go](../../../demo/agent-playground/internal/llm/openai.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Model` | `string` | `model` | `` |  |
+| `Messages` | `[]oaMessage` | `messages` | `` |  |
+| `Tools` | `[]oaTool` | `tools,omitempty` | `` |  |
+| `Temperature` | `*float64` | `temperature,omitempty` | `` |  |
+| `MaxTokens` | `int` | `max_tokens,omitempty` | `` |  |
+| `Stream` | `bool` | `stream,omitempty` | `` |  |
+| `StreamOptions` | `*struct { IncludeUsage bool `json:"include_usage"` }` | `stream_options,omitempty` | `` |  |
+
+## demo/agent-playground/internal/llm.oaUsage
+
+Source: [demo/agent-playground/internal/llm/openai.go](../../../demo/agent-playground/internal/llm/openai.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `PromptTokens` | `int` | `prompt_tokens` | `` |  |
+| `CompletionTokens` | `int` | `completion_tokens` | `` |  |
+
+## demo/agent-playground/internal/llm.oaResponse
+
+Source: [demo/agent-playground/internal/llm/openai.go](../../../demo/agent-playground/internal/llm/openai.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Model` | `string` | `model` | `` |  |
+| `Choices` | `[]struct { Message oaMessage `json:"message"` Delta oaMessage `json:"delta"` FinishReason *string `json:"finish_reason"` }` | `choices` | `` |  |
+| `Usage` | `*oaUsage` | `usage` | `` |  |
+
+## demo/agent-playground/internal/retry.Policy
+
+Source: [demo/agent-playground/internal/retry/retry.go](../../../demo/agent-playground/internal/retry/retry.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `MaxRetries` | `int` | `max_retries` | `` | MaxRetries is the number of retries after the first attempt (0..5). |
+| `InitialBackoffMS` | `int` | `initial_backoff_ms` | `` | InitialBackoffMS is the delay before the first retry. |
+| `MaxBackoffMS` | `int` | `max_backoff_ms` | `` | MaxBackoffMS caps the exponential delay. |
+| `Multiplier` | `float64` | `multiplier` | `` | Multiplier grows the delay each retry (2.0 doubles it). |
+| `Jitter` | `float64` | `jitter` | `` | Jitter randomizes each delay by up to ±Jitter (0..1) of itself. |
+
+## demo/agent-playground/internal/router.Decision
+
+Source: [demo/agent-playground/internal/router/router.go](../../../demo/agent-playground/internal/router/router.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Tier` | `string` | `tier` | `` |  |
+| `Model` | `config.ModelRef` | `model` | `` |  |
+| `Reason` | `string` | `reason` | `` |  |
+| `Override` | `bool` | `override,omitempty` | `` |  |
+
+## demo/agent-playground/internal/tools.Article
+
+Source: [demo/agent-playground/internal/tools/kb.go](../../../demo/agent-playground/internal/tools/kb.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `ID` | `string` | `id` | `` |  |
+| `Title` | `string` | `title` | `` |  |
+| `Body` | `string` | `body` | `` |  |
+| `Tags` | `[]string` | `tags` | `` |  |
+
+## demo/agent-playground/internal/tools.Order
+
+Source: [demo/agent-playground/internal/tools/orders.go](../../../demo/agent-playground/internal/tools/orders.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `ID` | `string` | `id` | `` |  |
+| `Customer` | `string` | `customer` | `` |  |
+| `Item` | `string` | `item` | `` |  |
+| `Amount` | `float64` | `amount` | `` |  |
+| `Status` | `string` | `status` | `` |  |
+| `Charges` | `int` | `charges` | `` |  |
+| `Refunded` | `bool` | `refunded` | `` |  |
+| `RefundRef` | `string` | `refund_ref,omitempty` | `` |  |
+
+## demo/agent-playground/internal/tools.Info
+
+Source: [demo/agent-playground/internal/tools/tools.go](../../../demo/agent-playground/internal/tools/tools.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Name` | `string` | `name` | `` |  |
+| `Description` | `string` | `description` | `` |  |
+| `Parameters` | `map[string]any` | `parameters` | `` |  |
+| `RequiresApproval` | `bool` | `requires_approval` | `` |  |
+| `SideEffects` | `bool` | `side_effects` | `` |  |
+
+## demo/agent-playground/internal/trace.Event
+
+Source: [demo/agent-playground/internal/trace/trace.go](../../../demo/agent-playground/internal/trace/trace.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Time` | `time.Time` | `time` | `` |  |
+| `Name` | `string` | `name` | `` |  |
+| `Attrs` | `map[string]any` | `attrs,omitempty` | `` |  |
+
+## demo/agent-playground/internal/trace.Span
+
+Source: [demo/agent-playground/internal/trace/trace.go](../../../demo/agent-playground/internal/trace/trace.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `ID` | `string` | `id` | `` |  |
+| `ParentID` | `string` | `parent_id,omitempty` | `` |  |
+| `Name` | `string` | `name` | `` |  |
+| `Kind` | `string` | `kind` | `` |  |
+| `Start` | `time.Time` | `start` | `` |  |
+| `End` | `*time.Time` | `end,omitempty` | `` |  |
+| `Status` | `string` | `status` | `` |  |
+| `Error` | `string` | `error,omitempty` | `` |  |
+| `Attrs` | `map[string]any` | `attrs,omitempty` | `` |  |
+| `Events` | `[]Event` | `events,omitempty` | `` |  |
+
+## demo/agent-playground/internal/workflow.Decision
+
+Source: [demo/agent-playground/internal/workflow/reviews.go](../../../demo/agent-playground/internal/workflow/reviews.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Action` | `string` | `action` | `` |  |
+| `Comment` | `string` | `comment,omitempty` | `` |  |
+| `Reviewer` | `string` | `reviewer,omitempty` | `` |  |
+| `DecidedAt` | `time.Time` | `decided_at` | `` |  |
+| `Auto` | `bool` | `auto,omitempty` | `` |  |
+
+## demo/agent-playground/internal/workflow.ReviewItem
+
+Source: [demo/agent-playground/internal/workflow/reviews.go](../../../demo/agent-playground/internal/workflow/reviews.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `ID` | `string` | `id` | `` |  |
+| `RunID` | `string` | `run_id` | `` |  |
+| `Workflow` | `string` | `workflow` | `` |  |
+| `Kind` | `string` | `kind` | `` |  |
+| `Blocking` | `bool` | `blocking` | `` |  |
+| `Title` | `string` | `title` | `` |  |
+| `Agent` | `string` | `agent,omitempty` | `` |  |
+| `Content` | `string` | `content` | `` |  |
+| `Context` | `map[string]any` | `context,omitempty` | `` |  |
+| `Status` | `string` | `status` | `` |  |
+| `AllowedActions` | `[]string` | `allowed_actions` | `` |  |
+| `Decision` | `*Decision` | `decision,omitempty` | `` |  |
+| `CreatedAt` | `time.Time` | `created_at` | `` |  |
+| `Deadline` | `*time.Time` | `deadline,omitempty` | `` |  |
+
+## demo/agent-playground/internal/workflow.stateFile
+
+Source: [demo/agent-playground/internal/workflow/store.go](../../../demo/agent-playground/internal/workflow/store.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Version` | `int` | `version` | `` |  |
+| `SavedAt` | `time.Time` | `saved_at` | `` |  |
+| `Runs` | `[]*Run` | `runs` | `` |  |
+| `Traces` | `map[string][]trace.Span` | `traces` | `` |  |
+| `Reviews` | `[]ReviewItem` | `reviews` | `` |  |
+
+## demo/agent-playground/internal/workflow.RunError
+
+Source: [demo/agent-playground/internal/workflow/types.go](../../../demo/agent-playground/internal/workflow/types.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Code` | `string` | `code` | `` |  |
+| `Message` | `string` | `message` | `` |  |
+| `Step` | `string` | `step,omitempty` | `` |  |
+
+## demo/agent-playground/internal/workflow.RunOptions
+
+Source: [demo/agent-playground/internal/workflow/types.go](../../../demo/agent-playground/internal/workflow/types.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `ReviewMode` | `string` | `review_mode,omitempty` | `` | ReviewMode overrides defaults.review.mode ("manual" &#124; "auto"). |
+| `ReviewTimeoutMS` | `int` | `review_timeout_ms,omitempty` | `` | ReviewTimeoutMS overrides defaults.review.timeout_ms. |
+| `RunTimeoutMS` | `int` | `run_timeout_ms,omitempty` | `` | RunTimeoutMS overrides defaults.run_timeout_ms. |
+| `Retry` | `*retry.Policy` | `retry,omitempty` | `` | Retry overrides every agent's retry policy for this run. |
+| `Tiers` | `map[string]string` | `tiers,omitempty` | `` | Tiers pins agents to a tier for this run: {"summarizer": "llm"}. |
+| `Stream` | `bool` | `stream,omitempty` | `` | Stream asks streaming-capable agents to stream (forwarded to SSE clients). |
+
+## demo/agent-playground/internal/workflow.Step
+
+Source: [demo/agent-playground/internal/workflow/types.go](../../../demo/agent-playground/internal/workflow/types.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `ID` | `string` | `id` | `` |  |
+| `Name` | `string` | `name` | `` |  |
+| `Kind` | `string` | `kind` | `` |  |
+| `Status` | `string` | `status` | `` |  |
+| `Agent` | `string` | `agent,omitempty` | `` |  |
+| `Tier` | `string` | `tier,omitempty` | `` |  |
+| `Model` | `string` | `model,omitempty` | `` |  |
+| `Attempts` | `int` | `attempts,omitempty` | `` |  |
+| `Retries` | `int` | `retries,omitempty` | `` |  |
+| `Fallback` | `bool` | `fallback,omitempty` | `` |  |
+| `Escalated` | `bool` | `escalated,omitempty` | `` |  |
+| `CostUSD` | `float64` | `cost_usd,omitempty` | `` |  |
+| `StartedAt` | `time.Time` | `started_at` | `` |  |
+| `EndedAt` | `*time.Time` | `ended_at,omitempty` | `` |  |
+| `DurationMS` | `int64` | `duration_ms` | `` |  |
+| `Output` | `any` | `output,omitempty` | `` |  |
+| `Error` | `string` | `error,omitempty` | `` |  |
+| `Notes` | `[]string` | `notes,omitempty` | `` |  |
+
+## demo/agent-playground/internal/workflow.Stats
+
+Source: [demo/agent-playground/internal/workflow/types.go](../../../demo/agent-playground/internal/workflow/types.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `LLMCalls` | `int` | `llm_calls` | `` |  |
+| `Attempts` | `int` | `attempts` | `` |  |
+| `Retries` | `int` | `retries` | `` |  |
+| `Fallbacks` | `int` | `fallbacks` | `` |  |
+| `Escalations` | `int` | `escalations` | `` |  |
+| `ToolCalls` | `int` | `tool_calls` | `` |  |
+| `TokensIn` | `int` | `tokens_in` | `` |  |
+| `TokensOut` | `int` | `tokens_out` | `` |  |
+| `CostUSD` | `float64` | `cost_usd` | `` |  |
+| `SLMCalls` | `int` | `slm_calls` | `` |  |
+| `LLMTierCall` | `int` | `llm_tier_calls` | `` |  |
+
+## demo/agent-playground/internal/workflow.RunEvent
+
+Source: [demo/agent-playground/internal/workflow/types.go](../../../demo/agent-playground/internal/workflow/types.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Time` | `time.Time` | `time` | `` |  |
+| `Type` | `string` | `type` | `` |  |
+| `Data` | `map[string]any` | `data,omitempty` | `` |  |
+
+## demo/agent-playground/internal/workflow.Run
+
+Source: [demo/agent-playground/internal/workflow/types.go](../../../demo/agent-playground/internal/workflow/types.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `ID` | `string` | `id` | `` |  |
+| `Workflow` | `string` | `workflow` | `` |  |
+| `Status` | `Status` | `status` | `` |  |
+| `Phase` | `string` | `phase` | `` |  |
+| `CurrentStep` | `string` | `current_step,omitempty` | `` |  |
+| `Input` | `map[string]any` | `input` | `` |  |
+| `Options` | `RunOptions` | `options` | `` |  |
+| `Output` | `any` | `output,omitempty` | `` |  |
+| `Error` | `*RunError` | `error,omitempty` | `` |  |
+| `Steps` | `[]*Step` | `steps` | `` |  |
+| `ReviewIDs` | `[]string` | `review_ids` | `` |  |
+| `Stats` | `Stats` | `stats` | `` |  |
+| `Events` | `[]RunEvent` | `events,omitempty` | `` |  |
+| `CreatedAt` | `time.Time` | `created_at` | `` |  |
+| `UpdatedAt` | `time.Time` | `updated_at` | `` |  |
+| `HeartbeatAt` | `time.Time` | `heartbeat_at` | `` |  |
+| `Deadline` | `time.Time` | `deadline` | `` |  |
+| `FinishedAt` | `*time.Time` | `finished_at,omitempty` | `` |  |
+| `DurationMS` | `int64` | `duration_ms` | `` |  |
+
+## demo/agent-playground/internal/workflow.Info
+
+Source: [demo/agent-playground/internal/workflow/types.go](../../../demo/agent-playground/internal/workflow/types.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Name` | `string` | `name` | `` |  |
+| `Title` | `string` | `title` | `` |  |
+| `Summary` | `string` | `summary` | `` |  |
+| `Patterns` | `[]string` | `patterns` | `` |  |
+| `Agents` | `[]string` | `agents` | `` |  |
+| `InputSchema` | `map[string]any` | `input_schema` | `` |  |
+| `Examples` | `[]Example` | `examples` | `` |  |
+| `Hidden` | `bool` | `hidden,omitempty` | `` |  |
+
+## demo/agent-playground/internal/workflow.Example
+
+Source: [demo/agent-playground/internal/workflow/types.go](../../../demo/agent-playground/internal/workflow/types.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Name` | `string` | `name` | `` |  |
+| `Description` | `string` | `description` | `` |  |
+| `Input` | `map[string]any` | `input` | `` |  |
+| `Options` | `*RunOptions` | `options,omitempty` | `` |  |
+
+## demo/agent-playground/internal/workflows.Proposal
+
+Source: [demo/agent-playground/internal/workflows/decision_review.go](../../../demo/agent-playground/internal/workflows/decision_review.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Decision` | `string` | `decision` | `` |  |
+| `Confidence` | `float64` | `confidence` | `` |  |
+| `Rationale` | `string` | `rationale` | `` |  |
+| `Risks` | `[]string` | `risks` | `` |  |
+
+## demo/agent-playground/internal/workflows.Arbitration
+
+Source: [demo/agent-playground/internal/workflows/decision_review.go](../../../demo/agent-playground/internal/workflows/decision_review.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Decision` | `string` | `decision` | `` |  |
+| `Chosen` | `string` | `chosen` | `` |  |
+| `Confidence` | `float64` | `confidence` | `` |  |
+| `Rationale` | `string` | `rationale` | `` |  |
+
+## demo/agent-playground/internal/workflows.Plan
+
+Source: [demo/agent-playground/internal/workflows/research_brief.go](../../../demo/agent-playground/internal/workflows/research_brief.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Topic` | `string` | `topic` | `` |  |
+| `Objective` | `string` | `objective` | `` |  |
+| `Steps` | `[]PlanStep` | `steps` | `` |  |
+| `Risks` | `[]string` | `risks` | `` |  |
+
+## demo/agent-playground/internal/workflows.PlanStep
+
+Source: [demo/agent-playground/internal/workflows/research_brief.go](../../../demo/agent-playground/internal/workflows/research_brief.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `ID` | `int` | `id` | `` |  |
+| `Agent` | `string` | `agent` | `` |  |
+| `Goal` | `string` | `goal` | `` |  |
+
+## demo/agent-playground/internal/workflows.Verdict
+
+Source: [demo/agent-playground/internal/workflows/research_brief.go](../../../demo/agent-playground/internal/workflows/research_brief.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Verdict` | `string` | `verdict` | `` |  |
+| `Confidence` | `float64` | `confidence` | `` |  |
+| `Issues` | `[]string` | `issues` | `` |  |
+
+## demo/agent-playground/internal/workflows.DrillCase
+
+Source: [demo/agent-playground/internal/workflows/resilience_drill.go](../../../demo/agent-playground/internal/workflows/resilience_drill.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Name` | `string` | `name` | `` |  |
+| `Agent` | `string` | `agent` | `` |  |
+| `Fault` | `string` | `fault` | `` |  |
+| `Pattern` | `string` | `pattern` | `` |  |
+| `Expected` | `string` | `expected` | `` |  |
+
+## demo/agent-playground/internal/workflows.DrillRow
+
+Source: [demo/agent-playground/internal/workflows/resilience_drill.go](../../../demo/agent-playground/internal/workflows/resilience_drill.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Case` | `string` | `case` | `` |  |
+| `Fault` | `string` | `fault` | `` |  |
+| `Pattern` | `string` | `pattern` | `` |  |
+| `Expected` | `string` | `expected` | `` |  |
+| `Observed` | `string` | `observed` | `` |  |
+| `Passed` | `bool` | `passed` | `` |  |
+| `Attempts` | `int` | `attempts` | `` |  |
+| `Retries` | `int` | `retries` | `` |  |
+| `Fallback` | `bool` | `fallback_used` | `` |  |
+| `Model` | `string` | `model,omitempty` | `` |  |
+| `LatencyMS` | `int64` | `latency_ms` | `` |  |
+| `Output` | `string` | `output,omitempty` | `` |  |
+| `Error` | `string` | `error,omitempty` | `` |  |
+| `FailedCleanly` | `bool` | `failed_cleanly,omitempty` | `` |  |
+
+## demo/agent-playground/internal/workflows.Classification
+
+Source: [demo/agent-playground/internal/workflows/support_triage.go](../../../demo/agent-playground/internal/workflows/support_triage.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Category` | `string` | `category` | `` |  |
+| `Confidence` | `float64` | `confidence` | `` |  |
+| `Urgency` | `string` | `urgency` | `` |  |
+| `Reason` | `string` | `reason,omitempty` | `` |  |
+
 ## internal/a2a.rpcRequest
 
-Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L39).
+Source: [internal/a2a/server.go](../../../internal/a2a/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -15,7 +971,7 @@ Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L39).
 
 ## internal/a2a.rpcResponse
 
-Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L46).
+Source: [internal/a2a/server.go](../../../internal/a2a/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -26,7 +982,7 @@ Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L46).
 
 ## internal/a2a.rpcError
 
-Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L56).
+Source: [internal/a2a/server.go](../../../internal/a2a/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -36,7 +992,7 @@ Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L56).
 
 ## internal/a2a.Part
 
-Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L67).
+Source: [internal/a2a/server.go](../../../internal/a2a/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -47,7 +1003,7 @@ Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L67).
 
 ## internal/a2a.FilePart
 
-Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L76).
+Source: [internal/a2a/server.go](../../../internal/a2a/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -58,7 +1014,7 @@ Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L76).
 
 ## internal/a2a.Message
 
-Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L84).
+Source: [internal/a2a/server.go](../../../internal/a2a/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -71,7 +1027,7 @@ Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L84).
 
 ## internal/a2a.Artifact
 
-Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L94).
+Source: [internal/a2a/server.go](../../../internal/a2a/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -81,7 +1037,7 @@ Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L94).
 
 ## internal/a2a.TaskStatus
 
-Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L101).
+Source: [internal/a2a/server.go](../../../internal/a2a/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -91,7 +1047,7 @@ Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L101).
 
 ## internal/a2a.Task
 
-Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L108).
+Source: [internal/a2a/server.go](../../../internal/a2a/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -104,7 +1060,7 @@ Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L108).
 
 ## internal/a2a.statusUpdateEvent
 
-Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L120).
+Source: [internal/a2a/server.go](../../../internal/a2a/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -116,7 +1072,7 @@ Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L120).
 
 ## internal/a2a.artifactUpdateEvent
 
-Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L128).
+Source: [internal/a2a/server.go](../../../internal/a2a/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -129,7 +1085,7 @@ Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L128).
 
 ## internal/a2a.messageSendParams
 
-Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L278).
+Source: [internal/a2a/server.go](../../../internal/a2a/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -137,7 +1093,7 @@ Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L278).
 
 ## internal/a2a.taskIDParams
 
-Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L393).
+Source: [internal/a2a/server.go](../../../internal/a2a/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -145,7 +1101,7 @@ Source: [internal/a2a/server.go](../../../internal/a2a/server.go#L393).
 
 ## internal/adapter.AnthropicRequest
 
-Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L20).
+Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -160,7 +1116,7 @@ Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L
 
 ## internal/adapter.AnthropicThinkingReq
 
-Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L42).
+Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -169,7 +1125,7 @@ Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L
 
 ## internal/adapter.AnthropicMessage
 
-Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L48).
+Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -178,7 +1134,7 @@ Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L
 
 ## internal/adapter.AnthropicTool
 
-Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L54).
+Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -189,7 +1145,7 @@ Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L
 
 ## internal/adapter.AnthropicResponse
 
-Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L66).
+Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -204,7 +1160,7 @@ Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L
 
 ## internal/adapter.AnthropicContent
 
-Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L78).
+Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -218,7 +1174,7 @@ Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L
 
 ## internal/adapter.AnthropicUsage
 
-Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L97).
+Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -229,7 +1185,7 @@ Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L
 
 ## internal/adapter.anthropicErrorEnvelope
 
-Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L735).
+Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -238,7 +1194,7 @@ Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L
 
 ## internal/adapter.anthropicErrorBody
 
-Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L740).
+Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -247,7 +1203,7 @@ Source: [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go#L
 
 ## internal/adapter.AnthropicBatch
 
-Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthropic_batches.go#L49).
+Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthropic_batches.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -264,7 +1220,7 @@ Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthro
 
 ## internal/adapter.AnthropicBatchRequestCounts
 
-Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthropic_batches.go#L64).
+Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthropic_batches.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -276,7 +1232,7 @@ Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthro
 
 ## internal/adapter.createAnthropicBatchRequest
 
-Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthropic_batches.go#L73).
+Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthropic_batches.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -284,7 +1240,7 @@ Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthro
 
 ## internal/adapter.anthropicBatchRequestItem
 
-Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthropic_batches.go#L79).
+Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthropic_batches.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -293,7 +1249,7 @@ Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthro
 
 ## internal/adapter.anthropicBatchResultLine
 
-Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthropic_batches.go#L85).
+Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthropic_batches.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -302,7 +1258,7 @@ Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthro
 
 ## internal/adapter.anthropicBatchResult
 
-Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthropic_batches.go#L93).
+Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthropic_batches.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -312,7 +1268,7 @@ Source: [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthro
 
 ## internal/adapter.Batch
 
-Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go#L54).
+Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -337,7 +1293,7 @@ Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go#L54).
 
 ## internal/adapter.BatchRequestCounts
 
-Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go#L76).
+Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -347,7 +1303,7 @@ Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go#L76).
 
 ## internal/adapter.batchInputLine
 
-Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go#L83).
+Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -358,7 +1314,7 @@ Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go#L83).
 
 ## internal/adapter.batchOutputLine
 
-Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go#L94).
+Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -369,7 +1325,7 @@ Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go#L94).
 
 ## internal/adapter.batchOutputResp
 
-Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go#L101).
+Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -379,7 +1335,7 @@ Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go#L101)
 
 ## internal/adapter.batchOutputError
 
-Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go#L107).
+Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -388,7 +1344,7 @@ Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go#L107)
 
 ## internal/adapter.createBatchRequest
 
-Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go#L113).
+Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -399,7 +1355,7 @@ Source: [internal/adapter/batches.go](../../../internal/adapter/batches.go#L113)
 
 ## internal/adapter.BedrockConverseRequest
 
-Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L27).
+Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -409,7 +1365,7 @@ Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L27).
 
 ## internal/adapter.BedrockMessage
 
-Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L33).
+Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -418,7 +1374,7 @@ Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L33).
 
 ## internal/adapter.BedrockContentBlock
 
-Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L38).
+Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -429,7 +1385,7 @@ Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L38).
 
 ## internal/adapter.BedrockImageBlock
 
-Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L45).
+Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -438,7 +1394,7 @@ Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L45).
 
 ## internal/adapter.BedrockToolUse
 
-Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L50).
+Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -448,7 +1404,7 @@ Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L50).
 
 ## internal/adapter.BedrockToolResult
 
-Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L56).
+Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -458,7 +1414,7 @@ Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L56).
 
 ## internal/adapter.BedrockToolConfig
 
-Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L62).
+Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -466,7 +1422,7 @@ Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L62).
 
 ## internal/adapter.BedrockTool
 
-Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L66).
+Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -474,7 +1430,7 @@ Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L66).
 
 ## internal/adapter.BedrockToolSpec
 
-Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L70).
+Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -484,7 +1440,7 @@ Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L70).
 
 ## internal/adapter.BedrockInputSchema
 
-Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L76).
+Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -492,7 +1448,7 @@ Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L76).
 
 ## internal/adapter.BedrockConverseResponse
 
-Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L80).
+Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -503,7 +1459,7 @@ Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L80).
 
 ## internal/adapter.BedrockOutput
 
-Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L87).
+Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -511,7 +1467,7 @@ Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L87).
 
 ## internal/adapter.BedrockUsage
 
-Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L90).
+Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -521,7 +1477,7 @@ Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L90).
 
 ## internal/adapter.BedrockMetrics
 
-Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L95).
+Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -529,7 +1485,7 @@ Source: [internal/adapter/bedrock.go](../../../internal/adapter/bedrock.go#L95).
 
 ## internal/adapter.chromaWrite
 
-Source: [internal/adapter/chroma.go](../../../internal/adapter/chroma.go#L38).
+Source: [internal/adapter/chroma.go](../../../internal/adapter/chroma.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -541,7 +1497,7 @@ Source: [internal/adapter/chroma.go](../../../internal/adapter/chroma.go#L38).
 
 ## internal/adapter.chromaGet
 
-Source: [internal/adapter/chroma.go](../../../internal/adapter/chroma.go#L45).
+Source: [internal/adapter/chroma.go](../../../internal/adapter/chroma.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -553,7 +1509,7 @@ Source: [internal/adapter/chroma.go](../../../internal/adapter/chroma.go#L45).
 
 ## internal/adapter.chromaQuery
 
-Source: [internal/adapter/chroma.go](../../../internal/adapter/chroma.go#L52).
+Source: [internal/adapter/chroma.go](../../../internal/adapter/chroma.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -564,7 +1520,7 @@ Source: [internal/adapter/chroma.go](../../../internal/adapter/chroma.go#L52).
 
 ## internal/adapter.chromaCreate
 
-Source: [internal/adapter/chroma.go](../../../internal/adapter/chroma.go#L58).
+Source: [internal/adapter/chroma.go](../../../internal/adapter/chroma.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -575,7 +1531,7 @@ Source: [internal/adapter/chroma.go](../../../internal/adapter/chroma.go#L58).
 
 ## internal/adapter.cohereRerankRequest
 
-Source: [internal/adapter/cohere_rerank.go](../../../internal/adapter/cohere_rerank.go#L24).
+Source: [internal/adapter/cohere_rerank.go](../../../internal/adapter/cohere_rerank.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -586,7 +1542,7 @@ Source: [internal/adapter/cohere_rerank.go](../../../internal/adapter/cohere_rer
 
 ## internal/adapter.cohereRerankResult
 
-Source: [internal/adapter/cohere_rerank.go](../../../internal/adapter/cohere_rerank.go#L30).
+Source: [internal/adapter/cohere_rerank.go](../../../internal/adapter/cohere_rerank.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -595,7 +1551,7 @@ Source: [internal/adapter/cohere_rerank.go](../../../internal/adapter/cohere_rer
 
 ## internal/adapter.Conversation
 
-Source: [internal/adapter/conversations.go](../../../internal/adapter/conversations.go#L41).
+Source: [internal/adapter/conversations.go](../../../internal/adapter/conversations.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -606,7 +1562,7 @@ Source: [internal/adapter/conversations.go](../../../internal/adapter/conversati
 
 ## internal/adapter.conversationItem
 
-Source: [internal/adapter/conversations.go](../../../internal/adapter/conversations.go#L54).
+Source: [internal/adapter/conversations.go](../../../internal/adapter/conversations.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -624,7 +1580,7 @@ Source: [internal/adapter/conversations.go](../../../internal/adapter/conversati
 
 ## internal/adapter.createConversationRequest
 
-Source: [internal/adapter/conversations.go](../../../internal/adapter/conversations.go#L70).
+Source: [internal/adapter/conversations.go](../../../internal/adapter/conversations.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -633,7 +1589,7 @@ Source: [internal/adapter/conversations.go](../../../internal/adapter/conversati
 
 ## internal/adapter.updateConversationRequest
 
-Source: [internal/adapter/conversations.go](../../../internal/adapter/conversations.go#L79).
+Source: [internal/adapter/conversations.go](../../../internal/adapter/conversations.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -641,7 +1597,7 @@ Source: [internal/adapter/conversations.go](../../../internal/adapter/conversati
 
 ## internal/adapter.createItemsRequest
 
-Source: [internal/adapter/conversations.go](../../../internal/adapter/conversations.go#L84).
+Source: [internal/adapter/conversations.go](../../../internal/adapter/conversations.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -649,7 +1605,7 @@ Source: [internal/adapter/conversations.go](../../../internal/adapter/conversati
 
 ## internal/adapter.EmbeddingsRequest
 
-Source: [internal/adapter/embeddings.go](../../../internal/adapter/embeddings.go#L28).
+Source: [internal/adapter/embeddings.go](../../../internal/adapter/embeddings.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -661,7 +1617,7 @@ Source: [internal/adapter/embeddings.go](../../../internal/adapter/embeddings.go
 
 ## internal/adapter.EmbeddingsResponse
 
-Source: [internal/adapter/embeddings.go](../../../internal/adapter/embeddings.go#L37).
+Source: [internal/adapter/embeddings.go](../../../internal/adapter/embeddings.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -672,7 +1628,7 @@ Source: [internal/adapter/embeddings.go](../../../internal/adapter/embeddings.go
 
 ## internal/adapter.EmbeddingData
 
-Source: [internal/adapter/embeddings.go](../../../internal/adapter/embeddings.go#L47).
+Source: [internal/adapter/embeddings.go](../../../internal/adapter/embeddings.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -682,7 +1638,7 @@ Source: [internal/adapter/embeddings.go](../../../internal/adapter/embeddings.go
 
 ## internal/adapter.EmbeddingsUsage
 
-Source: [internal/adapter/embeddings.go](../../../internal/adapter/embeddings.go#L55).
+Source: [internal/adapter/embeddings.go](../../../internal/adapter/embeddings.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -691,7 +1647,7 @@ Source: [internal/adapter/embeddings.go](../../../internal/adapter/embeddings.go
 
 ## internal/adapter.fileObject
 
-Source: [internal/adapter/files.go](../../../internal/adapter/files.go#L140).
+Source: [internal/adapter/files.go](../../../internal/adapter/files.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -705,7 +1661,7 @@ Source: [internal/adapter/files.go](../../../internal/adapter/files.go#L140).
 
 ## internal/adapter.GeminiRequest
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L20).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -717,7 +1673,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L20).
 
 ## internal/adapter.GeminiToolConfig
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L33).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -725,7 +1681,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L33).
 
 ## internal/adapter.GeminiFunctionCallingConfig
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L39).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -734,7 +1690,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L39).
 
 ## internal/adapter.GeminiContent
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L46).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -743,7 +1699,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L46).
 
 ## internal/adapter.GeminiPart
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L54).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -755,7 +1711,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L54).
 
 ## internal/adapter.GeminiInlineData
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L65).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -764,7 +1720,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L65).
 
 ## internal/adapter.GeminiFileData
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L71).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -773,7 +1729,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L71).
 
 ## internal/adapter.GeminiFunctionResponse
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L97).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -782,7 +1738,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L97).
 
 ## internal/adapter.GeminiToolDeclaration
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L103).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -790,7 +1746,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L103).
 
 ## internal/adapter.GeminiFunctionDecl
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L108).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -800,7 +1756,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L108).
 
 ## internal/adapter.GeminiFunctionCall
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L117).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -809,7 +1765,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L117).
 
 ## internal/adapter.GeminiResponse
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L125).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -819,7 +1775,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L125).
 
 ## internal/adapter.GeminiCandidate
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L132).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -829,7 +1785,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L132).
 
 ## internal/adapter.GeminiUsageMetadata
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L139).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -839,7 +1795,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L139).
 
 ## internal/adapter.geminiError
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L447).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -847,7 +1803,7 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L447).
 
 ## internal/adapter.geminiErrorBody
 
-Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L451).
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -855,9 +1811,18 @@ Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go#L451).
 | `Message` | `string` | `message` | `` |  |
 | `Status` | `string` | `status` | `` |  |
 
+## internal/adapter.geminiCountTokensRequest
+
+Source: [internal/adapter/gemini.go](../../../internal/adapter/gemini.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Contents` | `[]GeminiContent` | `contents` | `` |  |
+| `GenerateContentRequest` | `*GeminiRequest` | `generateContentRequest,omitempty` | `` |  |
+
 ## internal/adapter.ModerationsRequest
 
-Source: [internal/adapter/moderations.go](../../../internal/adapter/moderations.go#L72).
+Source: [internal/adapter/moderations.go](../../../internal/adapter/moderations.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -866,7 +1831,7 @@ Source: [internal/adapter/moderations.go](../../../internal/adapter/moderations.
 
 ## internal/adapter.ModerationsResponse
 
-Source: [internal/adapter/moderations.go](../../../internal/adapter/moderations.go#L78).
+Source: [internal/adapter/moderations.go](../../../internal/adapter/moderations.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -876,7 +1841,7 @@ Source: [internal/adapter/moderations.go](../../../internal/adapter/moderations.
 
 ## internal/adapter.ModerationResult
 
-Source: [internal/adapter/moderations.go](../../../internal/adapter/moderations.go#L88).
+Source: [internal/adapter/moderations.go](../../../internal/adapter/moderations.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -887,7 +1852,7 @@ Source: [internal/adapter/moderations.go](../../../internal/adapter/moderations.
 
 ## internal/adapter.moderationInputPart
 
-Source: [internal/adapter/moderations.go](../../../internal/adapter/moderations.go#L167).
+Source: [internal/adapter/moderations.go](../../../internal/adapter/moderations.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -896,7 +1861,7 @@ Source: [internal/adapter/moderations.go](../../../internal/adapter/moderations.
 
 ## internal/adapter.OllamaChatRequest
 
-Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go#L26).
+Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -907,7 +1872,7 @@ Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go#L26).
 
 ## internal/adapter.OllamaMessage
 
-Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go#L33).
+Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -919,7 +1884,7 @@ Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go#L33).
 
 ## internal/adapter.OllamaToolCall
 
-Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go#L41).
+Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -927,7 +1892,7 @@ Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go#L41).
 
 ## internal/adapter.OllamaFunctionCall
 
-Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go#L45).
+Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -937,7 +1902,7 @@ Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go#L45).
 
 ## internal/adapter.OllamaChatResponse
 
-Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go#L51).
+Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -955,7 +1920,7 @@ Source: [internal/adapter/ollama.go](../../../internal/adapter/ollama.go#L51).
 
 ## internal/adapter.ChatCompletionRequest
 
-Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L20).
+Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -972,7 +1937,7 @@ Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L20).
 
 ## internal/adapter.StreamOptions
 
-Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L38).
+Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -980,7 +1945,7 @@ Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L38).
 
 ## internal/adapter.OpenAIMessage
 
-Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L43).
+Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -991,7 +1956,7 @@ Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L43).
 
 ## internal/adapter.OpenAITool
 
-Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L51).
+Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1000,7 +1965,7 @@ Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L51).
 
 ## internal/adapter.OpenAIFunction
 
-Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L57).
+Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1011,7 +1976,7 @@ Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L57).
 
 ## internal/adapter.OpenAIToolCall
 
-Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L67).
+Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1021,7 +1986,7 @@ Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L67).
 
 ## internal/adapter.OpenAIFunctionCall
 
-Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L74).
+Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1030,7 +1995,7 @@ Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L74).
 
 ## internal/adapter.ChatCompletionResponse
 
-Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L82).
+Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1043,7 +2008,7 @@ Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L82).
 
 ## internal/adapter.ChatCompletionChoice
 
-Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L92).
+Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1053,7 +2018,7 @@ Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L92).
 
 ## internal/adapter.OpenAIResponseMessage
 
-Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L99).
+Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1064,7 +2029,7 @@ Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L99).
 
 ## internal/adapter.OpenAIUsage
 
-Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L109).
+Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1074,7 +2039,7 @@ Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L109).
 
 ## internal/adapter.openAIError
 
-Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L529).
+Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1082,7 +2047,7 @@ Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L529).
 
 ## internal/adapter.openAIErrorBody
 
-Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L533).
+Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1093,7 +2058,7 @@ Source: [internal/adapter/openai.go](../../../internal/adapter/openai.go#L533).
 
 ## internal/adapter.pineconeVector
 
-Source: [internal/adapter/pinecone.go](../../../internal/adapter/pinecone.go#L36).
+Source: [internal/adapter/pinecone.go](../../../internal/adapter/pinecone.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1103,7 +2068,7 @@ Source: [internal/adapter/pinecone.go](../../../internal/adapter/pinecone.go#L36
 
 ## internal/adapter.pineconeUpsertRequest
 
-Source: [internal/adapter/pinecone.go](../../../internal/adapter/pinecone.go#L41).
+Source: [internal/adapter/pinecone.go](../../../internal/adapter/pinecone.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1112,7 +2077,7 @@ Source: [internal/adapter/pinecone.go](../../../internal/adapter/pinecone.go#L41
 
 ## internal/adapter.pineconeQueryRequest
 
-Source: [internal/adapter/pinecone.go](../../../internal/adapter/pinecone.go#L45).
+Source: [internal/adapter/pinecone.go](../../../internal/adapter/pinecone.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1125,7 +2090,7 @@ Source: [internal/adapter/pinecone.go](../../../internal/adapter/pinecone.go#L45
 
 ## internal/adapter.pineconeDeleteRequest
 
-Source: [internal/adapter/pinecone.go](../../../internal/adapter/pinecone.go#L53).
+Source: [internal/adapter/pinecone.go](../../../internal/adapter/pinecone.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1135,7 +2100,7 @@ Source: [internal/adapter/pinecone.go](../../../internal/adapter/pinecone.go#L53
 
 ## internal/adapter.qdrantVectorsConfig
 
-Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go#L43).
+Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1144,7 +2109,7 @@ Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go#L43).
 
 ## internal/adapter.qdrantCreateRequest
 
-Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go#L48).
+Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1152,7 +2117,7 @@ Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go#L48).
 
 ## internal/adapter.qdrantPoint
 
-Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go#L52).
+Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1162,7 +2127,7 @@ Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go#L52).
 
 ## internal/adapter.qdrantPointsRequest
 
-Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go#L58).
+Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1170,7 +2135,7 @@ Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go#L58).
 
 ## internal/adapter.qdrantIDsRequest
 
-Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go#L62).
+Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1178,7 +2143,7 @@ Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go#L62).
 
 ## internal/adapter.qdrantSearchRequest
 
-Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go#L66).
+Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1190,7 +2155,7 @@ Source: [internal/adapter/qdrant.go](../../../internal/adapter/qdrant.go#L66).
 
 ## internal/adapter.ResponsesRequest
 
-Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L31).
+Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1214,7 +2179,7 @@ Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L
 
 ## internal/adapter.responsesInputItem
 
-Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L61).
+Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1228,7 +2193,7 @@ Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L
 
 ## internal/adapter.ResponsesResponse
 
-Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L76).
+Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1259,7 +2224,7 @@ Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L
 
 ## internal/adapter.ResponsesUsage
 
-Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L108).
+Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1271,7 +2236,7 @@ Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L
 
 ## internal/adapter.responsesInputTokenDetail
 
-Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L116).
+Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1279,7 +2244,7 @@ Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L
 
 ## internal/adapter.responsesOutputTokenDetail
 
-Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L120).
+Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1287,7 +2252,7 @@ Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L
 
 ## internal/adapter.responseMessageItem
 
-Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L126).
+Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1299,7 +2264,7 @@ Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L
 
 ## internal/adapter.responseOutputText
 
-Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L135).
+Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1309,7 +2274,7 @@ Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L
 
 ## internal/adapter.responseRefusalPart
 
-Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L142).
+Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1318,7 +2283,7 @@ Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L
 
 ## internal/adapter.responseFunctionCallItem
 
-Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L148).
+Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1331,7 +2296,7 @@ Source: [internal/adapter/responses.go](../../../internal/adapter/responses.go#L
 
 ## internal/adapter.ResponseFormat
 
-Source: [internal/adapter/structured_output.go](../../../internal/adapter/structured_output.go#L16).
+Source: [internal/adapter/structured_output.go](../../../internal/adapter/structured_output.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1340,7 +2305,7 @@ Source: [internal/adapter/structured_output.go](../../../internal/adapter/struct
 
 ## internal/adapter.ResponseFormatJSON
 
-Source: [internal/adapter/structured_output.go](../../../internal/adapter/structured_output.go#L22).
+Source: [internal/adapter/structured_output.go](../../../internal/adapter/structured_output.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1350,7 +2315,7 @@ Source: [internal/adapter/structured_output.go](../../../internal/adapter/struct
 
 ## internal/adapter.tavilySearchRequest
 
-Source: [internal/adapter/tavily_search.go](../../../internal/adapter/tavily_search.go#L59).
+Source: [internal/adapter/tavily_search.go](../../../internal/adapter/tavily_search.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1368,7 +2333,7 @@ Source: [internal/adapter/tavily_search.go](../../../internal/adapter/tavily_sea
 
 ## internal/audit.Actor
 
-Source: [internal/audit/types.go](../../../internal/audit/types.go#L78).
+Source: [internal/audit/types.go](../../../internal/audit/types.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1380,7 +2345,7 @@ Source: [internal/audit/types.go](../../../internal/audit/types.go#L78).
 
 ## internal/audit.Event
 
-Source: [internal/audit/types.go](../../../internal/audit/types.go#L93).
+Source: [internal/audit/types.go](../../../internal/audit/types.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1393,7 +2358,7 @@ Source: [internal/audit/types.go](../../../internal/audit/types.go#L93).
 
 ## internal/config.ValidateReport
 
-Source: [internal/config/validate_bytes.go](../../../internal/config/validate_bytes.go#L19).
+Source: [internal/config/validate_bytes.go](../../../internal/config/validate_bytes.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1403,7 +2368,7 @@ Source: [internal/config/validate_bytes.go](../../../internal/config/validate_by
 
 ## internal/config.ValidationError
 
-Source: [internal/config/validator.go](../../../internal/config/validator.go#L21).
+Source: [internal/config/validator.go](../../../internal/config/validator.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1416,7 +2381,7 @@ Source: [internal/config/validator.go](../../../internal/config/validator.go#L21
 
 ## internal/contract.Contract
 
-Source: [internal/contract/contract.go](../../../internal/contract/contract.go#L20).
+Source: [internal/contract/contract.go](../../../internal/contract/contract.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1429,7 +2394,7 @@ Source: [internal/contract/contract.go](../../../internal/contract/contract.go#L
 
 ## internal/contract.ToolContract
 
-Source: [internal/contract/contract.go](../../../internal/contract/contract.go#L35).
+Source: [internal/contract/contract.go](../../../internal/contract/contract.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1439,7 +2404,7 @@ Source: [internal/contract/contract.go](../../../internal/contract/contract.go#L
 
 ## internal/contract.StreamContract
 
-Source: [internal/contract/contract.go](../../../internal/contract/contract.go#L42).
+Source: [internal/contract/contract.go](../../../internal/contract/contract.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1447,7 +2412,7 @@ Source: [internal/contract/contract.go](../../../internal/contract/contract.go#L
 
 ## internal/contract.Change
 
-Source: [internal/contract/contract.go](../../../internal/contract/contract.go#L122).
+Source: [internal/contract/contract.go](../../../internal/contract/contract.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1457,7 +2422,7 @@ Source: [internal/contract/contract.go](../../../internal/contract/contract.go#L
 
 ## internal/conversion.aimockDocument
 
-Source: [internal/conversion/aimock.go](../../../internal/conversion/aimock.go#L30).
+Source: [internal/conversion/aimock.go](../../../internal/conversion/aimock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1465,7 +2430,7 @@ Source: [internal/conversion/aimock.go](../../../internal/conversion/aimock.go#L
 
 ## internal/conversion.aimockFixture
 
-Source: [internal/conversion/aimock.go](../../../internal/conversion/aimock.go#L34).
+Source: [internal/conversion/aimock.go](../../../internal/conversion/aimock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1474,7 +2439,7 @@ Source: [internal/conversion/aimock.go](../../../internal/conversion/aimock.go#L
 
 ## internal/conversion.aimockResponse
 
-Source: [internal/conversion/aimock.go](../../../internal/conversion/aimock.go#L39).
+Source: [internal/conversion/aimock.go](../../../internal/conversion/aimock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1485,7 +2450,7 @@ Source: [internal/conversion/aimock.go](../../../internal/conversion/aimock.go#L
 
 ## internal/conversion.aimockToolCall
 
-Source: [internal/conversion/aimock.go](../../../internal/conversion/aimock.go#L46).
+Source: [internal/conversion/aimock.go](../../../internal/conversion/aimock.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1494,7 +2459,7 @@ Source: [internal/conversion/aimock.go](../../../internal/conversion/aimock.go#L
 
 ## internal/drift.Baseline
 
-Source: [internal/drift/baseline.go](../../../internal/drift/baseline.go#L13).
+Source: [internal/drift/baseline.go](../../../internal/drift/baseline.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1510,7 +2475,7 @@ Source: [internal/drift/baseline.go](../../../internal/drift/baseline.go#L13).
 
 ## internal/drift.BaselineReference
 
-Source: [internal/drift/baseline.go](../../../internal/drift/baseline.go#L25).
+Source: [internal/drift/baseline.go](../../../internal/drift/baseline.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1519,7 +2484,7 @@ Source: [internal/drift/baseline.go](../../../internal/drift/baseline.go#L25).
 
 ## internal/drift.Shape
 
-Source: [internal/drift/drift.go](../../../internal/drift/drift.go#L77).
+Source: [internal/drift/drift.go](../../../internal/drift/drift.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1528,7 +2493,7 @@ Source: [internal/drift/drift.go](../../../internal/drift/drift.go#L77).
 
 ## internal/drift.Finding
 
-Source: [internal/drift/drift.go](../../../internal/drift/drift.go#L82).
+Source: [internal/drift/drift.go](../../../internal/drift/drift.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1546,7 +2511,7 @@ Source: [internal/drift/drift.go](../../../internal/drift/drift.go#L82).
 
 ## internal/drift.Report
 
-Source: [internal/drift/drift.go](../../../internal/drift/drift.go#L96).
+Source: [internal/drift/drift.go](../../../internal/drift/drift.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1559,7 +2524,7 @@ Source: [internal/drift/drift.go](../../../internal/drift/drift.go#L96).
 
 ## internal/drift.ErrorCase
 
-Source: [internal/drift/errors.go](../../../internal/drift/errors.go#L11).
+Source: [internal/drift/errors.go](../../../internal/drift/errors.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1569,7 +2534,7 @@ Source: [internal/drift/errors.go](../../../internal/drift/errors.go#L11).
 
 ## internal/drift.Exception
 
-Source: [internal/drift/exceptions.go](../../../internal/drift/exceptions.go#L14).
+Source: [internal/drift/exceptions.go](../../../internal/drift/exceptions.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1581,7 +2546,7 @@ Source: [internal/drift/exceptions.go](../../../internal/drift/exceptions.go#L14
 
 ## internal/drift.exceptionFile
 
-Source: [internal/drift/exceptions.go](../../../internal/drift/exceptions.go#L22).
+Source: [internal/drift/exceptions.go](../../../internal/drift/exceptions.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1590,7 +2555,7 @@ Source: [internal/drift/exceptions.go](../../../internal/drift/exceptions.go#L22
 
 ## internal/engine.InboundRequest
 
-Source: [internal/engine/engine.go](../../../internal/engine/engine.go#L24).
+Source: [internal/engine/engine.go](../../../internal/engine/engine.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1602,10 +2567,12 @@ Source: [internal/engine/engine.go](../../../internal/engine/engine.go#L24).
 | `ToolChoice` | `ToolChoice` | `tool_choice,omitzero` | `` | ToolChoice is the provider-neutral tool_choice contract, populated by each adapter from its wire spelling (round-11 widened round-9's none-only flag). None is always honored (R9-5); Required/Name/ AllowedNames/ParallelDisabled are enforced only under the strict-tools knob (see StrictToolsFor). |
 | `RequestToolNames` | `[]string` | `request_tool_names,omitempty` | `` | RequestToolNames are the tool/function names the REQUEST declared — what a real API validates a named tool_choice against (round-11). |
 | `StrictFunctions` | `[]StrictFunction` | `strict_functions,omitempty` | `` | StrictFunctions are the request's function tools declared with strict:true. The real API validates their schemas against the structured-outputs subset at request time; the schemas dimension of the strict-tools knob mirrors that (round-11 R9-16b). |
+| `WireProtocol` | `string` | `wire_protocol,omitempty` | `` | WireProtocol is the API the request arrived on (an adapter Protocol* constant). Agents are routed by model on every surface, so it can differ from the agent's declared spec.protocol; wire-specific rules such as the forced-call finish_reason key on this, not the agent (2026-10-06 review E-07). Empty falls back to spec.protocol. |
+| `PriorTurns` | `int` | `prior_turns,omitempty` | `` | PriorTurns seeds turn numbering for a request that carries its own history but no session id (a Responses previous_response_id chain or a conversation): the throwaway session starts at this many completed turns, so turn_number scenarios advance across the chain without the engine storing a session per call (2026-10-06 review E-01). Ignored when SessionID is set — the stored session counts its own turns. |
 
 ## internal/engine.StrictFunction
 
-Source: [internal/engine/engine.go](../../../internal/engine/engine.go#L48).
+Source: [internal/engine/engine.go](../../../internal/engine/engine.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1615,7 +2582,7 @@ Source: [internal/engine/engine.go](../../../internal/engine/engine.go#L48).
 
 ## internal/engine.ToolChoice
 
-Source: [internal/engine/engine.go](../../../internal/engine/engine.go#L59).
+Source: [internal/engine/engine.go](../../../internal/engine/engine.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1627,7 +2594,7 @@ Source: [internal/engine/engine.go](../../../internal/engine/engine.go#L59).
 
 ## internal/engine.RequestMessage
 
-Source: [internal/engine/engine.go](../../../internal/engine/engine.go#L77).
+Source: [internal/engine/engine.go](../../../internal/engine/engine.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1640,7 +2607,7 @@ Source: [internal/engine/engine.go](../../../internal/engine/engine.go#L77).
 
 ## internal/engine.EchoedToolCall
 
-Source: [internal/engine/engine.go](../../../internal/engine/engine.go#L105).
+Source: [internal/engine/engine.go](../../../internal/engine/engine.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1651,7 +2618,7 @@ Source: [internal/engine/engine.go](../../../internal/engine/engine.go#L105).
 
 ## internal/engine.NodeResult
 
-Source: [internal/engine/pipeline.go](../../../internal/engine/pipeline.go#L70).
+Source: [internal/engine/pipeline.go](../../../internal/engine/pipeline.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1662,7 +2629,7 @@ Source: [internal/engine/pipeline.go](../../../internal/engine/pipeline.go#L70).
 
 ## internal/engine.PipelineResult
 
-Source: [internal/engine/pipeline.go](../../../internal/engine/pipeline.go#L78).
+Source: [internal/engine/pipeline.go](../../../internal/engine/pipeline.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1673,7 +2640,7 @@ Source: [internal/engine/pipeline.go](../../../internal/engine/pipeline.go#L78).
 
 ## internal/engine.Response
 
-Source: [internal/engine/response_generator.go](../../../internal/engine/response_generator.go#L21).
+Source: [internal/engine/response_generator.go](../../../internal/engine/response_generator.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1692,7 +2659,7 @@ Source: [internal/engine/response_generator.go](../../../internal/engine/respons
 
 ## internal/engine/state.Message
 
-Source: [internal/engine/state/session.go](../../../internal/engine/state/session.go#L9).
+Source: [internal/engine/state/session.go](../../../internal/engine/state/session.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1703,7 +2670,7 @@ Source: [internal/engine/state/session.go](../../../internal/engine/state/sessio
 
 ## internal/engine/state.ToolCallMsg
 
-Source: [internal/engine/state/session.go](../../../internal/engine/state/session.go#L17).
+Source: [internal/engine/state/session.go](../../../internal/engine/state/session.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1712,7 +2679,7 @@ Source: [internal/engine/state/session.go](../../../internal/engine/state/sessio
 
 ## internal/engine/state.Session
 
-Source: [internal/engine/state/session.go](../../../internal/engine/state/session.go#L23).
+Source: [internal/engine/state/session.go](../../../internal/engine/state/session.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1728,7 +2695,7 @@ Source: [internal/engine/state/session.go](../../../internal/engine/state/sessio
 
 ## internal/engine.ToolCallResult
 
-Source: [internal/engine/tool_processor.go](../../../internal/engine/tool_processor.go#L20).
+Source: [internal/engine/tool_processor.go](../../../internal/engine/tool_processor.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1740,7 +2707,7 @@ Source: [internal/engine/tool_processor.go](../../../internal/engine/tool_proces
 
 ## internal/mcp.Request
 
-Source: [internal/mcp/jsonrpc.go](../../../internal/mcp/jsonrpc.go#L30).
+Source: [internal/mcp/jsonrpc.go](../../../internal/mcp/jsonrpc.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1753,7 +2720,7 @@ Source: [internal/mcp/jsonrpc.go](../../../internal/mcp/jsonrpc.go#L30).
 
 ## internal/mcp.Response
 
-Source: [internal/mcp/jsonrpc.go](../../../internal/mcp/jsonrpc.go#L56).
+Source: [internal/mcp/jsonrpc.go](../../../internal/mcp/jsonrpc.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1764,7 +2731,7 @@ Source: [internal/mcp/jsonrpc.go](../../../internal/mcp/jsonrpc.go#L56).
 
 ## internal/mcp.RPCError
 
-Source: [internal/mcp/jsonrpc.go](../../../internal/mcp/jsonrpc.go#L64).
+Source: [internal/mcp/jsonrpc.go](../../../internal/mcp/jsonrpc.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1774,7 +2741,7 @@ Source: [internal/mcp/jsonrpc.go](../../../internal/mcp/jsonrpc.go#L64).
 
 ## internal/mcp.Notification
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L50).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1783,7 +2750,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L50).
 
 ## internal/mcp.initializeResult
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L258).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1793,7 +2760,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L258).
 
 ## internal/mcp.toolListEntry
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L312).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1803,7 +2770,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L312).
 
 ## internal/mcp.toolCallParams
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L380).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1812,7 +2779,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L380).
 
 ## internal/mcp.toolCallResult
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L385).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1821,7 +2788,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L385).
 
 ## internal/mcp.resourceListEntry
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L525).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1832,7 +2799,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L525).
 
 ## internal/mcp.resourcesReadParams
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L555).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1840,7 +2807,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L555).
 
 ## internal/mcp.resourceContents
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L559).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1851,7 +2818,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L559).
 
 ## internal/mcp.resourceSubscribeParams
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L592).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1859,7 +2826,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L592).
 
 ## internal/mcp.promptListEntry
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L650).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1869,7 +2836,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L650).
 
 ## internal/mcp.promptsGetParams
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L671).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1878,7 +2845,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L671).
 
 ## internal/mcp.completionRef
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L727).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1888,7 +2855,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L727).
 
 ## internal/mcp.completionArgument
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L736).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1897,7 +2864,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L736).
 
 ## internal/mcp.completionParams
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L741).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1906,7 +2873,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L741).
 
 ## internal/mcp.completionValues
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L746).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1916,7 +2883,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L746).
 
 ## internal/mcp.setLevelParams
 
-Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L846).
+Source: [internal/mcp/server.go](../../../internal/mcp/server.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1924,7 +2891,7 @@ Source: [internal/mcp/server.go](../../../internal/mcp/server.go#L846).
 
 ## internal/pricing.Usage
 
-Source: [internal/pricing/extract.go](../../../internal/pricing/extract.go#L11).
+Source: [internal/pricing/extract.go](../../../internal/pricing/extract.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1934,7 +2901,7 @@ Source: [internal/pricing/extract.go](../../../internal/pricing/extract.go#L11).
 
 ## internal/pricing.Price
 
-Source: [internal/pricing/pricing.go](../../../internal/pricing/pricing.go#L29).
+Source: [internal/pricing/pricing.go](../../../internal/pricing/pricing.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1944,7 +2911,7 @@ Source: [internal/pricing/pricing.go](../../../internal/pricing/pricing.go#L29).
 
 ## internal/pricing.fileDoc
 
-Source: [internal/pricing/pricing.go](../../../internal/pricing/pricing.go#L133).
+Source: [internal/pricing/pricing.go](../../../internal/pricing/pricing.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1953,7 +2920,7 @@ Source: [internal/pricing/pricing.go](../../../internal/pricing/pricing.go#L133)
 
 ## internal/quota.Config
 
-Source: [internal/quota/quota.go](../../../internal/quota/quota.go#L44).
+Source: [internal/quota/quota.go](../../../internal/quota/quota.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1963,7 +2930,7 @@ Source: [internal/quota/quota.go](../../../internal/quota/quota.go#L44).
 
 ## internal/quota.Usage
 
-Source: [internal/quota/quota.go](../../../internal/quota/quota.go#L55).
+Source: [internal/quota/quota.go](../../../internal/quota/quota.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1972,7 +2939,7 @@ Source: [internal/quota/quota.go](../../../internal/quota/quota.go#L55).
 
 ## internal/realtime.ClientEvent
 
-Source: [internal/realtime/session.go](../../../internal/realtime/session.go#L44).
+Source: [internal/realtime/session.go](../../../internal/realtime/session.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -1990,7 +2957,7 @@ Source: [internal/realtime/session.go](../../../internal/realtime/session.go#L44
 
 ## internal/realtime.sessionUpdate
 
-Source: [internal/realtime/session.go](../../../internal/realtime/session.go#L100).
+Source: [internal/realtime/session.go](../../../internal/realtime/session.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2015,7 +2982,7 @@ Source: [internal/realtime/session.go](../../../internal/realtime/session.go#L10
 
 ## internal/realtime.responseConfig
 
-Source: [internal/realtime/session.go](../../../internal/realtime/session.go#L828).
+Source: [internal/realtime/session.go](../../../internal/realtime/session.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2030,7 +2997,7 @@ Source: [internal/realtime/session.go](../../../internal/realtime/session.go#L82
 
 ## internal/realtime.parsedItem
 
-Source: [internal/realtime/session.go](../../../internal/realtime/session.go#L1885).
+Source: [internal/realtime/session.go](../../../internal/realtime/session.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2045,7 +3012,7 @@ Source: [internal/realtime/session.go](../../../internal/realtime/session.go#L18
 
 ## internal/realtime.vadConfig
 
-Source: [internal/realtime/vad.go](../../../internal/realtime/vad.go#L24).
+Source: [internal/realtime/vad.go](../../../internal/realtime/vad.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2060,7 +3027,7 @@ Source: [internal/realtime/vad.go](../../../internal/realtime/vad.go#L24).
 
 ## internal/recording.Interaction
 
-Source: [internal/recording/cassette.go](../../../internal/recording/cassette.go#L34).
+Source: [internal/recording/cassette.go](../../../internal/recording/cassette.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2080,7 +3047,7 @@ Source: [internal/recording/cassette.go](../../../internal/recording/cassette.go
 
 ## internal/recording.StreamEvent
 
-Source: [internal/recording/cassette.go](../../../internal/recording/cassette.go#L62).
+Source: [internal/recording/cassette.go](../../../internal/recording/cassette.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2089,7 +3056,7 @@ Source: [internal/recording/cassette.go](../../../internal/recording/cassette.go
 
 ## internal/recording.missResponse
 
-Source: [internal/recording/diagnostics.go](../../../internal/recording/diagnostics.go#L16).
+Source: [internal/recording/diagnostics.go](../../../internal/recording/diagnostics.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2101,7 +3068,7 @@ Source: [internal/recording/diagnostics.go](../../../internal/recording/diagnost
 
 ## internal/recording.nearestMatch
 
-Source: [internal/recording/diagnostics.go](../../../internal/recording/diagnostics.go#L24).
+Source: [internal/recording/diagnostics.go](../../../internal/recording/diagnostics.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2113,7 +3080,7 @@ Source: [internal/recording/diagnostics.go](../../../internal/recording/diagnost
 
 ## internal/recording.diffEntry
 
-Source: [internal/recording/diagnostics.go](../../../internal/recording/diagnostics.go#L35).
+Source: [internal/recording/diagnostics.go](../../../internal/recording/diagnostics.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2124,7 +3091,7 @@ Source: [internal/recording/diagnostics.go](../../../internal/recording/diagnost
 
 ## internal/recording.vcrCassette
 
-Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vcr.go#L72).
+Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vcr.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2132,16 +3099,25 @@ Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vc
 
 ## internal/recording.vcrInteraction
 
-Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vcr.go#L76).
+Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vcr.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
 | `Request` | `vcrRequest` | `` | `request` |  |
 | `Response` | `vcrResponse` | `` | `response` |  |
 
+## internal/recording.rawVCRInteraction
+
+Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vcr.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Request` | `struct { Method string `yaml:"method"` URI string `yaml:"uri"` Body yamlBodyNode `yaml:"body"` Headers map[string][]string `yaml:"headers"` }` | `` | `request` |  |
+| `Response` | `struct { Status vcrStatus `yaml:"status"` Headers map[string][]string `yaml:"headers"` Body yamlBodyNode `yaml:"body"` }` | `` | `response` |  |
+
 ## internal/recording.vcrRequest
 
-Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vcr.go#L81).
+Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vcr.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2152,7 +3128,7 @@ Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vc
 
 ## internal/recording.vcrResponse
 
-Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vcr.go#L88).
+Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vcr.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2162,7 +3138,7 @@ Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vc
 
 ## internal/recording.vcrStatus
 
-Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vcr.go#L94).
+Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vcr.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2171,7 +3147,7 @@ Source: [internal/recording/import_vcr.go](../../../internal/recording/import_vc
 
 ## internal/runner.CaseResult
 
-Source: [internal/runner/runner.go](../../../internal/runner/runner.go#L47).
+Source: [internal/runner/runner.go](../../../internal/runner/runner.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2184,7 +3160,7 @@ Source: [internal/runner/runner.go](../../../internal/runner/runner.go#L47).
 
 ## internal/runner.SuiteResult
 
-Source: [internal/runner/runner.go](../../../internal/runner/runner.go#L57).
+Source: [internal/runner/runner.go](../../../internal/runner/runner.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2197,7 +3173,7 @@ Source: [internal/runner/runner.go](../../../internal/runner/runner.go#L57).
 
 ## internal/server.AgentWriteResponse
 
-Source: [internal/server/agent_write_handlers.go](../../../internal/server/agent_write_handlers.go#L198).
+Source: [internal/server/agent_write_handlers.go](../../../internal/server/agent_write_handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2209,7 +3185,7 @@ Source: [internal/server/agent_write_handlers.go](../../../internal/server/agent
 
 ## internal/server.CostGroup
 
-Source: [internal/server/costs_handler.go](../../../internal/server/costs_handler.go#L22).
+Source: [internal/server/costs_handler.go](../../../internal/server/costs_handler.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2221,7 +3197,7 @@ Source: [internal/server/costs_handler.go](../../../internal/server/costs_handle
 
 ## internal/server.CostsResponse
 
-Source: [internal/server/costs_handler.go](../../../internal/server/costs_handler.go#L31).
+Source: [internal/server/costs_handler.go](../../../internal/server/costs_handler.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2235,7 +3211,7 @@ Source: [internal/server/costs_handler.go](../../../internal/server/costs_handle
 
 ## internal/server.HealthResponse
 
-Source: [internal/server/handlers.go](../../../internal/server/handlers.go#L91).
+Source: [internal/server/handlers.go](../../../internal/server/handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2247,7 +3223,7 @@ Source: [internal/server/handlers.go](../../../internal/server/handlers.go#L91).
 
 ## internal/server.ReloadResponse
 
-Source: [internal/server/handlers.go](../../../internal/server/handlers.go#L107).
+Source: [internal/server/handlers.go](../../../internal/server/handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2256,7 +3232,7 @@ Source: [internal/server/handlers.go](../../../internal/server/handlers.go#L107)
 
 ## internal/server.AgentSummary
 
-Source: [internal/server/handlers.go](../../../internal/server/handlers.go#L113).
+Source: [internal/server/handlers.go](../../../internal/server/handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2273,7 +3249,7 @@ Source: [internal/server/handlers.go](../../../internal/server/handlers.go#L113)
 
 ## internal/server.ErrorResponse
 
-Source: [internal/server/handlers.go](../../../internal/server/handlers.go#L426).
+Source: [internal/server/handlers.go](../../../internal/server/handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2283,7 +3259,7 @@ Source: [internal/server/handlers.go](../../../internal/server/handlers.go#L426)
 
 ## internal/server.IdentityServer
 
-Source: [internal/server/identity_handlers.go](../../../internal/server/identity_handlers.go#L35).
+Source: [internal/server/identity_handlers.go](../../../internal/server/identity_handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2291,7 +3267,7 @@ Source: [internal/server/identity_handlers.go](../../../internal/server/identity
 
 ## internal/server.IdentityResponse
 
-Source: [internal/server/identity_handlers.go](../../../internal/server/identity_handlers.go#L44).
+Source: [internal/server/identity_handlers.go](../../../internal/server/identity_handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2305,7 +3281,7 @@ Source: [internal/server/identity_handlers.go](../../../internal/server/identity
 
 ## internal/server.BroadcasterSnapshot
 
-Source: [internal/server/log_broadcaster.go](../../../internal/server/log_broadcaster.go#L178).
+Source: [internal/server/log_broadcaster.go](../../../internal/server/log_broadcaster.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2316,7 +3292,7 @@ Source: [internal/server/log_broadcaster.go](../../../internal/server/log_broadc
 
 ## internal/server.SubscriberSnapshot
 
-Source: [internal/server/log_broadcaster.go](../../../internal/server/log_broadcaster.go#L191).
+Source: [internal/server/log_broadcaster.go](../../../internal/server/log_broadcaster.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2326,7 +3302,7 @@ Source: [internal/server/log_broadcaster.go](../../../internal/server/log_broadc
 
 ## internal/server.LogWithCost
 
-Source: [internal/server/log_handlers.go](../../../internal/server/log_handlers.go#L38).
+Source: [internal/server/log_handlers.go](../../../internal/server/log_handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2336,9 +3312,18 @@ Source: [internal/server/log_handlers.go](../../../internal/server/log_handlers.
 | `Model` | `string` | `model,omitempty` | `` |  |
 | `CostUSD` | `float64` | `cost_usd` | `` |  |
 
+## internal/server.logoutResponse
+
+Source: [internal/server/oidc_handlers.go](../../../internal/server/oidc_handlers.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Status` | `string` | `status` | `` |  |
+| `SessionRevocationConfirmed` | `bool` | `session_revocation_confirmed,omitempty` | `` |  |
+
 ## internal/server.PipelineRunRequest
 
-Source: [internal/server/pipeline_handlers.go](../../../internal/server/pipeline_handlers.go#L34).
+Source: [internal/server/pipeline_handlers.go](../../../internal/server/pipeline_handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2347,7 +3332,7 @@ Source: [internal/server/pipeline_handlers.go](../../../internal/server/pipeline
 
 ## internal/server.pipelineRunError
 
-Source: [internal/server/pipeline_handlers.go](../../../internal/server/pipeline_handlers.go#L42).
+Source: [internal/server/pipeline_handlers.go](../../../internal/server/pipeline_handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2357,7 +3342,7 @@ Source: [internal/server/pipeline_handlers.go](../../../internal/server/pipeline
 
 ## internal/server.PipelineSummary
 
-Source: [internal/server/pipeline_handlers.go](../../../internal/server/pipeline_handlers.go#L181).
+Source: [internal/server/pipeline_handlers.go](../../../internal/server/pipeline_handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2369,7 +3354,7 @@ Source: [internal/server/pipeline_handlers.go](../../../internal/server/pipeline
 
 ## internal/server.pipelineNodeInput
 
-Source: [internal/server/pipeline_recorder.go](../../../internal/server/pipeline_recorder.go#L47).
+Source: [internal/server/pipeline_recorder.go](../../../internal/server/pipeline_recorder.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2379,7 +3364,7 @@ Source: [internal/server/pipeline_recorder.go](../../../internal/server/pipeline
 
 ## internal/server.ProviderQuotaError
 
-Source: [internal/server/quota_middleware.go](../../../internal/server/quota_middleware.go#L111).
+Source: [internal/server/quota_middleware.go](../../../internal/server/quota_middleware.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2387,7 +3372,7 @@ Source: [internal/server/quota_middleware.go](../../../internal/server/quota_mid
 
 ## internal/server.providerError
 
-Source: [internal/server/quota_middleware.go](../../../internal/server/quota_middleware.go#L115).
+Source: [internal/server/quota_middleware.go](../../../internal/server/quota_middleware.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2396,7 +3381,7 @@ Source: [internal/server/quota_middleware.go](../../../internal/server/quota_mid
 
 ## internal/server.ReadinessCheckResult
 
-Source: [internal/server/readiness_handlers.go](../../../internal/server/readiness_handlers.go#L39).
+Source: [internal/server/readiness_handlers.go](../../../internal/server/readiness_handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2406,7 +3391,7 @@ Source: [internal/server/readiness_handlers.go](../../../internal/server/readine
 
 ## internal/server.ReadinessResponse
 
-Source: [internal/server/readiness_handlers.go](../../../internal/server/readiness_handlers.go#L45).
+Source: [internal/server/readiness_handlers.go](../../../internal/server/readiness_handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2415,7 +3400,7 @@ Source: [internal/server/readiness_handlers.go](../../../internal/server/readine
 
 ## internal/server.CreateTenantRequest
 
-Source: [internal/server/tenancy_handlers.go](../../../internal/server/tenancy_handlers.go#L132).
+Source: [internal/server/tenancy_handlers.go](../../../internal/server/tenancy_handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2423,7 +3408,7 @@ Source: [internal/server/tenancy_handlers.go](../../../internal/server/tenancy_h
 
 ## internal/server.CreateAPIKeyRequest
 
-Source: [internal/server/tenancy_handlers.go](../../../internal/server/tenancy_handlers.go#L193).
+Source: [internal/server/tenancy_handlers.go](../../../internal/server/tenancy_handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2432,7 +3417,7 @@ Source: [internal/server/tenancy_handlers.go](../../../internal/server/tenancy_h
 
 ## internal/server.UpdateAPIKeyRoleRequest
 
-Source: [internal/server/tenancy_handlers.go](../../../internal/server/tenancy_handlers.go#L236).
+Source: [internal/server/tenancy_handlers.go](../../../internal/server/tenancy_handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2440,7 +3425,7 @@ Source: [internal/server/tenancy_handlers.go](../../../internal/server/tenancy_h
 
 ## internal/server.BulkRotateResult
 
-Source: [internal/server/tenancy_handlers.go](../../../internal/server/tenancy_handlers.go#L335).
+Source: [internal/server/tenancy_handlers.go](../../../internal/server/tenancy_handlers.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2449,7 +3434,7 @@ Source: [internal/server/tenancy_handlers.go](../../../internal/server/tenancy_h
 
 ## internal/server.ValidateResponse
 
-Source: [internal/server/validate_handler.go](../../../internal/server/validate_handler.go#L36).
+Source: [internal/server/validate_handler.go](../../../internal/server/validate_handler.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2459,7 +3444,7 @@ Source: [internal/server/validate_handler.go](../../../internal/server/validate_
 
 ## internal/storage.InteractionLog
 
-Source: [internal/storage/models.go](../../../internal/storage/models.go#L4).
+Source: [internal/storage/models.go](../../../internal/storage/models.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2488,7 +3473,7 @@ Source: [internal/storage/models.go](../../../internal/storage/models.go#L4).
 
 ## internal/streaming.anthropicMessageStart
 
-Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go#L18).
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2497,7 +3482,7 @@ Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.
 
 ## internal/streaming.anthropicMessageHeader
 
-Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go#L23).
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2511,7 +3496,7 @@ Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.
 
 ## internal/streaming.anthropicUsage
 
-Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go#L33).
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2520,7 +3505,7 @@ Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.
 
 ## internal/streaming.anthropicContentBlockStart
 
-Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go#L38).
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2530,16 +3515,26 @@ Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.
 
 ## internal/streaming.anthropicTextBlock
 
-Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go#L44).
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
 | `Type` | `string` | `type` | `` |  |
 | `Text` | `string` | `text` | `` |  |
 
+## internal/streaming.anthropicThinkingBlock
+
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Type` | `string` | `type` | `` |  |
+| `Thinking` | `string` | `thinking` | `` |  |
+| `Signature` | `string` | `signature` | `` |  |
+
 ## internal/streaming.anthropicToolUseBlock
 
-Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go#L49).
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2550,7 +3545,7 @@ Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.
 
 ## internal/streaming.anthropicContentBlockDelta
 
-Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go#L56).
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2560,16 +3555,34 @@ Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.
 
 ## internal/streaming.anthropicTextDelta
 
-Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go#L62).
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
 | `Type` | `string` | `type` | `` |  |
 | `Text` | `string` | `text` | `` |  |
 
+## internal/streaming.anthropicThinkingDelta
+
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Type` | `string` | `type` | `` |  |
+| `Thinking` | `string` | `thinking` | `` |  |
+
+## internal/streaming.anthropicSignatureDelta
+
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Type` | `string` | `type` | `` |  |
+| `Signature` | `string` | `signature` | `` |  |
+
 ## internal/streaming.anthropicInputJSONDelta
 
-Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go#L67).
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2578,7 +3591,7 @@ Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.
 
 ## internal/streaming.anthropicContentBlockStop
 
-Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go#L72).
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2587,7 +3600,7 @@ Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.
 
 ## internal/streaming.anthropicMessageDelta
 
-Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go#L77).
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2597,15 +3610,17 @@ Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.
 
 ## internal/streaming.anthropicDeltaUsage
 
-Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go#L88).
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
 | `OutputTokens` | `int` | `output_tokens` | `` |  |
+| `CacheCreationInputTokens` | `*int` | `cache_creation_input_tokens,omitempty` | `` |  |
+| `CacheReadInputTokens` | `*int` | `cache_read_input_tokens,omitempty` | `` |  |
 
 ## internal/streaming.anthropicMessageStop
 
-Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go#L92).
+Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2613,7 +3628,7 @@ Source: [internal/streaming/anthropic.go](../../../internal/streaming/anthropic.
 
 ## internal/streaming.geminiStreamResponse
 
-Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go#L17).
+Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2622,7 +3637,7 @@ Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go#L17
 
 ## internal/streaming.geminiStreamUsage
 
-Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go#L22).
+Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2632,7 +3647,7 @@ Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go#L22
 
 ## internal/streaming.geminiStreamCandidate
 
-Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go#L28).
+Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2642,7 +3657,7 @@ Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go#L28
 
 ## internal/streaming.geminiStreamContent
 
-Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go#L34).
+Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2651,7 +3666,7 @@ Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go#L34
 
 ## internal/streaming.geminiStreamPart
 
-Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go#L39).
+Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2660,7 +3675,7 @@ Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go#L39
 
 ## internal/streaming.geminiStreamFunctionCall
 
-Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go#L44).
+Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2669,7 +3684,7 @@ Source: [internal/streaming/gemini.go](../../../internal/streaming/gemini.go#L44
 
 ## internal/streaming.ChatCompletionChunk
 
-Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go#L17).
+Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2682,7 +3697,7 @@ Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go#L17
 
 ## internal/streaming.ChunkUsage
 
-Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go#L29).
+Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2692,7 +3707,7 @@ Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go#L29
 
 ## internal/streaming.ChunkChoice
 
-Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go#L36).
+Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2702,7 +3717,7 @@ Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go#L36
 
 ## internal/streaming.ChunkDelta
 
-Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go#L43).
+Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2713,7 +3728,7 @@ Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go#L43
 
 ## internal/streaming.ChunkToolCall
 
-Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go#L53).
+Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2724,7 +3739,7 @@ Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go#L53
 
 ## internal/streaming.ChunkFunction
 
-Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go#L64).
+Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2733,7 +3748,7 @@ Source: [internal/streaming/openai.go](../../../internal/streaming/openai.go#L64
 
 ## internal/tenancy.Tenant
 
-Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go#L75).
+Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2743,7 +3758,7 @@ Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go#L75).
 
 ## internal/tenancy.APIKey
 
-Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go#L84).
+Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2757,7 +3772,7 @@ Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go#L84).
 
 ## internal/tenancy.NewAPIKeyResult
 
-Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go#L101).
+Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2766,7 +3781,7 @@ Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go#L101).
 
 ## internal/tenancy.Principal
 
-Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go#L130).
+Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2777,7 +3792,7 @@ Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go#L130).
 
 ## internal/tenancy.User
 
-Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go#L197).
+Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2789,7 +3804,7 @@ Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go#L197).
 
 ## internal/tenancy.Session
 
-Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go#L208).
+Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2801,7 +3816,7 @@ Source: [internal/tenancy/types.go](../../../internal/tenancy/types.go#L208).
 
 ## internal/types.A2AServerDefinition
 
-Source: [internal/types/a2a.go](../../../internal/types/a2a.go#L21).
+Source: [internal/types/a2a.go](../../../internal/types/a2a.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2812,7 +3827,7 @@ Source: [internal/types/a2a.go](../../../internal/types/a2a.go#L21).
 
 ## internal/types.A2AServerSpec
 
-Source: [internal/types/a2a.go](../../../internal/types/a2a.go#L29).
+Source: [internal/types/a2a.go](../../../internal/types/a2a.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2822,7 +3837,7 @@ Source: [internal/types/a2a.go](../../../internal/types/a2a.go#L29).
 
 ## internal/types.A2AFaults
 
-Source: [internal/types/a2a.go](../../../internal/types/a2a.go#L37).
+Source: [internal/types/a2a.go](../../../internal/types/a2a.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2843,7 +3858,7 @@ Source: [internal/types/a2a.go](../../../internal/types/a2a.go#L37).
 
 ## internal/types.A2AAgentCard
 
-Source: [internal/types/a2a.go](../../../internal/types/a2a.go#L66).
+Source: [internal/types/a2a.go](../../../internal/types/a2a.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2860,7 +3875,7 @@ Source: [internal/types/a2a.go](../../../internal/types/a2a.go#L66).
 
 ## internal/types.A2ACapabilities
 
-Source: [internal/types/a2a.go](../../../internal/types/a2a.go#L86).
+Source: [internal/types/a2a.go](../../../internal/types/a2a.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2869,7 +3884,7 @@ Source: [internal/types/a2a.go](../../../internal/types/a2a.go#L86).
 
 ## internal/types.A2ASkill
 
-Source: [internal/types/a2a.go](../../../internal/types/a2a.go#L92).
+Source: [internal/types/a2a.go](../../../internal/types/a2a.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2881,7 +3896,7 @@ Source: [internal/types/a2a.go](../../../internal/types/a2a.go#L92).
 
 ## internal/types.A2AMessageResponse
 
-Source: [internal/types/a2a.go](../../../internal/types/a2a.go#L106).
+Source: [internal/types/a2a.go](../../../internal/types/a2a.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2894,7 +3909,7 @@ Source: [internal/types/a2a.go](../../../internal/types/a2a.go#L106).
 
 ## internal/types.AgentDefinition
 
-Source: [internal/types/agent.go](../../../internal/types/agent.go#L10).
+Source: [internal/types/agent.go](../../../internal/types/agent.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2905,7 +3920,7 @@ Source: [internal/types/agent.go](../../../internal/types/agent.go#L10).
 
 ## internal/types.Metadata
 
-Source: [internal/types/agent.go](../../../internal/types/agent.go#L24).
+Source: [internal/types/agent.go](../../../internal/types/agent.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2916,7 +3931,7 @@ Source: [internal/types/agent.go](../../../internal/types/agent.go#L24).
 
 ## internal/types.AgentSpec
 
-Source: [internal/types/agent.go](../../../internal/types/agent.go#L32).
+Source: [internal/types/agent.go](../../../internal/types/agent.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2928,7 +3943,7 @@ Source: [internal/types/agent.go](../../../internal/types/agent.go#L32).
 
 ## internal/types.BehaviorConfig
 
-Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L6).
+Source: [internal/types/behavior.go](../../../internal/types/behavior.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2939,7 +3954,7 @@ Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L6).
 
 ## internal/types.StrictToolsConfig
 
-Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L23).
+Source: [internal/types/behavior.go](../../../internal/types/behavior.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2950,7 +3965,7 @@ Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L23).
 
 ## internal/types.Scenario
 
-Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L41).
+Source: [internal/types/behavior.go](../../../internal/types/behavior.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2960,7 +3975,7 @@ Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L41).
 
 ## internal/types.MatchRule
 
-Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L48).
+Source: [internal/types/behavior.go](../../../internal/types/behavior.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2971,7 +3986,7 @@ Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L48).
 
 ## internal/types.ScenarioResponse
 
-Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L60).
+Source: [internal/types/behavior.go](../../../internal/types/behavior.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2984,7 +3999,7 @@ Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L60).
 
 ## internal/types.HallucinationSpec
 
-Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L83).
+Source: [internal/types/behavior.go](../../../internal/types/behavior.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -2994,7 +4009,7 @@ Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L83).
 
 ## internal/types.ToolCallSpec
 
-Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L98).
+Source: [internal/types/behavior.go](../../../internal/types/behavior.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3004,14 +4019,14 @@ Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L98).
 
 ## internal/types.StreamingConfig
 
-Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L141).
+Source: [internal/types/behavior.go](../../../internal/types/behavior.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
 | `Enabled` | `bool` | `enabled` | `enabled` |  |
 | `ChunkSize` | `int` | `chunk_size,omitempty` | `chunk_size,omitempty` |  |
 | `ChunkDelayMs` | `*int` | `chunk_delay_ms,omitempty` | `chunk_delay_ms,omitempty` | ChunkDelayMs is the delay between content chunks, in milliseconds. A POINTER because zero is a meaningful value here: `chunk_delay_ms: 0` means "stream with no artificial delay", which the JSON schema documents (`minimum: 0`) and which examples/gemini-agent.yaml asks for. As a plain int an explicit 0 was indistinguishable from unset, so ApplyDefaults overwrote it with 50 and the agent silently ran ~50ms slower per chunk than it said it would. nil means unset: ApplyDefaults fills it, and each streaming path falls back to DefaultChunkDelayMs for a config that never went through ApplyDefaults. ChunkSize keeps a plain int on purpose — a chunk size of zero is meaningless, so zero-as-unset is correct there. |
-| `TTFTMs` | `int` | `ttft_ms,omitempty` | `ttft_ms,omitempty` | TTFTMs is the time-to-first-token: a delay before the first content chunk is emitted (the structural opening frame is sent immediately). |
+| `TTFTMs` | `int` | `ttft_ms,omitempty` | `ttft_ms,omitempty` | TTFTMs is the time-to-first-token: a delay before the first frame is emitted. As with real providers, the opening (role / message_start) frame arrives at TTFT and the first content chunk follows it without a further inter-chunk delay. |
 | `TokensPerSec` | `float64` | `tokens_per_sec,omitempty` | `tokens_per_sec,omitempty` | TokensPerSec, when > 0, paces content chunks at this rate (the per-chunk delay is derived from the chunk length), overriding ChunkDelayMs. |
 | `JitterMs` | `int` | `jitter_ms,omitempty` | `jitter_ms,omitempty` | JitterMs adds a deterministic +/- jitter (up to this many ms) to each inter-chunk delay, modeling network variance. |
 | `TTFTP50Ms` | `int` | `ttft_p50_ms,omitempty` | `ttft_p50_ms,omitempty` | TTFTP50Ms / TTFTP95Ms are the median and 95th-percentile time-to-first-token. |
@@ -3023,7 +4038,7 @@ Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L141).
 
 ## internal/types.ChaosConfig
 
-Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L201).
+Source: [internal/types/behavior.go](../../../internal/types/behavior.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3036,7 +4051,7 @@ Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L201).
 
 ## internal/types.ChaosLatencyConfig
 
-Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L222).
+Source: [internal/types/behavior.go](../../../internal/types/behavior.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3048,7 +4063,7 @@ Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L222).
 
 ## internal/types.ChaosErrorConfig
 
-Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L237).
+Source: [internal/types/behavior.go](../../../internal/types/behavior.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3062,7 +4077,7 @@ Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L237).
 
 ## internal/types.ChaosRateLimitConfig
 
-Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L256).
+Source: [internal/types/behavior.go](../../../internal/types/behavior.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3071,7 +4086,7 @@ Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L256).
 
 ## internal/types.ChaosConnectionConfig
 
-Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L278).
+Source: [internal/types/behavior.go](../../../internal/types/behavior.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3081,7 +4096,7 @@ Source: [internal/types/behavior.go](../../../internal/types/behavior.go#L278).
 
 ## internal/types.MCPServerDefinition
 
-Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L16).
+Source: [internal/types/mcp.go](../../../internal/types/mcp.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3092,7 +4107,7 @@ Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L16).
 
 ## internal/types.MCPServerSpec
 
-Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L25).
+Source: [internal/types/mcp.go](../../../internal/types/mcp.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3107,7 +4122,7 @@ Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L25).
 
 ## internal/types.MCPFaults
 
-Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L45).
+Source: [internal/types/mcp.go](../../../internal/types/mcp.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3128,7 +4143,7 @@ Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L45).
 
 ## internal/types.MCPCapabilities
 
-Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L64).
+Source: [internal/types/mcp.go](../../../internal/types/mcp.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3139,7 +4154,7 @@ Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L64).
 
 ## internal/types.MCPTool
 
-Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L72).
+Source: [internal/types/mcp.go](../../../internal/types/mcp.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3150,7 +4165,7 @@ Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L72).
 
 ## internal/types.MCPToolResponse
 
-Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L82).
+Source: [internal/types/mcp.go](../../../internal/types/mcp.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3161,7 +4176,7 @@ Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L82).
 
 ## internal/types.MCPContentBlock
 
-Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L96).
+Source: [internal/types/mcp.go](../../../internal/types/mcp.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3174,7 +4189,7 @@ Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L96).
 
 ## internal/types.MCPResource
 
-Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L138).
+Source: [internal/types/mcp.go](../../../internal/types/mcp.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3187,7 +4202,7 @@ Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L138).
 
 ## internal/types.MCPPrompt
 
-Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L148).
+Source: [internal/types/mcp.go](../../../internal/types/mcp.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3198,7 +4213,7 @@ Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L148).
 
 ## internal/types.MCPPromptArg
 
-Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L156).
+Source: [internal/types/mcp.go](../../../internal/types/mcp.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3208,7 +4223,7 @@ Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L156).
 
 ## internal/types.MCPPromptMessage
 
-Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L163).
+Source: [internal/types/mcp.go](../../../internal/types/mcp.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3217,7 +4232,7 @@ Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L163).
 
 ## internal/types.MCPCompletion
 
-Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L175).
+Source: [internal/types/mcp.go](../../../internal/types/mcp.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3228,7 +4243,7 @@ Source: [internal/types/mcp.go](../../../internal/types/mcp.go#L175).
 
 ## internal/types.PipelineDefinition
 
-Source: [internal/types/pipeline.go](../../../internal/types/pipeline.go#L12).
+Source: [internal/types/pipeline.go](../../../internal/types/pipeline.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3239,7 +4254,7 @@ Source: [internal/types/pipeline.go](../../../internal/types/pipeline.go#L12).
 
 ## internal/types.PipelineSpec
 
-Source: [internal/types/pipeline.go](../../../internal/types/pipeline.go#L20).
+Source: [internal/types/pipeline.go](../../../internal/types/pipeline.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3249,7 +4264,7 @@ Source: [internal/types/pipeline.go](../../../internal/types/pipeline.go#L20).
 
 ## internal/types.PipelineAgent
 
-Source: [internal/types/pipeline.go](../../../internal/types/pipeline.go#L27).
+Source: [internal/types/pipeline.go](../../../internal/types/pipeline.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3258,7 +4273,7 @@ Source: [internal/types/pipeline.go](../../../internal/types/pipeline.go#L27).
 
 ## internal/types.PipelineEdge
 
-Source: [internal/types/pipeline.go](../../../internal/types/pipeline.go#L41).
+Source: [internal/types/pipeline.go](../../../internal/types/pipeline.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3268,7 +4283,7 @@ Source: [internal/types/pipeline.go](../../../internal/types/pipeline.go#L41).
 
 ## internal/types.SearchServiceDefinition
 
-Source: [internal/types/search.go](../../../internal/types/search.go#L5).
+Source: [internal/types/search.go](../../../internal/types/search.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3279,7 +4294,7 @@ Source: [internal/types/search.go](../../../internal/types/search.go#L5).
 
 ## internal/types.SearchServiceSpec
 
-Source: [internal/types/search.go](../../../internal/types/search.go#L12).
+Source: [internal/types/search.go](../../../internal/types/search.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3289,7 +4304,7 @@ Source: [internal/types/search.go](../../../internal/types/search.go#L12).
 
 ## internal/types.SearchFaults
 
-Source: [internal/types/search.go](../../../internal/types/search.go#L18).
+Source: [internal/types/search.go](../../../internal/types/search.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3306,7 +4321,7 @@ Source: [internal/types/search.go](../../../internal/types/search.go#L18).
 
 ## internal/types.SearchPartialResultsFault
 
-Source: [internal/types/search.go](../../../internal/types/search.go#L36).
+Source: [internal/types/search.go](../../../internal/types/search.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3314,7 +4329,7 @@ Source: [internal/types/search.go](../../../internal/types/search.go#L36).
 
 ## internal/types.SearchScenario
 
-Source: [internal/types/search.go](../../../internal/types/search.go#L40).
+Source: [internal/types/search.go](../../../internal/types/search.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3324,7 +4339,7 @@ Source: [internal/types/search.go](../../../internal/types/search.go#L40).
 
 ## internal/types.SearchMatch
 
-Source: [internal/types/search.go](../../../internal/types/search.go#L45).
+Source: [internal/types/search.go](../../../internal/types/search.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3334,7 +4349,7 @@ Source: [internal/types/search.go](../../../internal/types/search.go#L45).
 
 ## internal/types.SearchResponse
 
-Source: [internal/types/search.go](../../../internal/types/search.go#L50).
+Source: [internal/types/search.go](../../../internal/types/search.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3343,7 +4358,7 @@ Source: [internal/types/search.go](../../../internal/types/search.go#L50).
 
 ## internal/types.SearchResult
 
-Source: [internal/types/search.go](../../../internal/types/search.go#L54).
+Source: [internal/types/search.go](../../../internal/types/search.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3357,7 +4372,7 @@ Source: [internal/types/search.go](../../../internal/types/search.go#L54).
 
 ## internal/types.TestSuiteDefinition
 
-Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go#L42).
+Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3368,7 +4383,7 @@ Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go#L42).
 
 ## internal/types.TestSuiteSpec
 
-Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go#L50).
+Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3377,7 +4392,7 @@ Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go#L50).
 
 ## internal/types.TestTarget
 
-Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go#L57).
+Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3386,7 +4401,7 @@ Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go#L57).
 
 ## internal/types.TestCase
 
-Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go#L63).
+Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3396,7 +4411,7 @@ Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go#L63).
 
 ## internal/types.TestStep
 
-Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go#L70).
+Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3405,7 +4420,7 @@ Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go#L70).
 
 ## internal/types.TestAssertion
 
-Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go#L77).
+Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3420,7 +4435,7 @@ Source: [internal/types/testsuite.go](../../../internal/types/testsuite.go#L77).
 
 ## internal/types.ToolDefinition
 
-Source: [internal/types/tool.go](../../../internal/types/tool.go#L6).
+Source: [internal/types/tool.go](../../../internal/types/tool.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3433,7 +4448,7 @@ Source: [internal/types/tool.go](../../../internal/types/tool.go#L6).
 
 ## internal/types.ToolResponseRule
 
-Source: [internal/types/tool.go](../../../internal/types/tool.go#L28).
+Source: [internal/types/tool.go](../../../internal/types/tool.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3444,7 +4459,7 @@ Source: [internal/types/tool.go](../../../internal/types/tool.go#L28).
 
 ## internal/types.ToolError
 
-Source: [internal/types/tool.go](../../../internal/types/tool.go#L36).
+Source: [internal/types/tool.go](../../../internal/types/tool.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3453,7 +4468,7 @@ Source: [internal/types/tool.go](../../../internal/types/tool.go#L36).
 
 ## internal/types.VectorCollectionDefinition
 
-Source: [internal/types/vector.go](../../../internal/types/vector.go#L8).
+Source: [internal/types/vector.go](../../../internal/types/vector.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3464,7 +4479,7 @@ Source: [internal/types/vector.go](../../../internal/types/vector.go#L8).
 
 ## internal/types.VectorCollectionSpec
 
-Source: [internal/types/vector.go](../../../internal/types/vector.go#L15).
+Source: [internal/types/vector.go](../../../internal/types/vector.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3475,7 +4490,7 @@ Source: [internal/types/vector.go](../../../internal/types/vector.go#L15).
 
 ## internal/types.VectorFaults
 
-Source: [internal/types/vector.go](../../../internal/types/vector.go#L22).
+Source: [internal/types/vector.go](../../../internal/types/vector.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3486,7 +4501,7 @@ Source: [internal/types/vector.go](../../../internal/types/vector.go#L22).
 
 ## internal/types.VectorPartialResultsFault
 
-Source: [internal/types/vector.go](../../../internal/types/vector.go#L31).
+Source: [internal/types/vector.go](../../../internal/types/vector.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3494,7 +4509,7 @@ Source: [internal/types/vector.go](../../../internal/types/vector.go#L31).
 
 ## internal/types.VectorPoint
 
-Source: [internal/types/vector.go](../../../internal/types/vector.go#L35).
+Source: [internal/types/vector.go](../../../internal/types/vector.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3504,7 +4519,7 @@ Source: [internal/types/vector.go](../../../internal/types/vector.go#L35).
 
 ## internal/vector.CollectionConfig
 
-Source: [internal/vector/store.go](../../../internal/vector/store.go#L41).
+Source: [internal/vector/store.go](../../../internal/vector/store.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3515,7 +4530,7 @@ Source: [internal/vector/store.go](../../../internal/vector/store.go#L41).
 
 ## internal/vector.Point
 
-Source: [internal/vector/store.go](../../../internal/vector/store.go#L48).
+Source: [internal/vector/store.go](../../../internal/vector/store.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3526,7 +4541,7 @@ Source: [internal/vector/store.go](../../../internal/vector/store.go#L48).
 
 ## internal/vector.Match
 
-Source: [internal/vector/store.go](../../../internal/vector/store.go#L55).
+Source: [internal/vector/store.go](../../../internal/vector/store.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3538,7 +4553,7 @@ Source: [internal/vector/store.go](../../../internal/vector/store.go#L55).
 
 ## sdk/go/mockagents.JSONRPCEnvelope
 
-Source: [sdk/go/mockagents/mcp.go](../../../sdk/go/mockagents/mcp.go#L30).
+Source: [sdk/go/mockagents/mcp.go](../../../sdk/go/mockagents/mcp.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3549,7 +4564,7 @@ Source: [sdk/go/mockagents/mcp.go](../../../sdk/go/mockagents/mcp.go#L30).
 
 ## sdk/go/mockagents.JSONRPCError
 
-Source: [sdk/go/mockagents/mcp.go](../../../sdk/go/mockagents/mcp.go#L40).
+Source: [sdk/go/mockagents/mcp.go](../../../sdk/go/mockagents/mcp.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3559,7 +4574,7 @@ Source: [sdk/go/mockagents/mcp.go](../../../sdk/go/mockagents/mcp.go#L40).
 
 ## sdk/go/mockagents.TokenUsage
 
-Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go#L11).
+Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3569,17 +4584,19 @@ Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go#L11).
 
 ## sdk/go/mockagents.ToolCall
 
-Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go#L18).
+Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
 | `ID` | `string` | `id` | `` |  |
 | `Name` | `string` | `name` | `` |  |
-| `Arguments` | `map[string]any` | `arguments,omitempty` | `` |  |
+| `Arguments` | `map[string]any` | `arguments,omitempty` | `` | Arguments holds the decoded arguments. It is nil when the wire arguments were missing, malformed or not a JSON object; check ArgumentsValid to tell that apart from a call with no arguments. |
+| `RawArguments` | `string` | `raw_arguments,omitempty` | `` | RawArguments is the arguments exactly as they arrived on the wire (OpenAI sends a JSON string; for Anthropic it is the raw `input` object). Empty when the wire carried no arguments at all. |
+| `ArgumentsValid` | `bool` | `arguments_valid` | `` | ArgumentsValid reports whether RawArguments decoded to a JSON object. False on a malformed-arguments fault fixture, a bare array or scalar, or a missing field. |
 
 ## sdk/go/mockagents.ChatMessage
 
-Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go#L25).
+Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3587,10 +4604,30 @@ Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go#L25).
 | `Content` | `string` | `content` | `` |  |
 | `ToolCallID` | `string` | `tool_call_id,omitempty` | `` |  |
 | `Name` | `string` | `name,omitempty` | `` |  |
+| `ToolCalls` | `[]MessageToolCall` | `tool_calls,omitempty` | `` | ToolCalls carries an assistant turn's tool calls (OpenAI wire shape) so a tool round trip (assistant call, then a "tool" turn with ToolCallID) can be replayed, as strict-tools id validation requires. |
+
+## sdk/go/mockagents.MessageToolCall
+
+Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `ID` | `string` | `id` | `` |  |
+| `Type` | `string` | `type` | `` |  |
+| `Function` | `MessageToolCallFunction` | `function` | `` |  |
+
+## sdk/go/mockagents.MessageToolCallFunction
+
+Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Name` | `string` | `name` | `` |  |
+| `Arguments` | `string` | `arguments` | `` |  |
 
 ## sdk/go/mockagents.ChatResponse
 
-Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go#L35).
+Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3605,7 +4642,7 @@ Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go#L35).
 
 ## sdk/go/mockagents.AgentSummary
 
-Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go#L47).
+Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3619,7 +4656,7 @@ Source: [sdk/go/mockagents/types.go](../../../sdk/go/mockagents/types.go#L47).
 
 ## tools/benchguard.Result
 
-Source: [tools/benchguard/main.go](../../../tools/benchguard/main.go#L51).
+Source: [tools/benchguard/main.go](../../../tools/benchguard/main.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3632,7 +4669,7 @@ Source: [tools/benchguard/main.go](../../../tools/benchguard/main.go#L51).
 
 ## tools/benchguard.Report
 
-Source: [tools/benchguard/main.go](../../../tools/benchguard/main.go#L61).
+Source: [tools/benchguard/main.go](../../../tools/benchguard/main.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3645,7 +4682,7 @@ Source: [tools/benchguard/main.go](../../../tools/benchguard/main.go#L61).
 
 ## tools/benchreport.Result
 
-Source: [tools/benchreport/main.go](../../../tools/benchreport/main.go#L35).
+Source: [tools/benchreport/main.go](../../../tools/benchreport/main.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3658,7 +4695,7 @@ Source: [tools/benchreport/main.go](../../../tools/benchreport/main.go#L35).
 
 ## tools/benchreport.Report
 
-Source: [tools/benchreport/main.go](../../../tools/benchreport/main.go#L46).
+Source: [tools/benchreport/main.go](../../../tools/benchreport/main.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |
@@ -3672,7 +4709,7 @@ Source: [tools/benchreport/main.go](../../../tools/benchreport/main.go#L46).
 
 ## tools/handoffcatalog.exclusion
 
-Source: [tools/handoffcatalog/coverage.go](../../../tools/handoffcatalog/coverage.go#L12).
+Source: [tools/handoffcatalog/coverage.go](../../../tools/handoffcatalog/coverage.go).
 
 | Go field | Go type | JSON tag | YAML tag | Source field note |
 | --- | --- | --- | --- | --- |

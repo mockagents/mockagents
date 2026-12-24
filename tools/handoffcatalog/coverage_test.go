@@ -12,9 +12,7 @@ import (
 
 func TestSourceRouteCoverage(t *testing.T) {
 	t.Chdir("../..")
-	checkOnly = true
-	defer func() { checkOnly = false }()
-	require.NoError(t, run())
+	require.NoError(t, run(catalogDir, true))
 }
 func TestCoverageRejectsUnmappedRoute(t *testing.T) {
 	t.Chdir("../..")
