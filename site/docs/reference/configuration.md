@@ -28,7 +28,7 @@ variables do not follow that rule, and a typo in one of them is easy to miss:
 | --- | --- | --- | --- |
 | `MOCKAGENTS_HOST` | `--host` | `127.0.0.1` | Bind address. `0.0.0.0` exposes the server to the network; do that only with `MOCKAGENTS_MULTI_TENANT=1`, because single-tenant mode has no authentication. |
 | `MOCKAGENTS_PORT` | `--port` | `8080` | Listen port. Must be 1–65535; an invalid value fails startup. |
-| `MOCKAGENTS_AGENTS_DIR` | `--agents-dir` | `./agents` | Directory of agent, pipeline, vector, search, MCP and A2A definitions. Applies to every command. |
+| `MOCKAGENTS_AGENTS_DIR` | `--agents-dir` | `./agents` | Directory of agent, pipeline, vector, search, MCP and A2A definitions. Applies to every command. If unset and `./agents` does not exist, `start` serves a built-in example agent. |
 | `MOCKAGENTS_LOG_LEVEL` | `--log-level` | `info` | `debug`, `info`, `warn`, `error`. Applies to every command. |
 | `MOCKAGENTS_DATA_DIR` | — | working directory | Where the three SQLite files live, created if missing. Set it whenever the working directory is read-only (containers). If the files cannot be opened, single-tenant mode logs a warning and runs without the interaction log and audit trail; multi-tenant mode refuses to start. |
 | `MOCKAGENTS_CORS_ORIGINS` | `--cors-origins` | any origin single-tenant, loopback GUI origins multi-tenant | Comma-separated browser origins allowed by CORS. |

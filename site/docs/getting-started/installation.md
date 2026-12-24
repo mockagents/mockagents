@@ -68,6 +68,9 @@ docker run -p 8080:8080 -v "$PWD/agents:/agents:ro" mockagents/mockagents
 docker run -p 8080:8080 -v "$PWD/agents:/agents:ro" -v mockagents-data:/data mockagents/mockagents
 ```
 
+Without a mount on `/agents`, the image serves one example agent. An empty mount is
+an error.
+
 The container runs as a non-root user from the `/data` volume, so SQLite
 state and `mockagents init` scaffolds land there. Set
 `MOCKAGENTS_DATA_DIR=/some/dir` to relocate state elsewhere.

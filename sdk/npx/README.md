@@ -36,7 +36,7 @@ process supervisor or a cancelled CI step stops the server too.
 **Other installs:** a binary from
 [GitHub Releases](https://github.com/mockagents/mockagents/releases), or
 `go install github.com/mockagents/mockagents/cmd/mockagents@latest`. The Homebrew
-cask (`brew install mockagents/tap/mockagents`) and the container image
+formula (`brew install mockagents/tap/mockagents`) and the container image
 (`mockagents/mockagents`) are not published yet.
 
 > This package is the CLI launcher. The TypeScript SDK (a client library and server
