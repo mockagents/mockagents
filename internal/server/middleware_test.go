@@ -66,6 +66,18 @@ func TestCORS_OptionsPreflightReturns204(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, rec.Code)
 }
 
+// TestCORS_AllowsGoogleSDKHeaders: Google's browser SDKs send both headers on
+// every call, so a preflight that allows only one still blocks the request.
+func TestCORS_AllowsGoogleSDKHeaders(t *testing.T) {
+	req := httptest.NewRequest("OPTIONS", "/v1beta/models/m:generateContent", nil)
+	rec := httptest.NewRecorder()
+	CORS(nil)(dummyHandler()).ServeHTTP(rec, req)
+
+	allowed := strings.Split(strings.ToLower(rec.Header().Get("Access-Control-Allow-Headers")), ", ")
+	assert.Contains(t, allowed, "x-goog-api-key")
+	assert.Contains(t, allowed, "x-goog-api-client")
+}
+
 // TestCORS_ConfigurableOrigins covers F-MW-001: with an explicit allowlist
 // only listed origins are echoed; a "*" entry (or nil) restores the wildcard.
 func TestCORS_ConfigurableOrigins(t *testing.T) {

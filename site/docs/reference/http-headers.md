@@ -7,7 +7,7 @@ handle for you are left out.
 
 | Header | Used by | Effect |
 |---|---|---|
-| `Authorization: Bearer <key>`, `X-Api-Key`, `api-key` | All | In [multi-tenant mode](../guides/multi-tenancy.md), selects the tenant and role. Otherwise ignored, except that `/v1/messages` requires one of the first two |
+| `Authorization: Bearer <key>`, `X-Api-Key`, `api-key`, `x-goog-api-key` | All | In [multi-tenant mode](../guides/multi-tenancy.md), selects the tenant and role. The first one present, in this order, is used; a `?key=` in the URL never is. Otherwise ignored, except that `/v1/messages` requires one of the first two |
 | `X-Session-Id` | Model endpoints | Joins requests into one [conversation](../guides/sessions.md) |
 | `X-Request-Id` | All | Your id for the request. `mockagents start` returns it, prints it in the server's output, and generates one if it is missing. It also decides a fractional fault `rate` on MCP, A2A, search, and vector mocks, so send a different one each time |
 | `X-Mockagents-Batch-Delay-Ms` | Creating a batch | Keeps the batch `in_progress` this long, up to 600000 |

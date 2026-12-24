@@ -1573,6 +1573,11 @@ paths:
             "type": "string"
             "enum":
               - "sse"
+        - "name": "x-goog-api-key"
+          "in": "header"
+          "description": "The key as Google's Gen AI SDKs send it. In multi-tenant mode a valid MockAgents key scopes the request to its tenant; any other value is ignored. The ?key= query parameter is never read, because URLs reach access logs."
+          "schema":
+            "type": "string"
       requestBody:
         "required": true
         "content":

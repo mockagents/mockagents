@@ -41,16 +41,19 @@ decides which agents are visible:
 If a tenant agent and a shared agent have the same model, the tenant's own agent
 answers.
 
-The server reads the key from `Authorization: Bearer ...`, `x-api-key`, or `api-key`. An
-unknown key is not an error: the request is treated as anonymous. So check what your SDK
-sends:
+The server reads the key from `Authorization: Bearer ...`, `x-api-key`, `api-key`, or
+`x-goog-api-key`, in that order, and uses the first one it finds. An unknown key is not
+an error: the request is treated as anonymous. So check what your SDK sends:
 
 | SDK | How to pass the tenant key |
 |---|---|
 | OpenAI, Azure OpenAI, Anthropic | As the API key |
-| Google GenAI | Add `"headers": {"Authorization": "Bearer ..."}` to `http_options`. The API key is sent as `x-goog-api-key`, which the server does **not** read |
+| Google GenAI | As the API key. Also set the [API version](providers/gemini.md#connect) to `v1beta` |
 | Ollama | `Client(host=..., headers={"Authorization": "Bearer ..."})` |
 | boto3 for Bedrock | Not possible with AWS credentials: a signed request is anonymous |
+
+A key in the URL (`?key=...`), which Google's REST API accepts, is ignored on purpose:
+URLs end up in proxy and access logs. Send the `x-goog-api-key` header instead.
 
 !!! warning
     Because model endpoints accept anonymous calls, put anything confidential in

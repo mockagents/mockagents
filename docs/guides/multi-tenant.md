@@ -137,10 +137,22 @@ SDK.
 If the key a client sends *is* a valid MockAgents key, the request belongs to
 that key's tenant: the tenant's own agents are found first, its rate and spend
 quotas apply, and the interaction is logged under it. Send it wherever the SDK
-puts its API key (`Authorization: Bearer`, `x-api-key` or Azure's `api-key`). A
-key that is missing, unknown or revoked is not an error here. The request runs
-as anonymous traffic: shared agents only, no quota, and log rows that no key can
-read through the API.
+puts its API key: `Authorization: Bearer`, `x-api-key`, Azure's `api-key` or
+Google's `x-goog-api-key`. A key that is missing, unknown or revoked is not an
+error here. The request runs as anonymous traffic: shared agents only, no quota,
+and log rows that no key can read through the API.
+
+The headers are read in the order `Authorization`, `X-Api-Key`, `api-key`,
+`x-goog-api-key`, and the first one present decides: a wrong key there is not
+rescued by a valid key in a later header. To check a key, call
+`GET /api/v1/identity` with it, which answers 401 if the key is wrong. The
+[multi-tenancy page](../../site/docs/guides/multi-tenancy.md#two-kinds-of-request)
+shows how to pass the key in each SDK.
+
+The `?key=` query parameter that Google's REST API accepts is deliberately
+ignored. URLs are written to proxy and access logs, and a tenant key works on the
+management API too. Send `x-goog-api-key` instead; a caller that only sets
+`?key=` is anonymous.
 
 `GET /api/v1/identity` reports the calling principal and what it may do:
 

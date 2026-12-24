@@ -99,8 +99,17 @@ func ParseBearerToken(authHeader string) (string, bool) {
 	return token, true
 }
 
-// ExtractAPIKey pulls a bearer token from the Authorization header, the
-// X-Api-Key header, or the Azure `api-key` header, in that order. Empty on miss.
+// ExtractAPIKey pulls the caller's key from the Authorization header (bearer
+// token), the X-Api-Key header, the Azure `api-key` header, or Google's
+// `x-goog-api-key` header, in that order. Empty on miss.
+//
+// The first source that carries a value decides, even if the key turns out to
+// be wrong. New headers go last, so a request that already carries a key in an
+// earlier one keeps resolving to the same principal.
+//
+// Google's `?key=` query parameter is deliberately not read: URLs end up in
+// proxy and access logs, browser history and Referer headers, and a tenant key
+// also works on the management API. Google's SDKs send the header.
 func ExtractAPIKey(r *http.Request) string {
 	if token, ok := ParseBearerToken(r.Header.Get("Authorization")); ok {
 		return token
@@ -109,7 +118,11 @@ func ExtractAPIKey(r *http.Request) string {
 		return v
 	}
 	// Azure OpenAI SDKs (AzureOpenAI(api_key=...)) send the key as `api-key`.
-	return strings.TrimSpace(r.Header.Get("api-key"))
+	if v := strings.TrimSpace(r.Header.Get("api-key")); v != "" {
+		return v
+	}
+	// Google Gen AI SDKs (genai.Client(api_key=...)) send it as `x-goog-api-key`.
+	return strings.TrimSpace(r.Header.Get("x-goog-api-key"))
 }
 
 // SessionCookieName is the browser cookie carrying an opaque SSO session token
