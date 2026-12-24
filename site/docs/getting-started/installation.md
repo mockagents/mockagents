@@ -62,11 +62,14 @@ the release binary reports `0.5.0`.
 
 ```bash
 # Run with mounted agents
-docker run -p 8080:8080 -v "$PWD/agents:/agents:ro" mockagents/mockagents
+docker run -p 127.0.0.1:8080:8080 -v "$PWD/agents:/agents:ro" mockagents/mockagents
 
 # Persist interaction/audit logs across restarts (the image runs from /data)
-docker run -p 8080:8080 -v "$PWD/agents:/agents:ro" -v mockagents-data:/data mockagents/mockagents
+docker run -p 127.0.0.1:8080:8080 -v "$PWD/agents:/agents:ro" -v mockagents-data:/data mockagents/mockagents
 ```
+
+`127.0.0.1:` keeps the server private to your machine. With `-p 8080:8080` anyone on
+your network can use it, because it has no login by default.
 
 Without a mount on `/agents`, the image serves one example agent. An empty mount is
 an error.

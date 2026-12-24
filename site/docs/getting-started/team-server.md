@@ -72,7 +72,7 @@ secret manager.
 | `viewer` | Read agents, logs, costs, and pipelines; run pipelines |
 | `editor` | Also create, replace, delete, and reload the team's agents |
 | `admin` | Also manage the team's keys, read the audit log, and purge logs |
-| `platform` | Everything, across all tenants. Created only at first start |
+| `platform` | Also manage all tenants, their keys, and their quotas. It cannot read another tenant's agents or logs. Created only at first start |
 
 ## 4. Let the team add its own agent
 

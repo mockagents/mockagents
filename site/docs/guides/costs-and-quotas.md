@@ -12,11 +12,14 @@ run, and to rehearse what happens when a budget runs out.
 curl -s http://localhost:8080/api/v1/costs | jq '{total_cost_usd, by_model}'
 ```
 
+In multi-tenant mode, add a key: `-H "Authorization: Bearer $TEAM_KEY"`. The answer then
+covers that key's tenant only.
+
 | Parameter | Meaning |
 |---|---|
 | `agent` | Only this agent |
 | `since`, `until` | RFC 3339 times, for example `2026-01-31T00:00:00Z` |
-| `limit` | How many of the newest log rows to add up. Default 1000 |
+| `limit` | How many of the newest log rows to add up. Default 1000, at most 10000 |
 
 The **Costs** page of the [console](web-console.md) shows the same numbers. When more
 rows exist than `limit`, the total covers only the newest ones.
@@ -26,9 +29,10 @@ rows exist than `limit`, the total covers only the newest ones.
 Cost = estimated tokens × price of the model. Tokens are words × 1.3, not a real
 tokenizer, so expect the right order of magnitude and no more.
 
-Two kinds of request count as zero:
+These count as zero in the estimate:
 
-- **streamed responses**, which appear under `(unknown)`;
+- **streamed responses** and refused requests, which appear under `(unknown)`;
+- **pipeline runs**;
 - requests whose bodies were not logged (`MOCKAGENTS_LOG_BODIES=none`).
 
 ### Set your own prices
@@ -51,7 +55,9 @@ fallback:
 MOCKAGENTS_PRICING=pricing.yaml mockagents start
 ```
 
-If the file cannot be read, the server logs a warning and uses the built-in prices.
+If the file cannot be read, the server logs a warning and uses the built-in prices. A
+misspelled field is **not** reported: the price is then `$0`. Make one request and look at
+the estimate to check your file.
 
 ## Limit a tenant
 
@@ -71,7 +77,12 @@ curl -s -X PUT "http://localhost:8080/api/v1/tenants/$TENANT/quota" \
 | `monthly_spend_usd` | Estimated spend per calendar month (UTC) | `402 spend_quota_exceeded` |
 
 `0` or a missing field means *no limit*. The PUT replaces the whole quota, so always send
-all three.
+all three. Only the platform key can set a quota.
+
+!!! warning "The spend cap needs prices"
+    A model without a price costs `$0` and never reaches the cap. Most mock model names
+    have no price. [Add them](#set-your-own-prices), or the cap does nothing. The server
+    logs one warning for each such model.
 
 A tenant sees its own limits and usage with any key:
 
@@ -81,15 +92,21 @@ curl -s http://localhost:8080/api/v1/quota -H "Authorization: Bearer $TEAM_KEY"
 
 To give every tenant a default, set `MOCKAGENTS_DEFAULT_RATE_PER_SEC`,
 `MOCKAGENTS_DEFAULT_RATE_BURST`, and `MOCKAGENTS_DEFAULT_MONTHLY_SPEND_USD` before you
-start the server.
+start the server. A PUT for one tenant replaces the defaults for good: zeros then mean *no
+limit*, not *back to the default*.
 
 ### Good to know
 
 - The cap is checked before a request and spend is added after it, so concurrent
   requests can go slightly over.
-- Streamed responses do not add to the spend and so never reach the cap.
-- Each request in a batch counts separately.
-- Token counting, files, and the management API are not limited.
+- Streamed responses do not add to the spend. Once the cap is reached, they are refused
+  like the rest.
+- Each request in a batch and each node of a pipeline run counts separately. Pipeline runs
+  count towards the cap although the estimate shows them as zero.
+- Not limited: token counting, moderation, search, rerank, vector databases, files, and the
+  management API.
+- Requests without a tenant key are not limited, except on the
+  [Realtime API](realtime.md), which applies the default rate to them.
 
 ## Rehearse a budget failure
 

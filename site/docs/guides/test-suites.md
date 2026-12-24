@@ -87,7 +87,7 @@ spec:
         - type: tool_call_args
           tool: get_order
           arguments: { options.verbose: true }
-        - { type: tool_call_count, tool: get_order, count: 1 }
+        - { type: tool_call_count, count: 1 }
         - { type: latency_ms_lt, max_ms: 1000 }
 
     - name: a missing order is handled
@@ -116,8 +116,8 @@ step is turn 2. Every case starts with a clean session.
 
 ## Assertions
 
-Unless the table says otherwise, an assertion looks at the reply to the **last**
-step.
+Assertions about the reply look at the **last** step. Assertions about tools look at
+**all** steps of the case together.
 
 | `type` | Fields | Passes when |
 |---|---|---|
@@ -125,21 +125,21 @@ step.
 | `response_matches` | `value` | The text matches this [RE2](https://github.com/google/re2/wiki/Syntax) pattern |
 | `scenario_matched` | `value` | This scenario answered |
 | `refusal` | `value` (optional) | The reply is a refusal, containing `value` if given |
-| `tool_call` | `tool`, `arguments` (optional) | The tool was called; the listed top-level arguments are equal |
+| `tool_call` | `tool`, `arguments` (optional) | The tool was called in some step; the listed top-level arguments are equal |
 | `tool_call_args` | `tool`, `arguments` | As above, and keys can be paths such as `options.verbose` |
-| `no_tool_call` | | No tool was called |
-| `tool_call_count` | `count`, `tool` (optional) | Exactly this many calls |
-| `tool_call_sequence` | `sequence` | *All steps:* the calls, in order, are exactly this list |
-| `tool_error` | `tool`, `value` (both optional) | *All steps:* a simulated tool result was an error; `value` is found in its code or message |
-| `handles_tool_error` | `value` (optional) | An earlier step had a tool error, and the last step answers with text and no error |
-| `latency_ms_lt` | `max_ms` | *All steps:* the case took less than this |
-| `node_sequence` | `sequence` | *Pipelines:* exactly these nodes ran, in order |
+| `no_tool_call` | | No step called a tool |
+| `tool_call_count` | `count` | Exactly this many calls, **to any tool**. A `tool` field is accepted but ignored |
+| `tool_call_sequence` | `sequence` | The calls, in order, are exactly this list |
+| `tool_error` | `tool`, `value` (both optional) | A simulated tool result was an error; `value` is found in its code or message |
+| `handles_tool_error` | `value` (optional) | A step had a tool error, and the last step answers with text, no tool error, and no refusal; the text contains `value` if given |
+| `latency_ms_lt` | `max_ms` | The whole case took less than this |
+| `node_sequence` | `sequence` | *Pipelines:* exactly these nodes ran, in order, over all steps |
 
-Add `node_id` to check one node of a pipeline instead of its final answer. It does
-not work with `node_sequence`, `tool_error`, `handles_tool_error`, or
+Add `node_id` to check one node of a pipeline, in the last step, instead of the whole
+run. It does not work with `node_sequence`, `tool_error`, `handles_tool_error`, or
 `latency_ms_lt`, which look at the whole run.
 
-A misspelled field is an error, not a silent pass.
+A misspelled field is an error, not a silent pass. So is a case without assertions.
 
 ## Run them
 

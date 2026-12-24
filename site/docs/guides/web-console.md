@@ -20,7 +20,14 @@ npm run build
 npm start
 ```
 
-Open <http://localhost:3001>. For a server at another address:
+Open <http://localhost:3001>.
+
+!!! warning "The console is open to your network"
+    `npm start` listens on all addresses of the machine. A console for a server without login
+    lets everyone who opens it read logs and change agents. To keep it to yourself, start it
+    with `npx next start --hostname 127.0.0.1 --port 3001`.
+
+For a server at another address:
 
 ```bash
 MOCKAGENTS_API_URL=http://mock.internal:8080 npm start
@@ -44,7 +51,7 @@ add an SSO button; see [Multi-tenancy](multi-tenancy.md#single-sign-on).
 | Page | What you do there |
 |---|---|
 | **Overview** | Check that the server is up and ready; copy the SDK settings |
-| **Agents** | Search the catalog; open an agent to see scenarios, tools, chaos, streaming, and its definition; edit or delete it |
+| **Agents** | Search the catalog; delete an agent, or open it to see scenarios, tools, chaos, streaming, and its definition, and to edit it |
 | **Pipelines** | See the graph, run it with an input, change nodes and edges |
 | **Logs** | Filter requests by agent, session, and time; open one for its bodies; follow live |
 | **Costs** | Estimated cost by model and by agent |

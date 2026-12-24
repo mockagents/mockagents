@@ -27,13 +27,24 @@ After=network.target
 User=mockagents
 Environment=MOCKAGENTS_DATA_DIR=/var/lib/mockagents
 Environment=MOCKAGENTS_LOG_MAX_ROWS=100000
+Environment=MOCKAGENTS_TRUSTED_PROXIES=127.0.0.1
 ExecStart=/usr/local/bin/mockagents start --agents-dir /etc/mockagents/agents --json-logs
 Restart=on-failure
 StateDirectory=mockagents
+StateDirectoryMode=0700
 
 [Install]
 WantedBy=multi-user.target
 ```
+
+```bash
+sudo useradd --system --shell /usr/sbin/nologin mockagents
+sudo systemctl daemon-reload
+sudo systemctl enable --now mockagents
+```
+
+The service only needs to read `/etc/mockagents/agents`. To manage agents through the API,
+make that folder writable for the `mockagents` user.
 
 The server listens on `127.0.0.1` and speaks plain HTTP, so put a reverse proxy with TLS in
 front of it. Streams must not be buffered:
@@ -44,6 +55,8 @@ location / {
     proxy_http_version 1.1;
     proxy_buffering off;                       # streaming responses
     proxy_read_timeout 1h;                     # long streams, live logs
+    client_max_body_size 10m;                  # the server's own limit
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header Upgrade $http_upgrade;    # Realtime WebSocket
     proxy_set_header Connection $connection_upgrade;
 }
@@ -51,6 +64,10 @@ location / {
 
 `$connection_upgrade` needs the usual
 [`map` block](https://nginx.org/en/docs/http/websocket.html) in your `http` section.
+
+`MOCKAGENTS_TRUSTED_PROXIES` and `X-Forwarded-For` belong together: they tell the server who
+the real client is. Without them all clients look like one, and 30 wrong keys in a minute from
+any of them block the management API for everybody.
 
 ## Everything together with Compose
 
@@ -129,8 +146,9 @@ Applications in the same namespace reach it at
 `http://mock-mockagents:8080`, so set `OPENAI_BASE_URL=http://mock-mockagents:8080/v1`.
 
 For more than a few agents, keep them in a ConfigMap of your own and set
-`agents.existingConfigMap` to its name. Without any agent the pod exits with
-`no valid agent definitions found`.
+`agents.existingConfigMap` to its name. You must set one of the two: without agents the pod
+does not start. The example agent inside the image does not help, because the mounted
+ConfigMap hides it.
 
 Common additions:
 
@@ -140,7 +158,7 @@ Common additions:
 | Secrets, such as the bootstrap key or a Postgres URL | `existingSecret`. Never `env`, which is stored in clear text |
 | Public host name and TLS | `ingress` |
 | Restrict who can connect | `networkPolicy.enabled: true` |
-| Prometheus Operator | `serviceMonitor.enabled: true` |
+| Prometheus Operator | `serviceMonitor.enabled: true`. In multi-tenant mode `/metrics` needs the platform key: set `serviceMonitor.authorization` too |
 
 The [chart README](https://github.com/mockagents/mockagents/blob/main/deploy/helm/mockagents/README.md)
 lists every value.
@@ -153,10 +171,10 @@ in this setup. Update the ConfigMap and restart the pod.
 | Path | Use it for |
 |---|---|
 | `/api/v1/health` | Liveness: the process runs |
-| `/api/v1/ready` | Readiness: agents are loaded and the server is not shutting down |
+| `/api/v1/ready` | Readiness: agents are loaded, the interaction log answers, and the server is not shutting down |
 
 Neither needs a key. On `SIGTERM` the server stops accepting work and gives running
-requests time to finish.
+requests 20 seconds to finish. Change that with `MOCKAGENTS_SHUTDOWN_TIMEOUT`.
 
 ## Upgrade
 

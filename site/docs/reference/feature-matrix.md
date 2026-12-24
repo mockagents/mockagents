@@ -1,6 +1,6 @@
 # Feature matrix
 
-What MockAgents supports, and what it does not. ✅ supported · ◐ partly · – not supported
+What MockAgents supports, and what it does not. ✅ supported · *partly* · – not supported
 
 ## Model APIs
 
@@ -9,12 +9,12 @@ What MockAgents supports, and what it does not. ✅ supported · ◐ partly · �
 | Text and templates | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Tool calls, also in parallel | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `tool_choice: none` | ✅ | ✅ | ✅ | ✅ | – | – |
-| Strict tool checks | ✅ | ✅ | ✅ | ✅ | ◐ | ◐ |
+| Strict tool checks | ✅ | ✅ | ✅ | ✅ | partly | partly |
 | Answers that follow a JSON schema | ✅ | – | – | – | – | – |
 | Image input (`has_image`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Refusals | ✅ | ✅ | ✅ | ✅ | – | – |
 | Streaming | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Stream pacing | ✅ | ◐ | ✅ | ✅ | – | – |
+| Stream pacing | ✅ | partly | ✅ | ✅ | – | – |
 | Truncated and malformed streams | ✅ | – | ✅ | ✅ | – | – |
 | Injected errors in native format | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Server-side conversation state | – | ✅ | – | – | – | – |
@@ -26,9 +26,9 @@ What MockAgents supports, and what it does not. ✅ supported · ◐ partly · �
 [Azure OpenAI](../guides/providers/azure-openai.md) matches *OpenAI Chat*, plus embeddings,
 without batches.
 
-Where a cell says –, the request still succeeds: the option is accepted and has no effect.
-For example, a Gemini request with `responseSchema` gets the text of the scenario. Write the
-JSON yourself in `content` if you need it.
+Where a cell says –, the option is accepted and has no effect. For example, a Gemini request
+with `responseSchema` gets the text of the scenario. Write the JSON yourself in `content` if
+you need it. The last two rows are endpoints of their own: there, – means `404`.
 
 ## Other endpoints
 
@@ -40,7 +40,7 @@ JSON yourself in `content` if you need it.
 | Files, Conversations | OpenAI; in memory | [OpenAI](../guides/providers/openai.md#files-and-batches) |
 | MCP | HTTP and stdio; tools, resources, prompts, completions | [MCP](../guides/mcp.md) |
 | A2A | JSON-RPC; tasks and streaming | [A2A](../guides/a2a.md) |
-| Vector databases | Subsets of the Qdrant, Pinecone, and Chroma HTTP APIs. Check client versions | [VectorMock](../guides/vector-mock.md) |
+| Vector databases | Subsets of the Qdrant, Pinecone, and Chroma HTTP APIs. The official `chromadb` client cannot connect, and current `qdrant-client` versions cannot search | [VectorMock](../guides/vector-mock.md) |
 | Search and rerank | Tavily search, Cohere rerank | [Search and rerank](../guides/search-rerank.md) |
 
 ## Testing
@@ -51,7 +51,7 @@ JSON yourself in `content` if you need it.
 | Contract extraction and comparison | [Contract testing](../guides/contract-testing.md) |
 | Fault injection | [Chaos](../guides/chaos.md) |
 | Hallucination fixtures | [Hallucination testing](../guides/hallucination-testing.md) |
-| Record, replay, and import of cassettes | [Record and replay](../guides/record-replay.md) |
+| Record, replay, and import of cassettes, for OpenAI- and Anthropic-style endpoints only | [Record and replay](../guides/record-replay.md) |
 | Comparison with the live provider | [Provider drift](../guides/provider-drift.md) |
 | Load testing | [Load testing](../guides/load-testing.md) |
 | Python, TypeScript, and Go SDKs; pytest and Vitest integration | [Python](../sdk/python-sdk.md), [TypeScript](../sdk/typescript-sdk.md), [Go](../sdk/go-sdk.md) |
@@ -72,6 +72,7 @@ JSON yourself in `content` if you need it.
 ## Not available
 
 - Running a real model, or judging answers.
-- Image generation, speech, transcription over HTTP, fine-tuning, assistants.
+- Image generation, speech, transcription over HTTP, fine-tuning, assistants, and the old
+  `/v1/completions`.
 - Vertex AI, Bedrock `InvokeModel`, and Ollama `generate` or `embed`.
 - Several replicas that share agents, sessions, or logs.

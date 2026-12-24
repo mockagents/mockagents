@@ -10,8 +10,8 @@ mockagents start --agents-dir examples
 ```
 
 !!! note
-    Several examples use the model `gpt-4o`, so only one of them answers that name. To try a
-    single example, copy it to its own folder.
+    Six examples use the model `gpt-4o`, and only one of them, `code-assistant.yaml`, answers
+    that name. To try another one, copy it to its own folder.
 
 ## Example agents
 

@@ -9,11 +9,13 @@ metadata:
   name: my-agent          # required; lower case letters, digits, and hyphens
   description: Optional
   tags: [optional]
+  tenant_id: ten_...      # optional; the owner, in multi-tenant mode
 spec: {}                  # depends on kind
 ```
 
-A file can hold several documents separated by `---`. Unknown fields are errors, so
-`mockagents validate` finds typos. Fields marked **\*** are required.
+Put each definition in its own file. A second document after `---` is an error. Unknown
+fields are errors too, so `mockagents validate` finds typos. Fields marked **\*** are
+required.
 
 For checks and completion in your editor, use the
 [JSON Schemas](https://github.com/mockagents/mockagents/tree/main/schema). With the YAML
@@ -62,12 +64,14 @@ A mock Model Context Protocol server, run with `mockagents mcp`. Guide:
 |---|---|---|
 | `protocolVersion` | string | Version returned by `initialize` |
 | `strictArgs` | boolean | Check tool arguments against `inputSchema`. Default `true` |
-| `capabilities` | object | `tools`, `resources`, `prompts`, `logging`: which features to announce |
-| `tools[]` | list | `name` *, `description`, `inputSchema`, and `responses[]` with `match`, `default`, `isError`, `content[]` |
+| `capabilities` | object | `tools`, `resources`, `prompts`, `logging`: features to announce. The first three are announced anyway when the file defines any |
+| `tools[]` | list | `name` *, `description`, `inputSchema`, and `responses[]` * with `match` or `default`, `isError`, `content[]` |
 | `resources[]` | list | `uri` *, `name`, `description`, `mimeType`, and `text` or `blob` |
 | `prompts[]` | list | `name` *, `description`, `arguments[]`, `messages[]` |
 | `completions[]` | list | Autocomplete: `argName` *, `values` *, `refType`, `refName` |
 | `faults` | object | See [Chaos](../guides/chaos.md) |
+
+A server needs at least one tool, resource, or prompt.
 
 ## A2AServer
 
@@ -76,7 +80,7 @@ A mock Agent2Agent agent, run with `mockagents a2a`. Guide: [A2A agents](../guid
 | Field | Type | Meaning |
 |---|---|---|
 | `card` * | object | The public agent card: `name` *, `description`, `url`, `version`, `protocolVersion`, `preferredTransport`, `capabilities`, `defaultInputModes`, `defaultOutputModes`, `skills` |
-| `responses[]` | list | Rules that choose the reply |
+| `responses[]` | list | `match` (a substring) or `default`, and the reply: `text`, `data`, `state`, `as_message` |
 | `faults` | object | See [Chaos](../guides/chaos.md) |
 
 ## SearchService
@@ -86,8 +90,8 @@ Mock web search, reranking, or moderation, served by `mockagents start`. Guide:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `provider` * | string | Which API to mock |
-| `scenarios[]` | list | Results for matching queries |
+| `provider` * | `tavily`, `cohere-rerank`, or `openai-moderations` | Which API to mock |
+| `scenarios[]` | list | Results for matching queries, `tavily` only: `name` *, `match` * with one of `query_contains`, `query_regex`, `default`, and `response` with `answer` and `results[]` |
 | `faults` | object | `rate`, `operation_rates`, `seed`, `latency_ms`, `status_code`, `malformed_json`, `disconnect`, `partial_results` |
 
 ## VectorCollection
@@ -104,8 +108,14 @@ A preloaded vector collection for Qdrant, Pinecone, and Chroma clients, served b
 
 ## Rules for a folder of files
 
+- Files ending in `.yaml`, `.yml`, or `.json` are read, also in subfolders. Folders that
+  start with a dot are skipped, and so are `node_modules`, `vendor`, `venv`, `build`,
+  `dist`, `target`, and `__pycache__`. In a subfolder, files that are not MockAgents
+  documents are ignored.
 - `mockagents start` needs at least one `Agent`, even if you only want search or vector
-  mocks.
-- Names must be unique within a kind.
+  mocks. It skips an invalid file with a warning and serves the rest, so run
+  `mockagents validate` first.
+- Names must be unique within a kind. For `SearchService` it is the `provider` that must be
+  unique.
 - `mockagents validate` also checks references between files: pipeline nodes, and suite
   targets.

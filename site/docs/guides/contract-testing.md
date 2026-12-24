@@ -63,8 +63,8 @@ mockagents contract diff v1.yaml v2.yaml
 breaking changes detected
 ```
 
-The command exits with `1` when there is a breaking change and `0` when there is
-none. Use `--format json` for scripts.
+The command exits with `1` when there is a breaking change, `0` when there is none, and
+`2` when a file cannot be read. Use `--format json` for scripts.
 
 ## What counts as breaking
 
@@ -72,25 +72,26 @@ none. Use `--format json` for scripts.
 |---|---|
 | Agent renamed, or protocol changed | breaking |
 | Tool removed | breaking |
-| Parameter removed, or its schema changed | breaking |
-| Parameter newly required | breaking |
-| Constraint tightened, such as a lower `maximum` or fewer `enum` values | breaking |
+| Parameter removed or newly required | breaking |
+| **Any** change inside a parameter, even a higher `maximum` or a new description | breaking |
+| Parameter object made stricter, such as adding `additionalProperties: false` | breaking |
 | Scenario removed or renamed | breaking |
 | `streaming.enabled` turned off | breaking |
-| Tool, scenario, or optional parameter added; constraint relaxed; streaming turned on | additive |
-| Model or description changed | info |
+| Tool, scenario, or optional parameter added; parameter no longer required; parameter object relaxed; streaming turned on | additive |
+| Model name or tool description changed | info |
 
-If the tool cannot tell whether a new constraint is stricter, it reports
-*breaking*.
+When the check cannot tell whether a change is safe, it reports *breaking*.
 
-Match rules and response text are **not** part of the contract. Cover those with a
-[test suite](test-suites.md).
+Match rules and replies are **not** part of the contract, and neither are the tool calls
+in a reply. Cover those with a [test suite](test-suites.md).
 
 ## Keep a baseline in the repository
 
-Extract the contract once, commit it, and compare against it on every pull request:
+Extract the contract of your agent file once, commit it, and compare against it on every
+pull request:
 
 ```bash
+mkdir -p contracts
 mockagents contract extract agents/weather.yaml -o contracts/weather.json
 ```
 

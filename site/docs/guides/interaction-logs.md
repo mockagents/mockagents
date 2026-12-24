@@ -1,8 +1,12 @@
 # Interaction logs
 
-The server records each request it serves: which agent and scenario answered, how long
-it took, and the bodies. When a test fails, this is the quickest way to see what your app
-really sent.
+The server records each call to a model endpoint: which agent and scenario answered, how
+long it took, and the bodies. When a test fails, this is the quickest way to see what your
+app really sent.
+
+Not recorded are search, vector database, file, and token-count requests, the management
+API, and the separate `mcp` and `a2a` servers. The text of **streamed answers** is not
+stored either; the request is.
 
 ## Read the log
 
@@ -26,7 +30,8 @@ really sent.
     ```
 
     `fields=meta` leaves out the bodies. You can also filter with `agent`, `session_id`,
-    `session_prefix`, `since`, `until`, and `offset`.
+    `session_prefix`, `since`, and `until`. You get 50 entries unless you set `limit`, which
+    can be up to 1000; use `offset` for older ones.
 
 === "Live"
 
@@ -51,7 +56,8 @@ first.
 **"What happened in this conversation?"** Send an `X-Session-Id` header, then filter by
 session.
 
-You can check these in a test too:
+You can check these in a test too. This one uses the `shop` agent from
+[Test suites](test-suites.md#write-one):
 
 ```python title="check_log.py"
 import json
@@ -85,8 +91,8 @@ prompts hold personal data or secrets, change that before you start the server:
 
 | `MOCKAGENTS_LOG_BODIES` | Stores |
 |---|---|
-| `full` (default) | Everything |
-| `sanitized` | Bodies with key-like strings masked (`sk-…`, `key-…`, `Bearer …`). It does not find names or other personal data |
+| `full` (default) | Everything, up to 1 MiB for each body |
+| `sanitized` | Bodies with three patterns masked: `sk-…`, `key-…`, and `Bearer …`. Other kinds of keys, names, and other personal data stay readable |
 | `none` | No bodies. Agent, scenario, status, and timing are kept. Costs read as zero |
 
 Limit the size with `MOCKAGENTS_LOG_MAX_ROWS=10000`, which keeps the newest rows. There is
@@ -102,14 +108,16 @@ curl -s -X DELETE http://localhost:8080/api/v1/logs
 { "deleted_count": 12 }
 ```
 
+This deletes all entries. Filters such as `agent` are ignored.
+
 ## Where it is
 
 The log is a SQLite file, `.mockagents.db`, in `MOCKAGENTS_DATA_DIR` or the folder you
-started the server from. Add `.mockagents*` to `.gitignore`.
+started the server from. Add `.mockagents*.db*` to `.gitignore`.
 
-In [multi-tenant mode](multi-tenancy.md) each tenant sees only its own rows, and clearing
-the log needs the admin role. `mockagents logs` reads the file directly and shows all of
-them.
+In [multi-tenant mode](multi-tenancy.md) the API needs a key, each tenant sees and
+clears only its own rows, and clearing needs the admin role. `mockagents logs` reads the
+file directly and shows all of them.
 
 If the database cannot be opened, the server starts anyway, logs `interaction logging
 disabled`, and the log routes return `503`.

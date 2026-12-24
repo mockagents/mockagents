@@ -39,8 +39,18 @@ decides which agents are visible:
 | With no key, or an unknown one | Shared agents only |
 
 If a tenant agent and a shared agent have the same model, the tenant's own agent
-answers. Send the key as `Authorization: Bearer ...`, `x-api-key`, or `X-Api-Key`, which
-is what the provider SDKs already do with their API key.
+answers.
+
+The server reads the key from `Authorization: Bearer ...`, `x-api-key`, or `api-key`. An
+unknown key is not an error: the request is treated as anonymous. So check what your SDK
+sends:
+
+| SDK | How to pass the tenant key |
+|---|---|
+| OpenAI, Azure OpenAI, Anthropic | As the API key |
+| Google GenAI | Add `"headers": {"Authorization": "Bearer ..."}` to `http_options`. The API key is sent as `x-goog-api-key`, which the server does **not** read |
+| Ollama | `Client(host=..., headers={"Authorization": "Bearer ..."})` |
+| boto3 for Bedrock | Not possible with AWS credentials: a signed request is anonymous |
 
 !!! warning
     Because model endpoints accept anonymous calls, put anything confidential in
@@ -64,6 +74,8 @@ Give CI jobs and applications `viewer` keys. They need no more to call models.
 - A file in the agents directory is **shared** unless it sets `metadata.tenant_id`.
 - An agent added through the API or console belongs to the caller's tenant. Its file
   name starts with the tenant id.
+- The platform key belongs to the `default` tenant. It can manage every tenant, but it
+  adds agents to `default`, and it cannot read another tenant's agents, logs, or costs.
 - In this mode the API cannot create or change shared agents. Edit the files instead.
 
 ```yaml
@@ -73,6 +85,9 @@ metadata:
 ```
 
 ## Keys
+
+`$ADMIN_KEY` is a key with the `admin` role, `$TENANT` is its tenant's id, and `$KEY_ID`
+is an id from the list:
 
 ```bash
 API=http://localhost:8080/api/v1
@@ -85,6 +100,9 @@ curl -s -X PATCH "$API/keys/$KEY_ID" -H "$AUTH" -d '{"role":"editor"}'   # chang
 curl -s -X POST "$API/keys/$KEY_ID/rotate" -H "$AUTH"                 # new secret, same id
 curl -s -X DELETE "$API/keys/$KEY_ID" -H "$AUTH"                      # revoke
 ```
+
+With the platform key, add `?tenant=$TENANT` to the last three. Without it, a key of
+another tenant is `404`.
 
 Anyone can handle their own key: `POST /keys/me/rotate` returns a new secret, and
 `POST /keys/me/burn` disables the key without showing one. Use *burn* when a key has
@@ -119,12 +137,14 @@ instead of a key.
 
 4. Check the log for `SSO/OIDC login enabled`. If one of the first four OIDC settings
    is missing, SSO stays off and the log does not say so.
-5. Set `MOCKAGENTS_SSO_ENABLED=1` for the console, and serve the console and the server
-   from the **same host name**, so that the session cookie reaches both.
+5. Set `MOCKAGENTS_SSO_ENABLED=1` for the console. Put a reverse proxy in front that
+   serves both under **one address**: `/auth/` goes to the MockAgents server, the pages
+   go to the console. The sign-in button and the session cookie depend on it.
 
 `MOCKAGENTS_OIDC_DOMAIN_MAP` maps an email domain to a tenant **id**. A person's account
 is created at first sign-in with the role in `MOCKAGENTS_OIDC_DEFAULT_ROLE`, which is
-`viewer` unless you change it. [Configuration](../reference/configuration.md#sso-oidc)
+`viewer` unless you change it. Changing the setting later does not change existing
+people. [Configuration](../reference/configuration.md#sso-oidc)
 has every setting.
 
 ## Where the data lives

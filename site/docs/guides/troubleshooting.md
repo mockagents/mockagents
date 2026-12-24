@@ -35,6 +35,12 @@ clash, and the first name in the alphabet wins. `mockagents validate` warns abou
 Start the server with `--watch`, and check the log for a validation warning: an invalid
 file is ignored. Pipelines, search services, and vector collections need a restart.
 
+**My agents are missing and only `example-agent` answers.**
+The server found no `./agents` folder and serves its built-in example instead. The log says
+`no agents directory found`. Start it in your project folder, or pass `--agents-dir`; a
+folder given without the flag is ignored. Agents that you add to such a server are lost when
+it stops.
+
 ## Errors
 
 | Message | Cause and fix |
@@ -47,7 +53,8 @@ file is ignored. Pipelines, search services, and vector collections need a resta
 | `403 role ... is insufficient` | The key's role is too low. The message names the one you need |
 | `402 spend_quota_exceeded`, `429 rate_limit_exceeded` | The tenant hit its [quota](costs-and-quotas.md) |
 | `unknown field "..."` | A misspelled or misplaced key. The error gives the line and a suggestion |
-| `no valid agent definitions found` | The agents directory is wrong or empty. Pass `--agents-dir`; a folder given without the flag is ignored |
+| `no valid agent definitions found in ...` | The folder exists but holds no valid agent. Run `mockagents validate` on it |
+| `agents directory "...": ... no such file or directory` | The folder that you named does not exist, or you used `--watch` without an `./agents` folder |
 | `interaction logging disabled` | The data directory is not writable. Set `MOCKAGENTS_DATA_DIR` |
 | `address already in use` | Another program uses the port. Use `--port`, or stop the other one |
 

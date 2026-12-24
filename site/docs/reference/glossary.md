@@ -47,7 +47,7 @@
 :   Several agents that run as one flow. [Guide](../guides/pipelines.md)
 
 **Platform key**
-:   The one key with full rights over a multi-tenant server.
+:   The one key that can manage tenants and quotas on a multi-tenant server.
 
 **Protocol**
 :   The provider API an agent is written for, set in `spec.protocol`.
