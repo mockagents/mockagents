@@ -119,6 +119,16 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 ### Fixed
 
+- **The console can create a new tenant's first API key.**
+  `GET /api/v1/tenants/{id}/keys` answered `null` instead of `[]` for a tenant
+  without keys. The console read that as "not authorized" and hid the
+  create-key form. `GET /api/v1/tenants`, `GET /api/v1/audit` and the `results`
+  of `POST /api/v1/tenants/{id}/keys/rotate` had the same fault and now also
+  return an empty array: an audit filter without matches showed "Admin access
+  required", and "Rotate all" crashed the page when the caller's own key was
+  the only one. The console also accepts `null` from older servers for the
+  tenant, key and audit lists.
+
 Fixes from the 2026-10-14 bug sweep:
 
 - **GUI sign-out now revokes every persisted OIDC session before clearing local
