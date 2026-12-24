@@ -84,3 +84,18 @@ func loadTemplateFiles(name string) ([]templateFile, error) {
 	sort.Slice(files, func(i, j int) bool { return files[i].RelPath < files[j].RelPath })
 	return files, nil
 }
+
+// ExampleAgent returns the agent definition `init` scaffolds by default.
+// `start` serves it when there is no agents directory yet.
+func ExampleAgent() (name string, content []byte, err error) {
+	files, err := loadTemplateFiles(DefaultTemplate)
+	if err != nil {
+		return "", nil, err
+	}
+	for _, f := range files {
+		if strings.HasPrefix(f.RelPath, "agents/") {
+			return f.RelPath, []byte(f.Content), nil
+		}
+	}
+	return "", nil, fmt.Errorf("template %q has no agent definition", DefaultTemplate)
+}

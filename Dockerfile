@@ -52,6 +52,10 @@ COPY --from=builder /THIRD_PARTY_NOTICES.md /usr/share/doc/mockagents/
 RUN mkdir -p /agents /data \
     && chown mockagents:mockagents /agents /data
 
+# One example agent, so a plain `docker run` starts. A bind mount or ConfigMap at
+# /agents hides it, so an empty mount still fails instead of serving the example.
+COPY --chown=mockagents:mockagents internal/cli/templates/basic/agents/ /agents/
+
 VOLUME ["/agents", "/data"]
 
 USER 10001:10001

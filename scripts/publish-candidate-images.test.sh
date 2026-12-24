@@ -6,8 +6,14 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/work/candidate/images" "$tmp/work/scripts"
 cp "$repo/scripts/publish-candidate-images.sh" "$tmp/work/scripts/"
-: > "$tmp/work/candidate/images/linux-amd64.tar"
-: > "$tmp/work/candidate/images/linux-arm64.tar"
+hex_amd64=$(printf 'a%.0s' {1..64})
+hex_arm64=$(printf 'b%.0s' {1..64})
+# One archive in each layout Docker writes: OCI blobs, and the legacy <hex>.json.
+printf '[{"Config":"blobs/sha256/%s"}]' "$hex_amd64" > "$tmp/manifest.json"
+tar -C "$tmp" -cf "$tmp/work/candidate/images/linux-amd64.tar" manifest.json
+printf '[{"Config":"%s.json"}]' "$hex_arm64" > "$tmp/manifest.json"
+tar -C "$tmp" -cf "$tmp/work/candidate/images/linux-arm64.tar" manifest.json
+export hex_amd64 hex_arm64
 cd "$tmp/work"
 
 cat > "$tmp/bin/docker" <<'FAKE'
@@ -16,17 +22,19 @@ set -euo pipefail
 echo "$*" >> "$FAKE_LOG"
 case "$1 ${2:-}" in
   'image inspect')
-    case "${*: -1}" in *amd64) echo sha256:config-amd64;; *) echo sha256:config-arm64;; esac ;;
+    # Docker 29's containerd store reports the manifest digest here, so the
+    # script must not use it as the config digest.
+    echo sha256:manifest-digest ;;
   'manifest inspect')
-    ref="${*: -1}"; arch=arm64; [[ "$ref" == *amd64 ]] && arch=amd64
+    ref="${*: -1}"; hex=$hex_arm64; [[ "$ref" == *amd64 ]] && hex=$hex_amd64
     if grep -qxF "$ref" "$FAKE_STATE" 2>/dev/null; then
-      printf '{"config":{"digest":"sha256:config-%s"}}\n' "$arch"
+      printf '{"config":{"digest":"sha256:%s"}}\n' "$hex"
       exit
     fi
     case "${FAKE_MODE:-missing}" in
       missing) exit 1 ;;
       mismatch) printf '{"config":{"digest":"sha256:wrong"}}\n' ;;
-      *) printf '{"config":{"digest":"sha256:config-%s"}}\n' "$arch" ;;
+      *) printf '{"config":{"digest":"sha256:%s"}}\n' "$hex" ;;
     esac ;;
   'buildx imagetools')
     if [[ "$*" == *'--format'* ]]; then
@@ -51,7 +59,7 @@ FAKE
 chmod +x "$tmp/bin/docker"
 cat > "$tmp/bin/jq" <<'FAKE_JQ'
 #!/usr/bin/env bash
-grep -o 'sha256:[^"}]*'
+grep -oE '(sha256:|blobs/sha256/|[0-9a-f]{64}\.json)[^"}]*'
 FAKE_JQ
 chmod +x "$tmp/bin/jq"
 

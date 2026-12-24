@@ -156,6 +156,64 @@ func TestCLIStart_MultiTenantRequiresTheBootstrapKey(t *testing.T) {
 	assert.Contains(t, res.Stderr, "SSO/OIDC login enabled")
 }
 
+// `npx mockagents start` and `pipx run mockagents start` are the advertised
+// first commands, and a new user has no ./agents yet.
+func TestCLIStart_ServesBuiltInExampleWithoutAgentsDir(t *testing.T) {
+	isolateStartEnv(t)
+	work := t.TempDir()
+	t.Chdir(work)
+	port := freePort(t)
+	s, early, ok := serveCLI(t, loopbackURL(port, "/api/v1/health"), "start", "--port", strconv.Itoa(port))
+	require.True(t, ok, "%v\n%s", early.Err, early.Stderr)
+
+	// The exact request the start banner tells the user to paste.
+	code, body := httpDo(t, http.MethodPost, loopbackURL(port, "/v1/chat/completions"), "application/json",
+		`{"model":"gpt-4o","messages":[{"role":"user","content":"hello"}]}`)
+	assert.Equal(t, http.StatusOK, code, body)
+	assert.Contains(t, body, "mock assistant")
+
+	// Nothing on disk backs the example, so a write stays in memory.
+	code, body = httpDo(t, http.MethodPut, loopbackURL(port, "/api/v1/agents/alpha"), "application/yaml", validAgentYAML)
+	assert.Less(t, code, 300, body)
+	assert.Contains(t, body, `"persisted":false`)
+	entries, err := os.ReadDir(work)
+	require.NoError(t, err)
+	assert.Empty(t, entries, "start must not create files in the working directory")
+
+	res := s.stop(os.Interrupt)
+	require.NoError(t, res.Err)
+	assert.Contains(t, res.Stderr, "serving the built-in example agent")
+}
+
+func TestCLIStart_NeverSubstitutesExampleForANamedOrExistingDir(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T) []string
+		want  string
+	}{
+		{"flag names the missing default", func(*testing.T) []string { return []string{"--agents-dir", "./agents"} }, "agents directory"},
+		{"env names a missing dir", func(t *testing.T) []string {
+			t.Setenv("MOCKAGENTS_AGENTS_DIR", "./agents")
+			return nil
+		}, "agents directory"},
+		{"default exists but is empty", func(t *testing.T) []string {
+			require.NoError(t, os.Mkdir("agents", 0o755))
+			return nil
+		}, "mockagents init"},
+		{"watch needs a directory", func(*testing.T) []string { return []string{"--watch"} }, "agents directory"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateStartEnv(t)
+			t.Chdir(t.TempDir())
+			args := append([]string{"start", "--port", strconv.Itoa(freePort(t))}, tc.setup(t)...)
+			res := runCLI(t, args...)
+			require.Error(t, res.Err)
+			assert.Contains(t, res.Err.Error(), tc.want)
+		})
+	}
+}
+
 func TestCLIStart_FailsClosedOnBadConfiguration(t *testing.T) {
 	agents := map[string]string{"alpha.yaml": validAgentYAML}
 	cases := []struct {

@@ -14,7 +14,7 @@ this version.
 | --- | --- | --- | --- |
 | `MOCKAGENTS_HOST` | `--host` | `127.0.0.1` | Bind address. `0.0.0.0` exposes the server to the network; do that only with `MOCKAGENTS_MULTI_TENANT=1`, because single-tenant mode has no authentication. |
 | `MOCKAGENTS_PORT` | `--port` | `8080` | Listen port. Must be 1–65535; an invalid value fails startup. |
-| `MOCKAGENTS_AGENTS_DIR` | `--agents-dir` | `./agents` | Directory of agent, pipeline, MCP and A2A definitions. |
+| `MOCKAGENTS_AGENTS_DIR` | `--agents-dir` | `./agents` | Directory of agent, pipeline, MCP and A2A definitions. If unset and `./agents` does not exist, `start` serves a built-in example agent. |
 | `MOCKAGENTS_LOG_LEVEL` | `--log-level` | `info` | `debug`, `info`, `warn`, `error`. |
 | `MOCKAGENTS_DATA_DIR` | — | working directory | Where the three SQLite files live. Set it whenever the working directory is read-only (containers). |
 | `MOCKAGENTS_CORS_ORIGINS` | `--cors-origins` | any origin single-tenant, loopback GUI origins multi-tenant | Comma-separated browser origins allowed by CORS. |

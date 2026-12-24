@@ -15,8 +15,20 @@ milestones that preceded it; all are on `main`.
 Fixes from the 2026-10-06 full-application quality review (see
 `docs/reviews/2026-10-06-quality-*.md`).
 
+### Added
+
+- `mockagents start` works without any setup: when no `--agents-dir` (or
+  `MOCKAGENTS_AGENTS_DIR`) is given and `./agents` does not exist, it serves one
+  built-in example agent and logs a warning. A directory that is named, or that
+  exists but holds no agents, is still an error, as is `--watch` without a
+  directory. The container image ships the same example in `/agents`; mounting
+  your own directory there replaces it. Images built `FROM` it that `COPY` agents
+  into `/agents` should remove `/agents/example-agent.yaml`.
+
 ### Changed
 
+- The Homebrew package is a formula instead of a cask, so it also installs on
+  Linux and does not trip macOS Gatekeeper. Neither had been published.
 - Realtime WebSocket sessions now enforce retained-byte, frame, concurrent-
   session, and anonymous admission limits. Large text, tool-output, committed-
   audio, and session-configuration events can no longer accumulate beyond the
