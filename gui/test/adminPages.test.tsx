@@ -519,6 +519,74 @@ describe("tenant keys page", () => {
     expect(JSON.parse(writes(calls)[0].body!)).toEqual({ role: "admin" });
   });
 
+  // The single-key routes have no tenant in their path. The server looks the
+  // key up in the caller's own tenant unless ?tenant= names another, and
+  // answers 404 when it is not there.
+  describe("single-key actions", () => {
+    const ACTIONS: Array<[string, string, Parameters<typeof json>[0], () => Promise<void>]> = [
+      [
+        "role change",
+        "PATCH /api/v1/keys/key%2F1",
+        { id: K1.id, role: "admin" },
+        async () => {
+          await userEvent.selectOptions(within(row("ci")).getByRole("combobox"), "admin");
+          await userEvent.click(within(row("ci")).getByRole("button", { name: "Save" }));
+        },
+      ],
+      [
+        "rotation",
+        "POST /api/v1/keys/key%2F1/rotate",
+        { key: K1, plaintext: "ma_rotated_secret" },
+        async () => {
+          await userEvent.click(screen.getByTitle("Rotate ci"));
+          await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Rotate key" }));
+        },
+      ],
+      [
+        "deletion",
+        "DELETE /api/v1/keys/key%2F1",
+        undefined,
+        async () => {
+          await userEvent.click(screen.getByTitle("Delete ci"));
+          const dialog = screen.getByRole("dialog");
+          await userEvent.type(within(dialog).getByRole("textbox"), "ci");
+          await userEvent.click(within(dialog).getByRole("button", { name: "Delete key" }));
+        },
+      ],
+    ];
+    const CALLERS: Array<[string, Record<string, unknown>]> = [
+      ["a platform operator on another tenant", { role: "platform", tenant_id: "ten_default" }],
+      ["a tenant admin on its own tenant", { role: "admin", tenant_id: ID }],
+    ];
+
+    describe.each(CALLERS)("by %s", (_caller, who) => {
+      it.each(ACTIONS)("names the page's tenant in a %s", async (_action, route, reply, act) => {
+        const { calls } = await show({
+          [IDENTITY]: identity(who),
+          // Same lookup as the server: the named tenant, else the caller's own.
+          [route]: (call) =>
+            (call.query.tenant || who.tenant_id) === ID ? json(reply) : apiError(404, "api key not found"),
+        });
+        await act();
+        await vi.waitFor(() => expect(revalidated).toEqual([`/admin/tenants/${ID}`]));
+        expect(writes(calls).map((c) => `${c.method} ${c.path}${c.search}`)).toEqual([`${route}?tenant=ten%201`]);
+      });
+    });
+
+    it.each(ACTIONS)("reports a 404 for a %s", async (_action, route, _reply, act) => {
+      const { view } = await show({ [route]: apiError(404, "api key not found") });
+      await act();
+      const to = await redirectedTo();
+      expect(to).toBe(`${HERE}?error=not_found`);
+      expect(revalidated).toEqual([]);
+      view.unmount();
+      await renderPage(page(searchOf(to)));
+      expect(screen.getByRole("alert")).toHaveTextContent(ERROR_MESSAGES.not_found);
+      expect(screen.getByRole("alert")).toHaveTextContent("Server said: api key not found");
+      expect(screen.queryByText("ma_rotated_secret")).toBeNull();
+    });
+  });
+
   it("rotates every key but the operator's own, and reveals the batch once", async () => {
     const { calls, view } = await show({
       [`POST ${API}/keys/rotate`]: json({

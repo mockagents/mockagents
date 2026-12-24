@@ -395,6 +395,7 @@ Fixes from the 2026-10-14 bug sweep:
 - **GUI live log feed:** the credential probe used `HEAD /api/logs/stream`, which Next.js answers by running the GET handler — opening a real upstream SSE subscription per probe. The route now implements `HEAD` as a one-row `GET /api/v1/logs` auth check. The stream also sends an SSE comment first, so a quiet server no longer leaves the console on "reconnecting" until the first log event.
 - **GUI editors:** the agent editor, pipeline editor and `/editor` now ask before a reload, tab close, or in-app link click discards unsaved work (`lib/useUnsavedChanges.ts`). Browser back/forward during client-side navigation is not intercepted.
 - **GUI:** the agent link on a log entry percent-encodes the agent name like every other agent link.
+- **GUI: a platform operator can rotate, delete and change the role of another tenant's key.** On `/admin/tenants/{id}` these three actions failed with "api key not found": the console did not tell the server which tenant the key belongs to, so the server looked in the operator's own. It now sends `?tenant=<id>`. Nothing changes for a tenant admin, who still gets a 404 for another tenant's key.
 - **GUI:** fixed the issues the newly enforced lint surfaced: a missing React `key`, JSX constructed inside `try/catch` (logs and audit pages), a ref written during render (log console), and the pipeline editor's validation flag set synchronously inside an effect (now derived).
 
 ### Added

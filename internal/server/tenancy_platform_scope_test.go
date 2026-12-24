@@ -195,3 +195,40 @@ func TestTenantAdmin_CannotReachAnotherTenant(t *testing.T) {
 		t.Fatalf("victim key changed: %+v", keys)
 	}
 }
+
+// TestTenantAdmin_MayNameItsOwnTenant pins the other half of the ?tenant=
+// contract. The web console names the page's tenant on every flat key route,
+// whoever is signed in, so a tenant admin naming its own tenant must get the
+// same answer as one naming none.
+func TestTenantAdmin_MayNameItsOwnTenant(t *testing.T) {
+	srv, acme, store := platformScopeFixture(t, func(_, acme *tenancy.Tenant) *tenancy.Principal {
+		return &tenancy.Principal{TenantID: acme.ID, KeyID: "k_admin", Role: tenancy.RoleAdmin}
+	})
+	minted, err := store.CreateAPIKey(context.Background(), acme.ID, "acme-ci", tenancy.RoleViewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	key := srv.URL + "/api/v1/keys/" + minted.Key.ID
+	own := "?tenant=" + acme.ID
+	cases := []struct {
+		method, url, body string
+		want              int
+	}{
+		{http.MethodPatch, key + own, `{"role":"editor"}`, http.StatusOK},
+		{http.MethodPost, key + "/rotate" + own, "", http.StatusOK},
+		{http.MethodDelete, key + own, "", http.StatusNoContent},
+	}
+	for _, c := range cases {
+		if resp := do(t, c.method, c.url, c.body); resp.StatusCode != c.want {
+			t.Fatalf("%s %s: status = %d, want %d", c.method, c.url, resp.StatusCode, c.want)
+		}
+	}
+	keys, err := store.ListAPIKeys(context.Background(), acme.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(keys) != 0 {
+		t.Fatalf("keys after delete = %+v, want none", keys)
+	}
+}
