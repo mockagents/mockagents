@@ -104,22 +104,12 @@ URL, so you can share a filtered view with a teammate.
 
 1. Sign in with the platform key and open **Tenants & keys**.
 2. Enter a name and choose **New tenant**.
-3. Create the first key through the API:
+3. Open the tenant, enter a key name, choose the **admin** role, and choose
+   **Mint key**.
+4. Copy the key before you leave the page. A new key is shown once.
 
-    ```bash
-    curl -s http://localhost:8080/api/v1/tenants/TENANT_ID/keys \
-      -H "Authorization: Bearer $PLATFORM_KEY" \
-      -d '{"name":"first","role":"admin"}'
-    ```
-
-4. Open the tenant. You can now mint, rotate, and delete keys there, and set a quota
-   override.
-
-!!! warning "Known issue"
-    Step 3 is a workaround. For a tenant without keys, the page says *"Your API key
-    cannot list keys for this tenant"* and offers no form, even to the platform key.
-
-A new key is shown once. Copy it before you leave the page.
+An admin key lets the tenant manage its own keys. On the same page you can also rotate
+and delete keys, change their roles, and set a quota override.
 
 ## Problems
 
