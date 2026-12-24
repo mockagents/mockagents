@@ -61,9 +61,6 @@ keys are set for the file and restored afterwards. The handle exposes
       client inside the test, as above. The Vercel AI SDK's ready-made providers
       (`openai`, `anthropic`, `google`) belong here; use `createOpenAI()` and
       friends with a `baseURL`.
-    - **`@google/genai` 3.x.** It calls `/v1`, and MockAgents serves Gemini under
-      `/v1beta` only. Add the version:
-      `setupMockAgents({ agentsDir: "./agents", env: { GOOGLE_GENAI_API_VERSION: "v1beta" } })`.
 
 ### Assert the trajectory
 

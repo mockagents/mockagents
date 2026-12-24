@@ -16,7 +16,8 @@ import (
 
 // GeminiRequest represents a Google Gemini generateContent request body.
 // The model and method live in the URL path
-// (`/v1beta/models/{model}:generateContent`), not the body.
+// (`/v1/models/{model}:generateContent`, or the same under `/v1beta`), not the
+// body.
 type GeminiRequest struct {
 	Contents          []GeminiContent         `json:"contents"`
 	SystemInstruction *GeminiContent          `json:"systemInstruction,omitempty"`
@@ -155,9 +156,14 @@ func (h *GeminiHandler) Name() string { return "gemini" }
 // Routes returns the Gemini-compatible routes this adapter serves, mounted by
 // the server through the adapter Registry (REF-05). Gemini encodes the model
 // and method in the final path segment ("{model}:generateContent" or
-// "{model}:streamGenerateContent"), so a single wildcard route captures both.
+// "{model}:streamGenerateContent"), so one wildcard route captures both.
+//
+// Both API versions reach the same handler: Google's Gen AI SDKs default to
+// /v1 from 3.0 and to /v1beta before it. The /v1 route is POST-only and one
+// segment below OpenAI's GET /v1/models, so the two do not overlap.
 func (h *GeminiHandler) Routes() []Route {
 	return []Route{
+		{Pattern: "POST /v1/models/{modelmethod}", Handler: h.HandleGenerate},
 		{Pattern: "POST /v1beta/models/{modelmethod}", Handler: h.HandleGenerate},
 	}
 }
@@ -166,8 +172,8 @@ func (h *GeminiHandler) Routes() []Route {
 // for this endpoint; it matches the agent-spec `protocol` enum value.
 const ProtocolGoogleGemini = "google-gemini"
 
-// HandleGenerate handles POST /v1beta/models/{model}:generateContent and
-// :streamGenerateContent.
+// HandleGenerate handles POST /v1/models/{model}:generateContent,
+// :streamGenerateContent and :countTokens, and the same under /v1beta.
 func (h *GeminiHandler) HandleGenerate(w http.ResponseWriter, r *http.Request) {
 	// Stamp the protocol first so even a malformed request that never reaches
 	// the engine still logs which surface it hit.
@@ -182,7 +188,7 @@ func (h *GeminiHandler) HandleGenerate(w http.ResponseWriter, r *http.Request) {
 	model, method, ok := strings.Cut(r.PathValue("modelmethod"), ":")
 	if !ok || model == "" {
 		writeGeminiError(w, http.StatusBadRequest, "INVALID_ARGUMENT",
-			"path must be /v1beta/models/{model}:generateContent")
+			"path must end in /models/{model}:generateContent")
 		return
 	}
 	// Dispatch on the method. Every method used to be served as

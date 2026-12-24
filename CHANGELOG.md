@@ -25,6 +25,15 @@ Fixes from the 2026-10-06 full-application quality review (see
   your own directory there replaces it. Images built `FROM` it that `COPY` agents
   into `/agents` should remove `/agents/example-agent.yaml`.
 
+- **Version 3 of Google's Gen AI SDKs works with only a base URL.** They call
+  `/v1/models/{model}:generateContent` by default, which was a 404 (a 401 without
+  a valid key in multi-tenant mode). `:generateContent`, `:streamGenerateContent`
+  and `:countTokens` are now served under `/v1` exactly as under `/v1beta`,
+  including quotas, logging and tenant scope, so `api_version: "v1beta"` is no
+  longer needed. `GET /v1/models` is unchanged. Other methods on
+  `/v1/models/{name}`, such as OpenAI's "retrieve a model", are still not
+  supported but now answer 405 instead of 404, or 401 in multi-tenant mode.
+
 ### Changed
 
 - The Homebrew package is a formula instead of a cask, so it also installs on
@@ -165,6 +174,8 @@ Fixes from the 2026-10-06 full-application quality review (see
   **Upgrading:** Gemini callers that already send a valid tenant key move from
   anonymous to that tenant, so its quota starts to apply, its own agents win over
   shared ones, and an unknown model is a 404 even when only one agent is loaded.
+- `@google/genai` calls with a timeout work from a browser. The SDK then also
+  sends `X-Server-Timeout`, which CORS did not allow, so the preflight failed.
 - **The console can create a new tenant's first API key.**
   `GET /api/v1/tenants/{id}/keys` answered `null` instead of `[]` for a tenant
   without keys. The console read that as "not authorized" and hid the
@@ -482,8 +493,8 @@ Fixes from the 2026-10-14 bug sweep:
   security, multi-tenancy, costs and quotas, examples and troubleshooting; and a
   feature matrix, document-kind, HTTP-header and glossary reference.
 - Every existing guide was checked by running its commands and samples, and corrected.
-  Notable fixes: Google Gen AI SDK 3.x needs API version `v1beta`; `chaos.enabled: false`
-  does not switch off a configured chaos block; recording does not redact by default;
+  Notable fixes: `chaos.enabled: false` does not switch off a configured chaos
+  block; recording does not redact by default;
   install commands for packages that are not published yet now have working
   alternatives.
 

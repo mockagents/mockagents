@@ -192,9 +192,9 @@ ADK then talks to MockAgents' native Gemini endpoint
 fixtures use the `google-gemini` protocol and a real Gemini model name (e.g.
 `gemini-2.0-flash`) so the cost table and quota route apply.
 
-ADK asks for the `v1beta` API version itself, so the base URL is enough here. If
-your code builds a `google-genai` client directly, it also needs
-`api_version="v1beta"`; see [Drop-in Recipes](drop-in-recipes.md#official-sdks).
+ADK asks for the `v1beta` API version. A `google-genai` client that your code builds
+directly may call `/v1` instead. MockAgents serves both, so the base URL is enough
+either way.
 
 ### LiteLLM bridge (alternative)
 
