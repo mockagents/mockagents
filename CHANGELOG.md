@@ -55,6 +55,20 @@ Fixes from the 2026-10-06 full-application quality review (see
   used to be ignored silently; a second document is now an error naming its
   line. Split multi-document files into one file per definition.
 - A TestSuite case must declare at least one assertion.
+- **A TestSuite assertion field that its type does not use is now a validation
+  error.** Such a field was dropped without a word, so a test could pass for the
+  wrong reason: `{type: tool_call_count, arguments: {city: Paris}, count: 1}` never
+  looked at `arguments`, and `{type: tool_call_sequence, tool: no_such_tool,
+  sequence: [get_weather]}` never looked at `tool`. Only `node_id` was checked.
+  `mockagents validate`, `mockagents test` and the config-validation API now name
+  the field and the assertion type, and `schema/mockagents-v1-testsuite.json` has
+  the same rules. An empty value such as `count: 0` or `value: ""` counts as set.
+  `tool` stays valid on `tool_call_count`.
+  **Migration:** run `mockagents validate` and remove each reported field, or move
+  the check to a type that uses it, such as `tool_call_args` for `arguments`.
+  Removing the field keeps the result the suite had. Until then `mockagents test`
+  exits 2. The [test suites guide](site/docs/guides/test-suites.md#assertions)
+  lists the fields of every type.
 - `mockagents validate` exits 1 when it finds no documents (`--allow-empty`
   restores the old behaviour), exits 2 for a missing path or an unknown
   `--format`, and in `--format json` mode writes exactly one JSON document to
@@ -139,6 +153,18 @@ Fixes from the 2026-10-06 full-application quality review (see
   Go SDKs. Assertions without `tool` still compare the total. **Migration:** an
   assertion that sets `tool` and passed on the total may now fail; correct its
   `count`, or remove `tool` to keep counting every call.
+- **Google's Gen AI SDKs are recognised in multi-tenant mode.** They send the
+  key as `x-goog-api-key`, which the server did not read, so Gemini callers with
+  a valid tenant key were treated as anonymous: they saw shared agents only, and
+  no tenant quota, cost or log attribution applied. The header is now read after
+  `Authorization`, `X-Api-Key` and `api-key`, whose precedence is unchanged. An
+  unknown key is still anonymous on the model endpoints and a 401 on the
+  management API. CORS now allows `X-Goog-Api-Key` and `X-Goog-Api-Client`, which
+  Google's browser SDKs send together. The `?key=` query parameter is
+  deliberately not read, because URLs end up in proxy and access logs.
+  **Upgrading:** Gemini callers that already send a valid tenant key move from
+  anonymous to that tenant, so its quota starts to apply, its own agents win over
+  shared ones, and an unknown model is a 404 even when only one agent is loaded.
 - **The console can create a new tenant's first API key.**
   `GET /api/v1/tenants/{id}/keys` answered `null` instead of `[]` for a tenant
   without keys. The console read that as "not authorized" and hid the

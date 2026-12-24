@@ -196,7 +196,9 @@ replies) can never satisfy it — give the case at least two user steps.
 > response in the final turn). It only applies to the per-response assertions
 > (`response_contains`, `response_matches`, `scenario_matched`, `refusal`,
 > `tool_call*`, `no_tool_call`); the whole-run aggregates (`node_sequence`,
-> `tool_error`, `handles_tool_error`, `latency_ms_lt`) reject it.
+> `tool_error`, `handles_tool_error`, `latency_ms_lt`) reject it. The same goes for
+> every other field: one that the assertion's type does not use is a validation
+> error. [Test suites](test-suites.md#assertions) lists the fields of each type.
 
 ### Option B — pytest, against your real application code
 

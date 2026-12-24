@@ -2,7 +2,10 @@ package config
 
 import (
 	"fmt"
+	"reflect"
 	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/mockagents/mockagents/internal/types"
 	"gopkg.in/yaml.v3"
@@ -24,7 +27,8 @@ import (
 //   - every step has content; role is optional (empty = user) and, when
 //     set, one of user | assistant | system
 //   - every assertion has a known type, the right fields for that
-//     type, and valid max_ms (> 0) when type is latency_ms_lt
+//     type, no field that type ignores, and valid max_ms (> 0) when
+//     type is latency_ms_lt
 func ValidateTestSuite(def *types.TestSuiteDefinition, filePath string, node *yaml.Node) *ValidationErrorList {
 	ctx := &validationContext{file: filePath, node: node}
 	ctx.errors = append(ctx.errors, unknownFieldErrors(filePath, node, def)...)
@@ -151,17 +155,7 @@ func validateTestAssertion(ctx *validationContext, field string, a *types.TestAs
 			"Set type to one of: "+assertionTypeList+".")
 		return
 	}
-	// node_id scopes an assertion to one pipeline node. It is meaningless for the
-	// whole-run aggregate assertions, which would silently ignore it — reject it
-	// so the mistake surfaces at validation time.
-	if a.NodeID != "" {
-		switch a.Type {
-		case types.AssertNodeSequence, types.AssertToolError, types.AssertHandlesToolError, types.AssertLatencyMsLT:
-			ctx.addError(field+".node_id",
-				fmt.Sprintf("node_id is not supported on %q", a.Type),
-				"Remove node_id; this assertion reads the whole-run aggregate, not a single node.")
-		}
-	}
+	rejectIgnoredAssertionFields(ctx, field, a)
 	switch a.Type {
 	case types.AssertToolCall:
 		if a.Tool == "" {
@@ -222,6 +216,58 @@ func validateTestAssertion(ctx *validationContext, field string, a *types.TestAs
 		ctx.addError(field+".type",
 			fmt.Sprintf("unknown assertion type %q", a.Type),
 			"Supported types: "+assertionTypeList+".")
+	}
+}
+
+// assertionFields lists the fields each assertion type accepts, required or
+// optional: those that evaluateAssertion (internal/runner) reads for it. A type
+// that gains a field must gain it here and in the per-type rules of
+// schema/mockagents-v1-testsuite.json. One entry is ahead of the runner: tool on
+// tool_call_count, which #245 makes count the calls to that tool.
+var assertionFields = map[string][]string{
+	types.AssertToolCall:         {"tool", "arguments", "node_id"},
+	types.AssertToolCallArgs:     {"tool", "arguments", "node_id"},
+	types.AssertNoToolCall:       {"node_id"},
+	types.AssertToolError:        {"tool", "value"},
+	types.AssertHandlesToolError: {"value"},
+	types.AssertResponseContains: {"value", "node_id"},
+	types.AssertResponseMatches:  {"value", "node_id"},
+	types.AssertScenarioMatched:  {"value", "node_id"},
+	types.AssertRefusal:          {"value", "node_id"},
+	types.AssertLatencyMsLT:      {"max_ms"},
+	types.AssertToolCallCount:    {"tool", "count", "node_id"},
+	types.AssertToolCallSequence: {"sequence", "node_id"},
+	types.AssertNodeSequence:     {"sequence"},
+}
+
+// rejectIgnoredAssertionFields reports every field that is set on the assertion
+// but not accepted by its type. The runner ignores such a field, so the assertion
+// could pass without checking what its author wrote down.
+//
+// A field is set when its Go value is non-zero (which covers `count: 0` and
+// `sequence: []`, a non-nil pointer and slice) or its key is written in the
+// document (which covers `value: ""` and `max_ms: 0`).
+func rejectIgnoredAssertionFields(ctx *validationContext, field string, a *types.TestAssertion) {
+	reads, known := assertionFields[a.Type]
+	if !known {
+		return // the unknown type is reported on its own
+	}
+	v := reflect.ValueOf(a).Elem()
+	for i := range v.NumField() {
+		name, _, _ := strings.Cut(v.Type().Field(i).Tag.Get("yaml"), ",")
+		if name == "type" || slices.Contains(reads, name) {
+			continue
+		}
+		path := field + "." + name
+		if v.Field(i).IsZero() && NodeAt(ctx.node, path) == nil {
+			continue
+		}
+		suggestion := fmt.Sprintf("Remove %s; besides type, %s accepts only: %s.",
+			name, a.Type, strings.Join(reads, ", "))
+		if name == "node_id" {
+			suggestion = "Remove node_id; this assertion reads the whole-run aggregate, not a single node."
+		}
+		ctx.addError(path, fmt.Sprintf("%s is not supported on %q", name, a.Type), suggestion)
 	}
 }
 

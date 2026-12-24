@@ -139,7 +139,9 @@ Add `node_id` to check one node of a pipeline, in the last step, instead of the 
 run. It does not work with `node_sequence`, `tool_error`, `handles_tool_error`, or
 `latency_ms_lt`, which look at the whole run.
 
-A misspelled field is an error, not a silent pass. So is a case without assertions.
+A misspelled field is an error, not a silent pass. So is a field that the type does
+not use, even an empty one: `arguments` on `tool_call_count` would check nothing. A
+case without assertions is an error too.
 
 ## Run them
 
