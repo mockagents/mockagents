@@ -143,7 +143,7 @@ export default async function TenantKeysPage({ params, searchParams }: PageProps
     const keyId = (formData.get("id") ?? "").toString();
     if (!keyId) return;
     try {
-      await deleteAPIKey(keyId);
+      await deleteAPIKey(id, keyId);
       revalidatePath(`/admin/tenants/${id}`);
     } catch (err) {
       const to = await errorRedirect(`/admin/tenants/${encodeURIComponent(id)}`, err);
@@ -181,7 +181,7 @@ export default async function TenantKeysPage({ params, searchParams }: PageProps
     const keyName = (formData.get("name") ?? "").toString();
     if (!keyId) return;
     try {
-      const result = await rotateAPIKey(keyId);
+      const result = await rotateAPIKey(id, keyId);
       revalidatePath(`/admin/tenants/${id}`);
       await setFlash(JSON.stringify({ plaintext: result.plaintext, name: keyName || result.key.name }));
       redirect(`/admin/tenants/${encodeURIComponent(id)}`);
@@ -198,7 +198,7 @@ export default async function TenantKeysPage({ params, searchParams }: PageProps
     const role = ((formData.get("role") ?? "viewer").toString() as Role);
     if (!keyId) return;
     try {
-      await updateAPIKeyRole(keyId, role);
+      await updateAPIKeyRole(id, keyId, role);
       revalidatePath(`/admin/tenants/${id}`);
     } catch (err) {
       const to = await errorRedirect(`/admin/tenants/${encodeURIComponent(id)}`, err);

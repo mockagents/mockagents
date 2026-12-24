@@ -575,15 +575,27 @@ export async function createAPIKey(tenantId: string, name: string, role: Role): 
   });
 }
 
-export async function updateAPIKeyRole(id: string, role: Role): Promise<{ id: string; role: Role }> {
-  return fetchJSON<{ id: string; role: Role }>(`/api/v1/keys/${encodeURIComponent(id)}`, {
+/** Path of a single-key route. These routes carry no tenant in the path: the
+ * server acts on the caller's own tenant unless `?tenant=` names another, which
+ * only a platform caller may do (anyone else gets a 404). Naming the caller's
+ * own tenant changes nothing, so the owning tenant is always sent. */
+function apiKeyPath(tenantId: string, id: string, action = ""): string {
+  return `/api/v1/keys/${encodeURIComponent(id)}${action}?tenant=${encodeURIComponent(tenantId)}`;
+}
+
+export async function updateAPIKeyRole(
+  tenantId: string,
+  id: string,
+  role: Role,
+): Promise<{ id: string; role: Role }> {
+  return fetchJSON<{ id: string; role: Role }>(apiKeyPath(tenantId, id), {
     method: "PATCH",
     body: { role },
   });
 }
 
-export async function deleteAPIKey(id: string): Promise<void> {
-  await fetchJSON<void>(`/api/v1/keys/${encodeURIComponent(id)}`, { method: "DELETE" });
+export async function deleteAPIKey(tenantId: string, id: string): Promise<void> {
+  await fetchJSON<void>(apiKeyPath(tenantId, id), { method: "DELETE" });
 }
 
 export interface BulkRotateResult {
@@ -615,8 +627,8 @@ export async function bulkRotateTenantKeys(
  * role, and tenant stay the same; only the plaintext changes. The
  * returned plaintext is only shown once — the caller must surface it
  * to the operator immediately and then discard it. */
-export async function rotateAPIKey(id: string): Promise<NewAPIKeyResult> {
-  return fetchJSON<NewAPIKeyResult>(`/api/v1/keys/${encodeURIComponent(id)}/rotate`, {
+export async function rotateAPIKey(tenantId: string, id: string): Promise<NewAPIKeyResult> {
+  return fetchJSON<NewAPIKeyResult>(apiKeyPath(tenantId, id, "/rotate"), {
     method: "POST",
   });
 }
