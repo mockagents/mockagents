@@ -58,6 +58,6 @@ For the v1 surface, use the ordinary `OpenAI` client with
 
 ## Not supported
 
-There are no Azure routes for Responses, files, batches, or Realtime, and no
-Azure content-filter annotations. If you need one of those, point the ordinary
-OpenAI client at `/v1`.
+There are no Azure routes for Responses, files, batches, or Realtime. If you need
+one of those, point the ordinary OpenAI client at `/v1`. Azure content-filter
+annotations are not produced on any route.

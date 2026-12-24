@@ -72,3 +72,5 @@ You can also set `OLLAMA_HOST=http://localhost:8080` and leave your code alone.
 `/api/generate`, `/api/embed`, `/api/tags`, and model management are not mocked.
 Ollama's OpenAI-compatible endpoint is: use the [OpenAI guide](openai.md) with
 `base_url="http://localhost:8080/v1"`.
+
+The `format` option (structured output) is accepted and ignored.

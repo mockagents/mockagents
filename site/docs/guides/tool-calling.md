@@ -123,32 +123,39 @@ The second request matches `order-done`, because it is turn 2 of the session. Th
 latest *user* message is still "where is my order?", so both order scenarios
 would match and the narrower one comes first.
 
+!!! warning "Anthropic, Gemini, and Bedrock"
+    These APIs send a tool result as a *user* message, so the result's text replaces
+    the question as the text to match, and `content_contains: order` may no longer fit.
+    Match the turn alone, `match: { turn_number: 2 }`, which works on every API, or
+    match words from the result. On Bedrock only `text` content is read, not `json`.
+
 ### If you do not use sessions
 
 Without `X-Session-Id`, every request is turn 1, so the `order` scenario matches
-again after the tool result. MockAgents detects this. When the conversation
-already contains a result for an **identical** call, it drops the call and returns
-only the scenario's text:
+again after the tool result. MockAgents detects this. When the conversation ends with
+the result of an **identical** call, it drops the call and returns only the scenario's
+text:
 
 ```text
 request 1  →  "Let me check."  + get_order(A-100)
 request 2  →  "Let me check."                        (loop ends)
 ```
 
-Your loop always ends, but the final text is that of the first scenario. Use a
-session when the wording matters.
+The loop ends, but with the text of the first scenario. Use a session when the wording
+matters. On Anthropic, Gemini, and Bedrock the result's text picks the scenario, so you
+often get the default instead.
 
 ## Force, forbid, and limit calls
 
 | Request option | Effect on the mock |
 |---|---|
 | OpenAI `tool_choice: "none"` | Tool calls are removed; the text stays |
-| OpenAI `parallel_tool_calls: false` | At most one call is returned |
 | Anthropic `tool_choice: {"type": "none"}` | Tool calls are removed |
 | Gemini `functionCallingConfig.mode: NONE` | Function calls are removed |
 
-Bedrock and Ollama ignore tool choice. To check arguments against a strict schema,
-see [Strict tools](strict-tools.md).
+Options that force a call (`required`, `any`, or a named tool) and OpenAI's
+`parallel_tool_calls: false` change nothing until you turn on
+[strict tools](strict-tools.md). Bedrock and Ollama ignore tool choice.
 
 ## Simulated results
 
@@ -165,11 +172,10 @@ server evaluates it for each call it issues:
   `INJECTED_ERROR`.
 
 **These results do not appear in the provider response**, because no provider sends
-them. You see them in three places:
+them. You see them in two places:
 
 - the `X-Mockagents-Tool-Errors` response header, when a call failed;
-- `tool_error` and `handles_tool_error` assertions in a [test suite](test-suites.md);
-- the interaction log.
+- `tool_error` and `handles_tool_error` assertions in a [test suite](test-suites.md).
 
 ```bash
 curl -s -o /dev/null -D - http://localhost:8080/v1/chat/completions \
@@ -193,12 +199,15 @@ follows.
     content: "Sorry, I can't reach the order system right now."
 ```
 
+Use it in place of `order-done`, or in an agent of its own. Both match the same turn, so
+only the first one in a file would ever answer.
+
 [Testing AI agents](testing-agents.md) shows full patterns for this.
 
 ## Common problems
 
 | Symptom | Cause |
 |---|---|
-| The agent asks for the same tool forever | The arguments differ on each round, so the calls are not identical. Send a session id and match on `turn_number` |
-| `TOOL_NOT_FOUND` in the tool-errors header | A scenario calls a tool that is not listed under `spec.tools` |
+| The agent asks for the same tool forever | Your code does not send back the assistant message that holds the call, or adds a user message after the result. Fix that, or send a session id and match on `turn_number` |
+| `tool_call references undefined tool`, and the agent does not load | A scenario calls a tool that is not listed under `spec.tools` |
 | No tool call in the reply | An earlier scenario matched first, or the request set `tool_choice: "none"` |

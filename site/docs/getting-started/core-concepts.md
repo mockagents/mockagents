@@ -15,7 +15,8 @@ happens between your SDK call and the response you get back.
 | **Session** | A conversation the server remembers, so it can count turns. |
 
 A server loads every YAML file in its agents directory (`./agents` unless you
-change it) and serves all of the agents on one port.
+change it) and serves all of the agents on one port. If you name no directory and
+there is no `./agents`, it serves one built-in example agent and logs a warning.
 
 ## How a request finds its agent
 
@@ -24,7 +25,8 @@ so **`spec.model` is the routing key**:
 
 1. An agent whose `spec.model` equals the request's `model` answers.
 2. If none matches and exactly one agent is loaded, that agent answers anyway.
-   This is why a one-agent project works with any model name.
+   This is why a one-agent project works with any model name. It does not apply to
+   requests that carry a [tenant key](team-server.md).
 3. Otherwise the request fails with `404` and a message that lists the agents
    that are available.
 
@@ -95,8 +97,10 @@ spec:
   `Mock response from <agent name>` and records the scenario as `_fallback`. If
   you see that text in a test, a scenario did not match.
 
-Only the user message is matched. System prompts and earlier assistant messages
-are ignored.
+Only the latest user message is matched. System prompts and earlier messages are
+ignored. Anthropic, Gemini, and Bedrock send a tool result *as* a user message, so
+there the result's text is what gets matched. See
+[Tool calling](../guides/tool-calling.md#close-the-loop).
 
 ## Sessions and turns
 

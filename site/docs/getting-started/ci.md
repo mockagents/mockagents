@@ -114,11 +114,14 @@ mockagents validate --strict ./agents
 mockagents test --agents-dir ./agents --format junit > mockagents-junit.xml
 ```
 
+If your suites are in another folder, such as the `tests` folder that
+`mockagents init` creates, add it at the end: `mockagents test --agents-dir ./agents ./tests`.
+
 | Exit code | Meaning |
 |---|---|
 | `0` | Everything passed |
 | `1` | At least one test case failed, or `validate` found errors |
-| `2` | The command could not run: a missing folder or invalid YAML, for example |
+| `2` | The command could not run: a missing folder, for example. For `test`, also an invalid file or no suites |
 
 To test an application, start the server in the background and wait for it:
 
@@ -155,5 +158,6 @@ only need the binary. They do not search `PATH`. Tell them where it is:
   so that removing a tool your code relies on fails the build.
 - **Block the network.** Mocked jobs need no provider keys. Leaving the real keys
   out of the job proves that nothing calls a real model.
-- **Keep the log on failure.** Upload `mockagents.log` as an artifact. The line for
-  each request names the scenario that matched.
+- **Keep the log on failure.** If you start the server yourself, upload
+  `mockagents.log` as an artifact. It names the scenario that matched each request.
+  `setup-mockagents` logs only warnings and errors.

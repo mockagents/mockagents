@@ -94,6 +94,8 @@ assert text == "Hello from the mock shop."
   `streaming` block of an agent (pacing, truncation) does not apply to them.
 - Errors carry an `x-amzn-errortype` header, so boto3 raises the usual exceptions,
   such as `ThrottlingException` for an injected `429`.
+- A tool result is matched like a user message, but only its `text` content, not
+  `json`. See [Tool calling](../tool-calling.md#close-the-loop).
 
 !!! warning "Use `content`, not `refusal`"
     A scenario that sets only `refusal` returns an empty message with

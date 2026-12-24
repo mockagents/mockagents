@@ -35,9 +35,13 @@ spec:
           content: "I'm here to help."
 ```
 
+With the [binary installed](getting-started/installation.md), start the server:
+
 ```bash
 mockagents start
 ```
+
+Then call it from another terminal, after `pip install openai`:
 
 ```python title="hello.py"
 from openai import OpenAI

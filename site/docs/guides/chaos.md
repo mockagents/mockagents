@@ -314,6 +314,9 @@ separate agent from the one your TestSuite targets.
 - **Chaos won't turn off** — `enabled: false` does not disable it. The
   sub-sections and preset in a `chaos:` block apply whatever `enabled` says, so
   remove or comment out the block.
+- **The server logs a fault but your code sees a success** — the OpenAI,
+  Anthropic and AWS SDKs retry by themselves. Turn retries off to see each fault;
+  see [the providers overview](providers/index.md).
 - **`fail_first` recovered in one test and never fails again** — the counter is
   per-agent, not per-test. It starts over on a server restart, and also whenever
   the agent is re-registered: a hot reload (`mockagents start --watch`), or a

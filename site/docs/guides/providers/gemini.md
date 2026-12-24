@@ -43,7 +43,7 @@ Covers `generateContent`, `streamGenerateContent`, and `countTokens` on the
 !!! warning "Set the API version"
     MockAgents serves `v1beta` only. Recent releases of the Google Gen AI SDK call
     `v1` unless told otherwise, which gives `404 page not found`. Set the version
-    to `v1beta` as shown above. The TypeScript SDK needs `apiVersion` in code.
+    to `v1beta` as shown above.
 
 ## Example
 
@@ -120,7 +120,8 @@ assert client.models.count_tokens(model=model, contents="hello there").total_tok
 |---|---|
 | Model name | Taken from the URL: `/v1beta/models/{model}:generateContent` |
 | Finish reasons | `stop` → `STOP`, `length` → `MAX_TOKENS`, `content_filter` or a refusal → `SAFETY` |
-| Tool use | `toolConfig.functionCallingConfig.mode: NONE` removes function calls |
+| Tool use | `toolConfig.functionCallingConfig.mode: NONE` removes function calls. `ANY` is enforced only with [strict tools](../strict-tools.md) |
+| Tool results | Matched like a user message. See [Tool calling](../tool-calling.md#close-the-loop) |
 | Images | `inlineData` or `fileData` with an `image/*` type makes `has_image` match |
 | Streaming | With `?alt=sse`, which the SDK uses, [pacing and stream faults](../streaming.md) apply. Without it the server returns a JSON array at once |
 
@@ -128,3 +129,6 @@ assert client.models.count_tokens(model=model, contents="hello there").total_tok
 
 Vertex AI paths, embeddings, file upload, context caching, and the Live API are
 not mocked. Any other method on a model returns `404`.
+
+JSON mode and response schemas are accepted and ignored. Write the JSON you want as the
+scenario's `content`.

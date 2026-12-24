@@ -76,7 +76,8 @@ spec:
 `ref` is the `metadata.name` of an agent. `id` names the node inside the pipeline,
 so the same agent can appear twice.
 
-Start the server and run it:
+Start the server with `mockagents start`. In another terminal, run the pipeline (this
+uses [`jq`](https://jqlang.org/) to shorten the output):
 
 ```bash
 curl -s http://localhost:8080/api/v1/pipelines/support/run \

@@ -49,6 +49,7 @@ answers on every endpoint, in that endpoint's wire format. See
 | Streaming | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Stream pacing | ✅ | Chunk size and delay | ✅ | ✅ (SSE only) | – | – |
 | Broken streams | ✅ | – | ✅ | ✅ (SSE only) | – | – |
+| Structured output enforced | ✅ | – | – | – | – | – |
 | Image input | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Refusals | ✅ | ✅ | ✅ | ✅ | ⚠️ | ⚠️ |
 | Batches | ✅ | ✅ | ✅ | – | – | – |
@@ -65,3 +66,8 @@ Injected errors use the provider's own error format, so SDK exception types and
 retry logic behave as they do in production. A `429` raises
 `openai.RateLimitError` from one SDK and `anthropic.RateLimitError` from the
 other. See [Chaos and fault injection](../chaos.md).
+
+The OpenAI, Anthropic, and AWS SDKs retry failed requests by themselves, so one injected
+fault may never reach your code. To see it, create the OpenAI or Anthropic client with
+`max_retries=0`, or the boto3 client with
+`config=Config(retries={"total_max_attempts": 1})`.

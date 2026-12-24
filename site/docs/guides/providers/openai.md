@@ -154,14 +154,15 @@ assert reply.choices[0].message.content == "I can see a photo."
 ### Control tool use
 
 - `tool_choice="none"` removes the scenario's tool calls from the response.
-- `parallel_tool_calls=False` returns at most one call.
-- Set `strict: true` on a tool to have arguments checked against its schema. See
-  [Strict tools](../strict-tools.md).
+- `tool_choice="required"` or a named function, `parallel_tool_calls=False`, and
+  `strict: true` on a tool are accepted but change nothing by default. Turn on
+  [strict tools](../strict-tools.md) to have them enforced.
 
 ## Structured output
 
-On Chat Completions, ask for `json_object` or `json_schema` and the reply is always valid
-JSON. The Responses API accepts `text.format` but ignores it:
+On Chat Completions, ask for `json_object` or `json_schema` and a text reply is always
+valid JSON. Tool calls and refusals are returned as usual. The Responses API accepts
+`text.format` but ignores it:
 
 ```python title="structured.py"
 import json
@@ -324,8 +325,12 @@ that a server loaded what you expect.
 
 ## Not supported
 
-Images, audio transcription and speech, fine-tuning, assistants, and vector
-stores return `404`.
+Images, audio transcription and speech, fine-tuning, assistants, vector stores,
+uploads, and legacy completions return `404`. So does fetching one stored response or
+one model by id.
+
+Options that shape a real model's output, such as `temperature`, `n`, `max_tokens`,
+`stop`, and `logprobs`, are accepted and ignored. The scenario decides the answer.
 
 ## Related
 

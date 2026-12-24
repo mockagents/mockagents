@@ -21,7 +21,9 @@ Kubernetes, see [Deployment](../guides/deployment.md).
 ## Start it
 
 Run this from a folder that contains an `agents` directory. If you do not have
-one, [build your first agent](first-agent.md) or run `mockagents init`.
+one, [build your first agent](first-agent.md) or run `mockagents init`. To just look
+around, leave out the `-v` option: the image holds one example agent, with the model
+name `gpt-4o`.
 
 ```bash
 docker run --rm --name mockagents -p 127.0.0.1:8080:8080 \
@@ -34,20 +36,21 @@ In another terminal:
 curl -s http://localhost:8080/api/v1/ready
 ```
 
-A server that can answer requests returns `200` and lists its checks as `ok`.
+A server that can answer requests returns `200` and lists its checks as `ok`. Press
+`Ctrl+C` in the first terminal to stop it before you try the next command.
 
 What the options do:
 
 | Option | Why |
 |---|---|
 | `-p 127.0.0.1:8080:8080` | Publishes the port on your machine only. Use `-p 8080:8080` to reach it from other hosts, and read [Security](../guides/security.md) first. |
-| `-v "$PWD/agents:/agents:ro"` | Serves your YAML. `:ro` keeps the container from changing it. |
+| `-v "$PWD/agents:/agents:ro"` | Serves your YAML in place of the example. `:ro` keeps the container from changing it. |
 
 ## Where things are
 
 | Path | Contents |
 |---|---|
-| `/agents` | Your YAML. The server exits if it holds no valid agent. |
+| `/agents` | Your YAML, or the example agent if you mount nothing. The server exits if a mounted folder holds no valid agent. |
 | `/data` | SQLite databases: interaction log, audit log, tenancy. Also the working directory. |
 
 The process runs as user `10001`, not root. If you mount a host folder on `/data`,
@@ -89,11 +92,24 @@ docker run --rm -v "$PWD/agents:/agents:ro" mockagents:local validate /agents
 docker run --rm -v "$PWD/agents:/agents:ro" mockagents:local test --agents-dir /agents
 ```
 
-To serve an MCP mock, publish its port and bind it to all interfaces:
+`test` needs at least one [test suite](../guides/test-suites.md) in the folder.
+
+To serve an MCP mock, put an [`MCPServer` file](../guides/mcp.md) in the folder,
+publish the port, and bind it to all interfaces:
 
 ```bash
 docker run --rm -p 127.0.0.1:8081:8081 -v "$PWD/agents:/agents:ro" mockagents:local \
   mcp --bind 0.0.0.0 --agents-dir /agents
+```
+
+## Put your agents in the image
+
+To ship an image that needs no mount, copy your agents in and remove the example:
+
+```dockerfile title="Dockerfile"
+FROM mockagents:local
+RUN rm /agents/example-agent.yaml
+COPY agents/ /agents/
 ```
 
 ## Use it with Docker Compose
@@ -132,7 +148,7 @@ stop it with `make docker-down`.
 
 | Symptom | Cause |
 |---|---|
-| `connection refused` from the host | The server is bound to `127.0.0.1` inside the container. Add `--host 0.0.0.0`. |
-| Container exits with `no valid agent definitions found` | `/agents` is empty. Check the mount path. |
+| `connection reset` or `connection refused` from the host | The server is bound to `127.0.0.1` inside the container. Add `--host 0.0.0.0`. |
+| Container exits with `no valid agent definitions found` | The folder you mounted is empty or holds no valid agent. Check the mount path. |
 | `interaction logging disabled` or `unable to open database file` in the log | User `10001` cannot write to the folder mounted on `/data`. The server still answers requests, but keeps no interaction or audit log. |
-| `--watch` ignores edits | File events do not cross the VM boundary on some Docker Desktop setups. Restart the container, or mount the folder without `:ro` and use [`mockagents add --replace`](../guides/managing-agents.md). |
+| `--watch` ignores edits | File events do not cross the VM boundary on some Docker Desktop setups. Restart the container. Or mount the folder without `:ro`, let user `10001` write to it, and use [`mockagents add --replace`](../guides/managing-agents.md). |

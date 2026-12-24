@@ -46,6 +46,15 @@ text will do:
     client = Client(host="http://localhost:8080", headers={"X-Session-Id": "test-42"})
     ```
 
+=== "Bedrock"
+
+    ```python
+    def add_session(params, **kwargs):
+        params["headers"]["X-Session-Id"] = "test-42"
+
+    client.meta.events.register("before-call.bedrock-runtime", add_session)
+    ```
+
 ## The rules
 
 - **No header, no memory.** Each request is turn 1.

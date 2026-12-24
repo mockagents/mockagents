@@ -117,7 +117,8 @@ Hello from the payments team.
 ```
 
 Without a valid tenant key, a request sees only shared agents: those in the
-agents directory with no `metadata.tenant_id`.
+agents directory with no `metadata.tenant_id`. If there is exactly one of those, it
+answers for any model name.
 
 ## 6. Set limits
 
@@ -132,6 +133,9 @@ curl -s -X PUT "http://localhost:8080/api/v1/tenants/$TENANT/quota" \
 Requests above the rate get `429` with `Retry-After`. Once the estimated spend
 for the month reaches the cap, requests get `402`. The PUT replaces the whole
 quota, and a field you leave out means *unlimited*.
+
+Only models with a price add to the spend. A made-up name such as `payments-bot` costs
+nothing until you [set a price for it](../guides/costs-and-quotas.md#set-your-own-prices).
 
 ## 7. See who did what
 

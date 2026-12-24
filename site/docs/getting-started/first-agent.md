@@ -200,8 +200,15 @@ under `behavior`:
         message: "Service warming up"
 ```
 
-The first request now gets a `503` and every later one succeeds, which is
-exactly what you need to test a retry. [Chaos and fault
+```bash
+for i in 1 2; do
+  curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/v1/chat/completions \
+    -d '{"model":"travel-bot","messages":[{"role":"user","content":"hi"}]}'
+done
+```
+
+This prints `503`, then `200`. The first request fails and every later one succeeds,
+which is exactly what you need to test a retry. [Chaos and fault
 injection](../guides/chaos.md) covers rate limits, latency, and dropped connections.
 
 Delete the `chaos` block before the next step. Setting `enabled: false` is not
@@ -259,6 +266,9 @@ Total: 3 passed, 0 failed
 
 `mockagents test` runs the engine directly. It does not need the server, and it
 exits non-zero when a case fails.
+
+If the server is still watching the folder, it logs that the suite `is not an Agent`.
+You can ignore that: only `mockagents test` reads suites.
 
 ## Where to go next
 

@@ -122,6 +122,10 @@ with client.messages.stream(
     assert "".join(stream.text_stream) == "Hello from the mock shop."
 ```
 
+The API sends a tool result as a user message, so scenarios match the result's text.
+Here `shipped` matches nothing and the default answers. See
+[Tool calling](../tool-calling.md#close-the-loop).
+
 `finish_reason` in a scenario maps like this:
 
 | Scenario | `stop_reason` |
@@ -134,8 +138,8 @@ with client.messages.stream(
 ## Extended thinking
 
 Ask for thinking and the response starts with a `thinking` block. The text and
-signature are fixed placeholders, enough to test that your code keeps and returns
-the blocks correctly:
+signature are placeholders, enough to test that your code keeps and returns the
+blocks correctly. Only `"type": "enabled"` does this; `adaptive` returns no block:
 
 ```python title="thinking.py"
 from anthropic import Anthropic
@@ -223,8 +227,10 @@ one to test polling or cancellation.
 
 ## Not supported
 
-The Files, Models, and Admin APIs are not mocked. Server-side tools such as web
-search and code execution do not run; author the reply you want instead.
+The Files, Models, and Admin APIs are not mocked. Listing files or models does not
+fail, because OpenAI uses the same paths, but the entries have OpenAI's shape.
+Server-side tools such as web search and code execution do not run; author the reply
+you want instead. Structured output (`output_config.format`) is accepted and ignored.
 
 ## Related
 

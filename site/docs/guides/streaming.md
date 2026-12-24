@@ -53,7 +53,7 @@ assert text == "One two three four five six seven eight nine."
 | `chunk_size` | 4 | Words per chunk |
 | `chunk_delay_ms` | 50 | Pause between chunks |
 | `ttft_ms` | 0 | Pause before the first chunk (time to first token) |
-| `tokens_per_sec` | – | Sets the pause from a speed. Replaces `chunk_delay_ms` |
+| `tokens_per_sec` | – | Sets the pause from a speed in words per second. Replaces `chunk_delay_ms` |
 | `jitter_ms` | 0 | Varies each pause by up to this much, the same way on every run |
 
 `enabled` documents that consumers may stream from this agent, and
@@ -71,7 +71,7 @@ is drawn from a matching distribution:
 streaming:
   ttft_p50_ms: 250
   ttft_p95_ms: 900
-  itl_p50_ms: 20      # time between chunks
+  itl_p50_ms: 20      # time per word, so a 4-word chunk waits about 80 ms
   itl_p95_ms: 60
 ```
 
@@ -119,8 +119,8 @@ assert not finished
 
 | Field | Effect |
 |---|---|
-| `truncate_after_chunks: N` | Ends the stream after N content chunks, with no finish reason and no `[DONE]` |
-| `malformed: true` | Sends one event with invalid JSON, then ends the stream |
+| `truncate_after_chunks: N` | Ends the stream after N content chunks, with no finish reason and no `[DONE]`. An answer of N chunks or fewer is not cut |
+| `malformed: true` | Sends the text, then one event with invalid JSON, and ends the stream. Set both fields to break it after N chunks |
 
 This is a useful bug to look for: many applications treat a truncated answer as a
 complete one. To drop the TCP connection instead, use
