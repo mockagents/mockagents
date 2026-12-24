@@ -84,6 +84,8 @@ export interface UpstreamCall {
   method: string;
   /** Path as sent, still percent-encoded, without the query string. */
   path: string;
+  /** Query string as sent, still percent-encoded, with its "?" ("" if none). */
+  search: string;
   query: Record<string, string>;
   headers: Record<string, string>;
   body: string | undefined;
@@ -116,6 +118,7 @@ export function stubApi(routes: Record<string, Route>): UpstreamCall[] {
       const call: UpstreamCall = {
         method: init.method ?? "GET",
         path: url.pathname,
+        search: url.search,
         query: Object.fromEntries(url.searchParams),
         headers: { ...(init.headers as Record<string, string> | undefined) },
         body: init.body as string | undefined,
