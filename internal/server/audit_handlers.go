@@ -71,5 +71,5 @@ func (h *AuditHandlers) ListEvents(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, events)
+	writeJSON(w, http.StatusOK, listOf(events))
 }

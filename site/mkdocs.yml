@@ -31,44 +31,85 @@ theme:
 nav:
   - Home: index.md
   - Getting Started:
+    - Choose Your Path: getting-started/choose-your-path.md
     - Quickstart: getting-started/quickstart.md
     - Installation: getting-started/installation.md
-  - Guides:
-    - Testing AI Agents: guides/testing-agents.md
-    - Testing with Agent Frameworks: guides/framework-testing.md
-    - Scenario Packs: guides/scenario-packs.md
-    - Hallucination Testing: guides/hallucination-testing.md
-    - Chaos & Fault Injection: guides/chaos.md
-    - Load Testing: guides/load-testing.md
-    - Strict Tools: guides/strict-tools.md
+    - Your First Agent: getting-started/first-agent.md
+    - Core Concepts: getting-started/core-concepts.md
+    - Docker: getting-started/docker.md
+    - Continuous Integration: getting-started/ci.md
+    - Team Server: getting-started/team-server.md
+  - Providers:
+    - Overview: guides/providers/index.md
+    - OpenAI: guides/providers/openai.md
+    - Azure OpenAI: guides/providers/azure-openai.md
+    - Anthropic: guides/providers/anthropic.md
+    - Google Gemini: guides/providers/gemini.md
+    - Amazon Bedrock: guides/providers/bedrock.md
+    - Ollama: guides/providers/ollama.md
     - Realtime API (Voice): guides/realtime.md
+  - Building Mocks:
+    - YAML Schema: guides/yaml-schema.md
+    - Response Templates: guides/response-templates.md
+    - Tool Calling: guides/tool-calling.md
+    - Strict Tools: guides/strict-tools.md
+    - Streaming: guides/streaming.md
+    - Sessions & Parallel Tests: guides/sessions.md
+    - Pipelines: guides/pipelines.md
+    - Chaos & Fault Injection: guides/chaos.md
+    - Hallucination Testing: guides/hallucination-testing.md
+    - Scenario Packs: guides/scenario-packs.md
+    - Examples & Demos: guides/examples-and-demos.md
+  - Other Services:
     - MCP Servers: guides/mcp.md
     - A2A Agents: guides/a2a.md
     - VectorMock: guides/vector-mock.md
     - Search, Rerank & Moderation: guides/search-rerank.md
-    - Provider Drift Detection: guides/provider-drift.md
+  - Testing:
+    - Testing AI Agents: guides/testing-agents.md
+    - Test Suites: guides/test-suites.md
+    - Contract Testing: guides/contract-testing.md
+    - Agent Frameworks: guides/framework-testing.md
     - Drop-in Recipes: guides/drop-in-recipes.md
     - Record & Replay: guides/record-replay.md
-    - Migrating from AIMock: guides/migrate-aimock.md
-    - Migrating from MSW: guides/migrate-msw.md
-    - Migrating from Ad Hoc Mocks: guides/migrate-ad-hoc-mocks.md
-    - Migrating Vector Doubles: guides/migrate-vector-doubles.md
-    - CLI Reference: guides/cli-reference.md
-    - YAML Schema: guides/yaml-schema.md
-    - Management API: guides/management-api.md
+    - Provider Drift Detection: guides/provider-drift.md
+    - Load Testing: guides/load-testing.md
+  - Running a Server:
+    - Managing Agents: guides/managing-agents.md
+    - Web Console: guides/web-console.md
+    - Interaction Logs: guides/interaction-logs.md
+    - Deployment: guides/deployment.md
+    - Security: guides/security.md
+    - Multi-Tenancy: guides/multi-tenancy.md
+    - Costs & Quotas: guides/costs-and-quotas.md
     - Observability & Metrics: guides/observability.md
     - Operations: guides/operations.md
+  - Migrating:
+    - From AIMock: guides/migrate-aimock.md
+    - From MSW: guides/migrate-msw.md
+    - From Ad Hoc Mocks: guides/migrate-ad-hoc-mocks.md
+    - From Vector Doubles: guides/migrate-vector-doubles.md
   - SDKs:
     - Python SDK: sdk/python-sdk.md
     - TypeScript SDK: sdk/typescript-sdk.md
     - Go SDK: sdk/go-sdk.md
   - Reference:
+    - Feature Matrix: reference/feature-matrix.md
+    - Document Kinds: reference/document-kinds.md
     - Agent Definition: reference/agent-definition.md
+    - CLI Reference: guides/cli-reference.md
+    - Management API: guides/management-api.md
     - Configuration: reference/configuration.md
+    - HTTP Headers: reference/http-headers.md
     - Architecture: reference/architecture.md
+    - Glossary: reference/glossary.md
+  - Troubleshooting: guides/troubleshooting.md
   - Contributing: contributing.md
 
 markdown_extensions:
+  - tables
+  - def_list
+  - attr_list
   - admonition
   - pymdownx.details
   - pymdownx.superfences:
@@ -79,6 +120,7 @@ markdown_extensions:
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
+  - pymdownx.tasklist
   - pymdownx.tabbed:
       alternate_style: true
   - toc:

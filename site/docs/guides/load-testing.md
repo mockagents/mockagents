@@ -21,16 +21,23 @@ long-tailed shape of real LLM latency:
 
 ```yaml
 streaming:
-  enabled: true
-  chunk_size: 1
+  chunk_size: 1         # one word per chunk, so ITL is per word
   ttft_p50_ms: 350      # median time-to-first-token
   ttft_p95_ms: 1400     # p95 TTFT (the long tail)
-  itl_p50_ms: 20        # median inter-token latency (per token)
-  itl_p95_ms: 60        # p95 inter-token latency
+  itl_p50_ms: 20        # median delay between chunks
+  itl_p95_ms: 60        # p95 delay between chunks
 ```
 
-These override the fixed `ttft_ms` / `tokens_per_sec`. A ready-made target ships
+These override the fixed `ttft_ms` and `tokens_per_sec` / `chunk_delay_ms`. Set
+both halves of a pair. A ready-made target ships
 at [`examples/load-target-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/load-target-agent.yaml).
+
+!!! warning "Percentile timing applies to three streaming endpoints"
+    OpenAI Chat Completions, Anthropic Messages, and Gemini (`?alt=sse`) streams
+    are paced this way. The OpenAI Responses API honors only `chunk_size` and
+    `chunk_delay_ms`, Ollama and Bedrock streams arrive at once, and so do
+    non-streamed responses. To slow those down, add
+    [`chaos.latency`](chaos.md#the-explicit-knobs).
 
 ```bash
 mockagents start --agents-dir examples
@@ -68,21 +75,35 @@ locust -f examples/loadtest/locustfile.py --host http://localhost:8080 \
 The [locustfile](https://github.com/mockagents/mockagents/blob/main/examples/loadtest/locustfile.py)
 consumes the stream line-by-line. Because the mock applies the configured TTFT
 *before* the first SSE frame, the first line arrives after ≈TTFT — Locust reports
-that as a dedicated **`TTFT`** entry in the stats table (alongside the default
-full-stream response time), and fails any request whose stream doesn't terminate
-with `[DONE]`.
+that as a dedicated **`TTFT`** entry in the stats table, and fails any request
+whose stream doesn't terminate with `[DONE]`.
+
+> The other row, `POST /v1/chat/completions (stream)`, shows a few milliseconds.
+> That is expected: with `stream=True` Locust times a request until its *headers*
+> arrive, which happens before the first token. Read `TTFT` here, and use the k6
+> script for the full stream time.
 
 ## 3. Turn up the pressure with chaos
 
-Because it's the same mock, you can compose load with [failure injection](yaml-schema.md#named-presets):
-add `chaos: { preset: rate-limited }` to see how your retry/backoff behaves
-under 429s at load, or `preset: flaky` to test recovery. You're now load-testing
-the **unhappy path** too — something you can't safely do against a real provider.
+Because it's the same mock, you can compose load with [failure injection](chaos.md).
+Under load, pick a fault that keeps recurring:
+
+```yaml
+chaos:
+  rate_limit: { requests: 100, window_ms: 1000 }   # 429 above 100 requests/s
+  errors: { rate: 0.02, status_code: 503 }         # 2% of requests fail
+```
+
+The presets are blunter: `rate-limited` fails *every* request, and `flaky` fails
+only the first two requests the agent ever receives, so neither says much about a
+long run. You're now load-testing the **unhappy path** too — something you can't
+safely do against a real provider.
 
 ## What this does and doesn't do
 
-- ✅ Realistic TTFT + inter-token timing, streamed, at any concurrency your load
-  tool drives — free and reproducible.
+- ✅ Realistic TTFT + inter-token timing, streamed, at the concurrency your load
+  tool drives. The delays are random samples, so two runs match in distribution,
+  not request by request.
 - ✅ Compose with chaos/faults to load-test error handling.
 - ❌ Not a load *generator*: bring k6/Locust (or Gatling, Vegeta, …).
 - ❌ Not a model: token *counts* are approximate; this measures your app's HTTP

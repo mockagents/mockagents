@@ -5,9 +5,9 @@ procedure here has been checked against the current code; where a capability
 does not exist, this guide says so instead of implying one.
 
 The short version: MockAgents keeps its state in three SQLite files (or
-Postgres for tenancy), holds exactly one credential you cannot regenerate from
-the API, and keeps several runtime stores per process even when tenancy uses a
-shared backend.
+Postgres for tenancy), holds exactly one credential the API cannot mint, and
+keeps several runtime stores per process even when tenancy uses a shared
+backend.
 
 ## What has state
 
@@ -19,7 +19,9 @@ shared backend.
 
 All three land in the working directory unless `MOCKAGENTS_DATA_DIR` points
 elsewhere. Agent, pipeline, MCP and A2A definitions are plain YAML in the
-agents directory — those belong in version control, not in a backup job.
+agents directory — those belong in version control, not in a backup job. The
+exception is agents written through the API or the web console: they exist only
+in that directory until you copy them out.
 
 Only the tenancy store is unrecoverable. The other two are observability data:
 losing them costs you history, not access.
@@ -63,30 +65,41 @@ collection. The management API refuses to mint it, so a per-tenant admin
 cannot escalate to it — which also means there is no "reissue" endpoint.
 
 Bootstrap mints a platform key **only when the default tenant has no
-platform-role key at all**. Restarting the server does not produce a new one.
+platform-role key at all**. While the lost key's row is still there, restarting
+the server does not produce a new one, and a `MOCKAGENTS_BOOTSTRAP_KEY` that does
+not match is ignored with a warning. In practice a deployment has one platform
+key, so what to do depends on whether you still hold it.
 
-Two recovery paths, in order of preference:
-
-**1. Rotate it with another platform key.** Rotation regenerates
-a key's secret in place, preserving its id, name, role and tenant, and returns
+**The key leaked but still works: rotate it with itself.** Rotation regenerates
+the secret in place, preserving its id, name, role and tenant, and returns
 the new plaintext once:
 
 ```bash
-curl -sX POST http://localhost:8080/api/v1/keys/<platform-key-id>/rotate \
+curl -sX POST http://localhost:8080/api/v1/keys/me/rotate \
   -H "Authorization: Bearer $PLATFORM_KEY"
 ```
 
-Find the id with `GET /api/v1/tenants/<default-tenant-id>/keys` using the same
-platform key. Tenant admins cannot mutate platform credentials.
+Tenant admins cannot mutate platform credentials.
 
-**2. Delete the row and re-bootstrap.** If no platform key survives, stop the
+**The key is gone: delete the row and re-bootstrap.** Stop the
 server, remove the platform key row, and start it again with
 the plaintext you want:
 
 ```bash
 sqlite3 .mockagents-tenancy.db "DELETE FROM api_keys WHERE role='platform';"
-MOCKAGENTS_BOOTSTRAP_KEY="$(openssl rand -hex 24)" mockagents start
+export MOCKAGENTS_BOOTSTRAP_KEY="mak_$(openssl rand -hex 4)_$(openssl rand -hex 24)"
+MOCKAGENTS_MULTI_TENANT=1 mockagents start
 ```
+
+The key must have that shape: `mak_`, 8 hex characters, `_`, then at least 24
+characters from `A-Z a-z 0-9 _ -`. Anything else stops startup. Tenants, other
+keys, quotas and spend are untouched. `burn` on the platform key puts you in the
+same position, because it rotates the secret without showing it.
+
+**The key was demoted or deleted.** The API lets a platform key change its own
+role with `PATCH /api/v1/keys/{id}` or delete itself, and nothing can promote a
+key back. The default tenant then has no platform key, so a plain restart mints
+one.
 
 Supplying `MOCKAGENTS_BOOTSTRAP_KEY` is better than letting the server generate
 one, because a generated key is written to
@@ -145,15 +158,18 @@ has a Postgres backend.
 ## Upgrades
 
 MockAgents opens its stores with `CREATE TABLE IF NOT EXISTS` at startup, so a
-new version that adds a table or an index applies it on first boot. There is no
+new version that adds a table or an index applies it on first boot. New columns
+are added with `ALTER TABLE` at the same point. There is no
 separate migration step and no down-migration.
 
 A safe upgrade:
 
 1. Back up the tenancy store (above). A schema change is applied in place.
 2. Roll the new version out to one replica, or restart the single one.
-3. Check `GET /api/v1/ready` — it reports `503` naming the failing dependency
-   if a store did not open.
+3. Check `GET /api/v1/ready`, and check that its body lists `log_store`. A
+   tenancy store that cannot open stops startup, but an interaction log or audit
+   trail that cannot open is only a warning in the log: the server runs without
+   it and readiness still answers `200`, with the `log_store` check missing.
 4. Confirm authentication still works with a real key, not just the health
    endpoint, since readiness does not exercise the tenancy store.
 
@@ -163,15 +179,17 @@ forward repair. Restore the pre-upgrade backup only as an incident procedure.
 
 Agent YAML is validated at load time. `mockagents validate ./agents` before an
 upgrade tells you whether your definitions still parse under the new version;
-a definition the server rejects is logged and skipped, not fatal.
+a definition the server rejects is logged and skipped, not fatal, unless every
+one is rejected, in which case the server exits.
 
 ## Running more than one replica
 
 Conversation turns commit state only after response generation succeeds. A
 failed turn does not advance the counter, retain the user message, or keep
 nested variable mutations. This state remains memory-backed and is lost on
-restart. A2A task state is also bounded, process-local, and expires after a
-terminal TTL; it is not a durable migration target.
+restart. A2A task state is also bounded, process-local, and expires a fixed time
+after a task's last update, finished or not; it is not a durable migration
+target.
 
 The default deployment is a **single writer**. Two replicas sharing one SQLite
 file on a shared volume will corrupt each other's writes.
@@ -180,24 +198,35 @@ file on a shared volume will corrupt each other's writes.
 | --- | --- |
 | 1 | Nothing. This is the default. |
 | N, independent | Nothing shared. Each pod is its own mock with its own logs, audit trail and write-API state. The Helm chart makes you say so explicitly with `multiReplica.acknowledged=true`. |
-| N, one system | `MOCKAGENTS_TENANCY_DSN` pointing every replica at the same Postgres. |
+| N, shared credentials | `MOCKAGENTS_TENANCY_DSN` pointing every replica at the same Postgres, plus the same `multiReplica.acknowledged=true`. The chart also refuses `persistence.enabled` with more than one replica. |
 
-Even with shared tenancy, two things stay per-pod: the interaction log and the
-audit trail are local SQLite files, and conversation session state lives in
-memory. A client that depends on multi-turn session continuity needs sticky
-routing, or it will land on a pod that has never seen its session.
+Even with shared tenancy, most state stays per-pod. The interaction log and the
+audit trail are local SQLite files. Conversation sessions, files, batches and
+vector collections live in memory. An agent written through the API reaches only
+the replica that took the request. A client that depends on any of these needs
+sticky routing, or it will land on a pod that has never seen its session.
 
-Quota accounting is the exception that works properly across replicas: the
-monthly spend cap goes through a shared ledger in the tenancy store, so
-Postgres-backed replicas enforce one budget rather than N.
+Quotas are split. The monthly spend cap goes through a shared ledger in the
+tenancy store, so Postgres-backed replicas enforce one budget rather than N. The
+request rate is a bucket in each process, so N replicas together admit N times
+the configured rate, and a quota override reaches the other replicas only when
+they restart.
 
 ## What to watch
 
 `GET /api/v1/ready` is the operational signal — it fails when the fixture
-registry is empty or the interaction log stops answering. `GET /metrics` is a
+registry is empty, the interaction log stops answering, or the server is
+shutting down. `GET /metrics` is a
 Prometheus scrape target (platform-gated in multi-tenant mode). Both are covered
 in [Observability](observability.md).
 
 The audit trail is queryable at `GET /api/v1/audit` with an admin key. It
 records tenant and key lifecycle, agent and pipeline changes, and
-authentication denials — the trail to read after an incident.
+authentication denials — the trail to read after an incident. Use a platform key
+for that: an admin sees only its own tenant's events, and a failed login attempt
+belongs to no tenant.
+
+With tenancy on, no key can read the interaction rows of anonymous traffic
+through the API, so a client calling the mock without a MockAgents key is
+invisible in the console and the log routes. Run `mockagents logs` on the host to
+see every row.

@@ -11,11 +11,14 @@ are a better starting point — come back here when you want to understand
 MockAgents is a Go server that impersonates several LLM-provider wire
 protocols — OpenAI Chat Completions, Responses, Conversations, Embeddings,
 Moderations, Files, Batches; Anthropic Messages (+ Batches); Gemini
-`generateContent`; OpenAI Realtime over WebSocket; MCP (Streamable HTTP +
+`generateContent`; Azure OpenAI; Ollama `/api/chat`; Bedrock `converse`;
+OpenAI Realtime over WebSocket; MCP (Streamable HTTP +
 stdio); and A2A — in front of one protocol-neutral **engine** that matches a
 request to a scenario declared in YAML and returns a canned response,
-simulated tool call, or SSE stream. No network call ever reaches a real
-provider unless you're using record/replay against one on purpose.
+simulated tool call, or SSE stream. Tavily search, Cohere rerank, and the
+Qdrant, Pinecone and Chroma vector APIs sit beside them, answered from fixtures
+and an in-memory vector store instead of scenarios. No network call ever reaches
+a real provider unless you're recording from one on purpose.
 
 ## Contents
 
@@ -36,8 +39,8 @@ provider unless you're using record/replay against one on purpose.
 flowchart LR
     dev["Developer / CI job<br/>writes YAML agents,<br/>points an app's SDK base_url<br/>at MockAgents"]
     sdkApp["Application under test<br/>(official OpenAI / Anthropic / Google SDK,<br/>LangChain, an MCP client, or an A2A client — unmodified)"]
-    gui["MockAgents GUI<br/>catalog, pipeline DAG, live logs,<br/>costs, audit, editor, tenant admin"]
-    ci["CI pipeline<br/>make test / mockagents test /<br/>mockagents contract"]
+    gui["MockAgents GUI<br/>catalog, pipeline DAG, live logs,<br/>costs, reports, audit, editors, tenant admin"]
+    ci["CI pipeline<br/>mockagents test / validate /<br/>contract / drift"]
 
     subgraph boundary["MockAgents"]
         server["MockAgents server<br/>Go binary: net/http server + engine"]
@@ -46,7 +49,7 @@ flowchart LR
     realProvider["Real provider API<br/>OpenAI / Anthropic / Gemini"]
 
     dev -->|"defines agents, runs CLI"| server
-    sdkApp -->|"HTTPS/WS, provider wire protocol<br/>chat/messages/generateContent/realtime/mcp/a2a"| server
+    sdkApp -->|"HTTP/WS, provider wire protocol<br/>chat/messages/generateContent/realtime/mcp/a2a"| server
     gui -->|"REST + SSE, /api/v1/*<br/>Bearer or session cookie"| server
     ci -->|"spawns in-process or as a subprocess"| server
     server -.->|"record mode only:<br/>proxies + captures a cassette"| realProvider
@@ -66,19 +69,20 @@ server.
 flowchart TB
     subgraph client["Clients"]
         SDKs["Client SDKs / frameworks<br/>(OpenAI/Anthropic/Google SDKs,<br/>MCP client, A2A client, WS client)"]
-        GUI["gui/ (Next.js 15)"]
+        GUI["gui/ (Next.js 16)"]
         CLI["cmd/mockagents (Cobra CLI)"]
     end
 
     subgraph srv["internal/server"]
-        MW["middleware.go<br/>observability → RequestContext →<br/>Recovery → StructuredLogger → CORS →<br/>MaxBodySize → RealtimeBrowserAuth →<br/>tenancy.AuthMiddleware →<br/>WithPrincipalTenantScope → InteractionCapture →<br/>QuotaEnforce"]
+        MW["middleware.go<br/>observability → RequestContext →<br/>Recovery → StructuredLogger → CORS →<br/>MaxBodySize → RealtimeBrowserAuth →<br/>tenancy.AuthMiddleware →<br/>WithPrincipalTenantScope → InteractionCapture →<br/>MetricsCapture → QuotaEnforce"]
         ROUTES["server.go registerRoutes<br/>mux: /api/v1/* via mountManaged<br/>+ route_authz.go role floors"]
         LOGWORK["log_worker.go / log_broadcaster.go<br/>bounded async writer pool + SSE fan-out"]
     end
 
     subgraph ad["internal/adapter"]
-        OAI["openai.go / anthropic.go / gemini.go<br/>azure.go / realtime.go"]
+        OAI["openai.go / anthropic.go / gemini.go<br/>azure.go / ollama.go / bedrock.go / realtime.go"]
         CONV["conversations.go / responses.go<br/>batches.go / embeddings.go / files.go"]
+        VEC["qdrant.go / pinecone.go / chroma.go<br/>tavily_search.go / cohere_rerank.go"]
         CHAOSA["chaos.go / strict.go<br/>ChaosError, StrictToolError → wire errors"]
     end
 
@@ -106,6 +110,8 @@ flowchart TB
         REC["internal/recording"]
         TSCHEMA["internal/toolschema"]
         STORAGE["internal/storage — SQLite interaction log"]
+        METRICS["internal/metrics — GET /metrics"]
+        VECTOR["internal/vector — in-memory store"]
     end
 
     SDKs -->|HTTP/WS| MW
@@ -115,6 +121,7 @@ flowchart TB
     ROUTES --> OAI
     ROUTES --> CONV
     ROUTES --> RT
+    ROUTES --> VEC --> VECTOR
     CLI -.->|"own listener: mockagents mcp"| MCP
     CLI -.->|"own listener: mockagents a2a"| A2A
     OAI --> CHAOSA
@@ -131,6 +138,7 @@ flowchart TB
     MW --> LOGWORK --> STORAGE
     MW --> TEN
     MW --> QUOTA
+    MW --> METRICS
     ROUTES --> AUDIT
     ROUTES --> OIDC
     LOGWORK --> PRICING
@@ -166,32 +174,44 @@ linter rule):
 
 | Package | Role |
 |---|---|
-| `adapter/` | Wire-format translators. `openai.go`, `anthropic.go`, `gemini.go`, `azure.go` convert provider JSON ↔ engine types; `conversations.go`/`responses.go`/`responses_stream.go` mock the OpenAI Conversations + Responses APIs; `batches.go`/`anthropic_batches.go` mock async batch endpoints; `embeddings.go`, `moderations.go`, `files.go`, `structured_output.go` cover the smaller surfaces; `realtime.go` bridges a WebSocket connection into `internal/realtime`. `registry.go` is the extension seam (`Adapter` interface + `DefaultRegistry`). `strict.go`/`chaos.go` translate `engine.StrictToolError`/`engine.ChaosError` into each provider's wire error shape. |
-| `engine/` | The core, provider-agnostic. `engine.go`'s `ProcessRequestContext` orchestrates: chaos pre-check → strict-tools request validation → scenario match/generate/tool-loop inside a session turn → strict tool_choice forcing → tool processing → chaos post-latency (see [walkthrough](#how-a-request-becomes-a-response) below). `agent_registry.go` looks up an agent (by-model index + `*ForTenant` visibility). `scenario_matcher.go` picks a scenario, `response_generator.go` produces content. `tool_processor.go` handles simulated tool calls. `chaos.go` is the fault-injection seam. `strict.go` is the strict-tools seam. `pipeline.go`/`pipeline_registry.go` run a `kind: Pipeline` document (sequential/parallel/graph over multiple agents) as a distinct concept from a single `Agent`. |
+| `adapter/` | Wire-format translators. `openai.go`, `anthropic.go`, `gemini.go`, `azure.go` convert provider JSON ↔ engine types, as do `ollama.go` and `bedrock.go`; `conversations.go`/`responses.go`/`responses_stream.go` mock the OpenAI Conversations + Responses APIs; `batches.go`/`anthropic_batches.go` mock async batch endpoints; `embeddings.go`, `moderations.go`, `files.go`, `structured_output.go` cover the smaller surfaces; `qdrant.go`, `pinecone.go`, `chroma.go`, `tavily_search.go` and `cohere_rerank.go` answer from fixtures and never reach the engine; `realtime.go` bridges a WebSocket connection into `internal/realtime`. `registry.go` is the extension seam (`Adapter` interface + `DefaultRegistry`). `strict.go`/`chaos.go` translate `engine.StrictToolError`/`engine.ChaosError` into each provider's wire error shape. |
+| `engine/` | The core, provider-agnostic. `engine.go`'s `ProcessRequestContext` orchestrates: chaos pre-check → strict-tools request validation → injected latency → scenario match/generate/tool-loop inside a session turn → strict tool_choice forcing → tool processing (see [walkthrough](#how-a-request-becomes-a-response) below). `agent_registry.go` looks up an agent (by-model index + `*ForTenant` visibility). `scenario_matcher.go` picks a scenario, `response_generator.go` produces content. `tool_processor.go` handles simulated tool calls. `chaos.go` is the fault-injection seam. `strict.go` is the strict-tools seam. `pipeline.go`/`pipeline_registry.go` run a `kind: Pipeline` document (sequential/parallel/graph over multiple agents) as a distinct concept from a single `Agent`. |
+| `runner/` | Runs `kind: TestSuite` documents against an engine or a pipeline, and writes JUnit. Backs `mockagents test`. |
+| `chaos/` | The seeded fault decision behind MCP, A2A, search, rerank and vector faults, and behind the server-wide rate for agents. The most specific rule wins: request header, then sequence, fixture, operation, service and global rates. |
 | `toolschema/` | JSON-Schema-subset validator used to check simulated tool-call arguments against a tool's declared `inputSchema`, plus a stricter OpenAI-structured-outputs-subset checker used when an agent opts into `strict: true` function schemas. Consumed by the engine (strict-tools + tool validation) and by `internal/mcp` for `tools/call` argument validation. |
-| `server/` | `net/http` server, middleware, and route handlers for the LLM + management APIs. `route_authz.go` is the single role-floor table + `mountManaged` chokepoint for every `/api/v1` route. `log_worker.go`/`log_broadcaster.go` own async logging + SSE fan-out. `quota_middleware.go` enforces per-tenant rate/spend limits. `realtime_wiring.go` wires quota + logging hooks into the Realtime adapter (which never passes through the HTTP middleware chain — see the [Realtime section](#realtime-websocket-session-with-server-vad)). |
-| `tenancy/` | Multi-tenant store + bcrypt API keys + RBAC middleware. `Store` is an interface with two impls: `SQLiteStore` (default) and `PostgresStore`, selected at startup by `MOCKAGENTS_TENANCY_DSN`. `middleware.go`'s `AuthMiddleware` is dual-auth: API key (`Authorization`/`X-Api-Key`/Azure `api-key`) or session cookie (`mockagents_session`) resolve to the same `Principal`. RBAC roles are ordered `viewer < editor < admin < platform`; `platform` (cross-tenant operator) can only be minted by the CLI bootstrap path, never through the API. |
+| `server/` | `net/http` server, middleware, and route handlers for the LLM + management APIs. `route_authz.go` is the single role-floor table + `mountManaged` chokepoint for every `/api/v1` route. `log_worker.go`/`log_broadcaster.go` own async logging + SSE fan-out. `quota_middleware.go` enforces per-tenant rate/spend limits. `metrics_handlers.go` and `readiness_handlers.go` serve `/metrics` and `/api/v1/ready`. `realtime_wiring.go` wires quota + logging hooks into the Realtime adapter (which never passes through the HTTP middleware chain — see the [Realtime section](#realtime-websocket-session-with-server-vad)). |
+| `tenancy/` | Multi-tenant store + bcrypt API keys + RBAC middleware. `Store` is an interface with two impls: `SQLiteStore` (default) and `PostgresStore`, selected at startup by `MOCKAGENTS_TENANCY_DSN`. `middleware.go`'s `AuthMiddleware` is dual-auth: API key (`Authorization`/`X-Api-Key`/Azure `api-key`/Google `x-goog-api-key`) or session cookie (`mockagents_session`) resolve to the same `Principal`. Failed attempts are limited per client IP. RBAC roles are ordered `viewer < editor < admin < platform`; `platform` (cross-tenant operator) can only be minted by the CLI bootstrap path, never through the API. |
+| `clientip/` | Works out the client address for that limiter and the audit trail. Believes `X-Forwarded-For` only from a `MOCKAGENTS_TRUSTED_PROXIES` peer. |
 | `audit/` | Append-only audit log, SQLite-backed. Twelve event kinds covering tenant/key/agent/pipeline lifecycle plus `auth.denied`. |
 | `quota/` | Per-tenant rate + monthly-spend enforcement. A token bucket handles rate (429 + `Retry-After`); spend is tracked in a shared ledger row so the monthly cap is accurate across replicas, with a 5-second local cache to avoid a store round trip per request. |
 | `oidcauth/` | OIDC relying-party seam for SSO login, wrapping `coreos/go-oidc` behind a small interface so the callback handler is unit-testable with a fake provider. |
 | `pricing/` | Per-model cost table + usage extractor, used for cost dashboards and quota spend accounting. |
+| `metrics/` | Dependency-free Prometheus counters and the text exposition behind `GET /metrics`. |
+| `observability/` | OpenTelemetry setup, the HTTP span middleware and the engine span. Off unless an exporter is configured. |
+| `vector/` | The bounded in-memory vector store that the Qdrant, Pinecone and Chroma adapters share, seeded by `kind: VectorCollection` documents. |
+| `retention/` | One process-wide memory ceiling for state the adapters keep: files, batches, conversations, stored responses, vectors. |
 | `mcp/` | JSON-RPC 2.0 dispatch for `kind: MCPServer` documents, with three transports: Streamable HTTP (session-scoped, POST dispatch in JSON or SSE mode, one resumable GET stream per session), stdio (line-delimited frames), and a bidirectional server-initiated channel for sampling/roots requests. See the [MCP sequence](#mcp-streamable-http-transport). |
 | `mcpadmin/` | A separate concern from `mcp`'s bidirectional/sampling surface: it re-exposes the agent management write API (create/get/put/delete/validate/list agents) as MCP tools, so an MCP client can manage MockAgents' own agent catalog. |
 | `realtime/` | Server-side state machine for the OpenAI Realtime mock: session/event handling, server voice-activity detection (an energy-threshold detector), and deadline-based response pacing with barge-in and idle-timeout. See the [Realtime sequence](#realtime-websocket-session-with-server-vad). |
 | `a2a/` | Mocks the A2A (Agent-to-Agent) protocol for `kind: A2AServer` documents: agent-card discovery, a JSON-RPC surface (`message/send`, `message/stream`, `tasks/get`, `tasks/cancel`), and task lifecycle with real SSE streaming. |
 | `recording/` | Cassette format + record/replay handlers, including SSE streams. Record modes (`none`/`new_episodes`/`once`/`all` via `--record-mode`), configurable request matching (`--match-ignore`) with structured miss diagnostics, at-write secret redaction (`--redact`), sequenced playback, and importers for vcrpy YAML + OpenAI stored-completions JSONL (`mockagents import`). See the [Record & Replay guide](../guides/record-replay.md). |
+| `contract/` | Extracts an agent's public surface as a comparable document and diffs two of them. Backs `mockagents contract`. |
+| `drift/` | Offline comparison of SDK, live-provider and mock response shapes, with JUnit and SARIF output. Backs `mockagents drift`. |
+| `conversion/` | Converts other tools' fixtures to MockAgents YAML (AIMock today). Backs `mockagents convert`. |
+| `cli/` | `init` templates and terminal color. |
 | `streaming/` | SSE chunking used when a chat/messages request sets `stream: true`. Supports a deterministic fixed-seed pacing model (TTFT + tokens-per-sec + jitter) and, when an agent sets `ttft_p50_ms`/`itl_p50_ms`, a per-stream-seeded lognormal "load-target" sampler, plus mid-stream fault injection. |
-| `storage/` | SQLite interaction logging (pure-Go, no cgo). Default DB file `.mockagents.db` in the working directory; `MOCKAGENTS_DATA_DIR` relocates it (and the audit + tenancy DBs) — an unwritable path degrades to a WARN, never a crash. `MOCKAGENTS_LOG_BODIES` controls response-body capture depth; `MOCKAGENTS_LOG_MAX_ROWS` bounds the table via a background pruner. |
-| `config/` | YAML/JSON loader + validator. Splits a directory's files by top-level `kind` into `Agent`, `Pipeline`, `TestSuite`, `MCPServer`, `A2AServer` documents. `chaos_presets.go` expands a named `chaos.preset` into a `ChaosConfig`. The schema lives at `schema/mockagents-v1-agent.json`. |
+| `storage/` | SQLite interaction logging (pure-Go, no cgo). Default DB file `.mockagents.db` in the working directory; `MOCKAGENTS_DATA_DIR` relocates it (and the audit + tenancy DBs) — in single-tenant mode an unusable path degrades to a WARN; in multi-tenant mode it stops startup, because the tenancy store is required. `MOCKAGENTS_LOG_BODIES` controls what is kept of request and response bodies; `MOCKAGENTS_LOG_MAX_ROWS` bounds the table via a background pruner. |
+| `config/` | YAML/JSON loader + validator. Splits a directory's files by top-level `kind` into `Agent`, `Pipeline`, `TestSuite`, `MCPServer`, `A2AServer`, `VectorCollection` and `SearchService` documents. `chaos_presets.go` expands a named `chaos.preset` into a `ChaosConfig`. The JSON Schemas, one per kind, live in `schema/`. |
 | `types/` | Domain types shared across packages. Changes here ripple widely. |
 
 Outside `internal/`: `cmd/mockagents/` (Cobra CLI — `start`, `init`,
 `validate`, `test`, `add`/`rm`, `logs`, `record`, `replay`, `import`,
-`contract`, `mcp`, `a2a`), `gui/` (Next.js console),
+`convert`, `contract`, `drift`, `mcp`, `a2a`, `completion`), `gui/` (Next.js console),
 `sdk/{python,typescript,go,vitest,npx}/` (client SDKs plus the
 `@mockagents/vitest` test-runner helper and the `npx mockagents` launcher),
 `deploy/` (Helm chart + GitHub/GitLab CI templates + composite GitHub
-Actions).
+Actions), `demo/agent-playground/` (a multi-agent demo app), `conformance/`
+(compatibility fixtures).
 
 ## How a request becomes a response
 
@@ -212,14 +232,16 @@ an `engine.InboundRequest`:
    then `tool_choice` name validation, then per-function strict JSON-schema
    validation. In enforce mode, a violation returns an error immediately; in
    warn mode it's collected and the request proceeds.
-7. The session runs the turn: scenario match → generate content → tool-loop
+7. **Injected latency**: sleeps for the configured latency distribution. It runs
+   before the turn is committed, so an injected error or a strict 400 above is
+   never delayed, and a client that gives up during the sleep does not advance
+   its session.
+8. The session runs the turn: scenario match → generate content → tool-loop
    convergence guard (drops an identical tool call re-issued after its
    result — this is what makes the simulated agent loop actually terminate)
    → `tool_choice: "none"` suppression → strict tool_choice forcing → tool
    call resolution.
-8. Any collected strict-tools warnings are attached to the response.
-9. **Chaos post-latency**: sleeps for the configured latency distribution —
-   only *after* all real work, including tool processing, is done.
+9. Any collected strict-tools warnings are attached to the response.
 
 The adapter then translates the response (or a typed chaos/strict error)
 back to the wire shape, decides JSON vs SSE from `stream: true`, and —
@@ -240,6 +262,7 @@ sequenceDiagram
     participant Auth as tenancy.AuthMiddleware
     participant Scope as WithPrincipalTenantScope
     participant Cap as InteractionCapture
+    participant Met as MetricsCapture
     participant Quota as QuotaEnforce
     participant Mux as http.ServeMux
     participant OAI as adapter.OpenAIHandler
@@ -256,7 +279,8 @@ sequenceDiagram
     Note over Auth: API key (Authorization/X-Api-Key/api-key/<br/>x-goog-api-key)<br/>or mockagents_session cookie.<br/>Invalid/absent credential proceeds anonymously —<br/>this route never 401s.
     Auth->>Scope: attach Principal.TenantID to context
     Scope->>Cap: wrap ResponseWriter to capture status+body
-    Cap->>Quota: (only if tenant is non-empty)
+    Cap->>Met: count status and latency, including 429/402
+    Met->>Quota: (limits apply only if tenant is non-empty)
     Quota->>Quota: AllowRequest (token bucket) / CheckSpend
     alt over rate or spend cap
         Quota-->>Client: 429 + Retry-After, or 402
@@ -283,16 +307,18 @@ Two things worth calling out because they contradict a plausible-sounding
 assumption:
 
 - **Management routes are gated differently than LLM routes.** `/api/v1/*`
-  routes require a valid credential plus a per-route role floor. The LLM
+  routes, except `/api/v1/health` and `/api/v1/ready`, require a valid
+  credential plus a per-route role floor in multi-tenant mode. The LLM
   routes (`/v1/chat/completions`, `/v1/messages`, `/v1/realtime`, etc.) are
   intentionally open even in multi-tenant mode — the middleware still
   resolves a principal if a valid credential is present (so tenant-scoped
   agent resolution and quota still work), but it never rejects the request
   for lacking one, because these routes carry the caller's own (ignored)
   provider API key.
-- **Middleware order is auth → tenant-scope → capture → quota**, not
-  "auth → quota → logging → capture" — capture wraps *outside* quota
-  deliberately, so a request rejected by quota (429/402) is still logged.
+- **Middleware order is auth → tenant-scope → capture → metrics → quota**, not
+  "auth → quota → logging → capture" — capture and metrics wrap *outside* quota
+  deliberately, so a request rejected by quota (429/402) is still logged and
+  counted.
 
 ## Realtime: WebSocket session with server VAD
 
@@ -362,9 +388,10 @@ Notes worth knowing if you're building against this:
 - **Pacing here is a flat constant-interval drain**, not the TTFT/ITL
   lognormal model used by `streaming/pacing.go` for chat/messages SSE.
   Unifying the two is an open follow-on, not a hidden feature.
-- **Ephemeral keys are cosmetic.** Minting one validates the session payload
-  shape, but the WebSocket itself never actually requires a valid key to
-  connect. Keep that in mind if you're testing auth-failure handling.
+- **Ephemeral keys carry configuration, not access.** Connecting with a minted
+  key starts the session with the configuration given at mint time. A made-up
+  key, or none, still connects, with the defaults. Keep that in mind if you're
+  testing auth-failure handling.
 - Quota and logging integrate through **hooks on the adapter**, not the HTTP
   middleware chain — a long-lived WebSocket never passes back through the
   same per-message capture/quota path a normal request does.
@@ -425,20 +452,20 @@ nothing but JSON-RPC response/notification frames to stdout.
 ```mermaid
 flowchart LR
     subgraph yaml["Agent YAML"]
-        C1["spec.chaos: {preset | latency | errors | connection}"]
-        C2["spec.behavior.strict_tools: {ids, tool_choice, schemas}"]
+        C1["spec.behavior.chaos: {preset | latency | errors | connection}"]
+        C2["spec.behavior.strict_tools: {level, ids, tool_choice, schemas}"]
     end
     subgraph cfgload["internal/config"]
         PRESET["chaos_presets.go<br/>expands preset → ChaosConfig,<br/>only filling nil sections"]
     end
     subgraph resolve["Knob resolution (both features)"]
         R1["1. YAML value, if set"]
-        R2["2. Env var<br/>(MOCKAGENTS_STRICT_TOOLS for strict-tools;<br/>chaos has no env fallback)"]
+        R2["2. Flag or env var<br/>(MOCKAGENTS_STRICT_TOOLS, or<br/>MOCKAGENTS_CHAOS_RATE + _SEED, which only set the<br/>rate of a fault the YAML already declares)"]
         R3["3. Off"]
     end
     subgraph engineg["internal/engine"]
         CB["ChaosInjector.Before<br/>rate-limit → error/timeout → connection fault"]
-        CA["ChaosInjector.After<br/>latency only, post-generation"]
+        CA["ChaosInjector.After<br/>latency only, after validation, before the turn"]
         ST["StrictToolsFor<br/>ids → tool_choice → schemas"]
     end
     subgraph typed["Typed errors"]
@@ -455,7 +482,6 @@ flowchart LR
     R1 --> R2 --> R3
     R3 --> CB & CA & ST
     CB --> CE
-    CA --> CE
     ST -->|enforce| SE
     ST -->|warn| WARN["X-Mockagents-Strict-Violation header,<br/>request still succeeds"]
     CE --> AC
@@ -466,7 +492,9 @@ Chaos presets (`server-down`, `rate-limited`, `access-denied`,
 `unauthorized`, `flaky`, `slow`, `connection-reset`) only fill config fields
 the author left unset, so an explicit override in the YAML always wins over
 the preset's defaults. `flaky` uses a fail-first-N-then-recover pattern —
-useful for testing retry logic without randomness. Strict-tools has three
+useful for testing retry logic without randomness. `MOCKAGENTS_CHAOS_OFF` zeroes
+only the inherited server-wide rate, so a fault with its own `rate` or
+`fail_first` still fires. Strict-tools has three
 independently-togglable dimensions (round-trip tool IDs, `tool_choice`
 enforcement, and per-function JSON-schema strictness); each can be forced
 off in YAML even when the top-level knob is on.
@@ -480,14 +508,14 @@ flowchart TB
     end
     subgraph localfiles["Local files (single-tenant default)"]
         DB1[(".mockagents.db<br/>interaction logs, WAL")]
-        AGENTS["agents dir (mounted /agents)<br/>YAML: Agent/Pipeline/TestSuite/<br/>MCPServer/A2AServer"]
+        AGENTS["agents dir (mounted /agents)<br/>YAML: Agent/Pipeline/TestSuite/MCPServer/<br/>A2AServer/VectorCollection/SearchService"]
     end
     subgraph tenantstore["Tenancy store (multi-tenant mode)"]
         SQLITE2[(".mockagents-tenancy.db<br/>single-conn serialized")]
         PG[("Postgres<br/>MOCKAGENTS_TENANCY_DSN set")]
     end
     subgraph auditdb["Audit store"]
-        DB3[("audit SQLite, WAL")]
+        DB3[(".mockagents-audit.db<br/>always SQLite, WAL")]
     end
 
     BIN --> DB1
@@ -497,9 +525,9 @@ flowchart TB
     BIN --> DB3
 
     subgraph docker["Docker"]
-        IMG["golang:1.26-alpine build →<br/>alpine:3.19 runtime, non-root user"]
-        VOL1["/agents volume (ro)"]
-        VOL2["/data volume"]
+        IMG["golang:alpine build →<br/>alpine runtime, UID 10001<br/>(versions pinned in Dockerfile)"]
+        VOL1["/agents volume<br/>(mount :ro to block API writes)"]
+        VOL2["/data volume, the working directory"]
     end
     IMG -.-> BIN
 
@@ -513,21 +541,22 @@ flowchart TB
 ```
 
 Single-tenant mode (the default) needs no external services: agent YAML is
-read from disk, interaction logs go to `.mockagents.db`. Multi-tenant mode
+read from disk, interaction logs go to `.mockagents.db`, and management writes
+go to the audit log in `.mockagents-audit.db`. Multi-tenant mode
 adds the tenancy store — SQLite by default, or Postgres when configured —
-plus, optionally, an audit store and a quota enforcer backed by the same
-tenancy store. Nothing here requires cgo; that's what keeps the Alpine
+and a quota enforcer whose monthly spend lives in that same store. Nothing here requires cgo; that's what keeps the Alpine
 multi-stage Docker image and cross-compiled release binaries simple.
 
 ## Design rules
 
 - **No cgo.** SQLite is `modernc.org/sqlite` so cross-compilation stays
-  simple. (Side effect: `go test -race` is unavailable on all platforms.)
+  simple. (The race detector is the exception: `make test-race` needs cgo and a
+  C compiler.)
 - **Import direction.** `tenancy` may import `engine`, never the reverse.
   This keeps the engine cycle-free and provider/tenant-agnostic.
-- **One authorization chokepoint.** Every `/api/v1` management route goes
-  through a single role-floor table that panics at startup on a route with
-  no entry — an ungated route can't slip in.
+- **One authorization chokepoint.** Every `/api/v1` management route, and
+  `/metrics`, goes through a single role-floor table that panics at startup on a
+  route with no entry — an ungated route can't slip in.
 - **The LLM/engine surface is intentionally open**, even in multi-tenant
   mode — see the [request-flow notes](#request-flow-sequence-post-v1chatcompletions)
   above. That's a different gate from the management-API role floors.
