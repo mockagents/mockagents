@@ -1,13 +1,14 @@
 # Strict Tools: Fail Like Production
 
 By default MockAgents is *lenient*: it accepts tool round-trips the real APIs
-would reject, ignores `tool_choice`, and doesn't validate `strict: true`
-function schemas. That's convenient while authoring fixtures — and dangerous in
-CI, where a bug the real API would 400 sails through green.
+would reject, ignores `tool_choice` (except `none`), and doesn't validate
+`strict: true` function schemas. That's convenient while authoring fixtures — and
+dangerous in CI, where a bug the real API would 400 sails through green.
 
 `strict_tools` closes that gap. Turn it on and the mock enforces the same
-request-side rules production enforces, returning **the provider's real 400
-bodies** — so your test suite fails where production would fail.
+request-side rules production enforces, returning **400s in the provider's own
+shape** — so your test suite fails where production would fail. Not every check
+runs on every provider; see [Provider coverage](#provider-coverage).
 
 > The YAML block itself is documented in the
 > [YAML schema guide](yaml-schema.md#specbehaviorstrict_tools); this page
@@ -32,7 +33,9 @@ MOCKAGENTS_STRICT_TOOLS=strict mockagents start --agents-dir ./agents
 ```
 
 Precedence: an agent's `strict_tools` block **overrides** the env var; the env
-var applies to agents without a block; with neither, everything is `off`.
+var applies to agents without a block; with neither, everything is `off`. The
+variable accepts `off`, `warn`, or `strict` and is read at startup; any
+unrecognized value means `off`, so check the spelling if nothing is enforced.
 Inside the block, `level` fills the per-dimension booleans you leave unset, a
 boolean set to `false` excludes that one check, and a block without a `level`
 implies `strict`:
@@ -65,8 +68,9 @@ conversation history for:
 
 Each provider blames the side it really blames: OpenAI lists the unanswered
 call ids (`param: "messages"`), Anthropic points at the unexpected
-`tool_use_id` in the `tool_result` block, and Gemini (which has no ids)
-reports function call/response count parity.
+`tool_use_id` in the `tool_result` block, and Gemini (which has no ids, so calls
+and responses are paired by function name) reports function call/response count
+parity.
 
 ### `tool_choice` — forcing and the parallel cap
 
@@ -74,36 +78,55 @@ Under `tool_choice: "required"` or a named function, a real API **always**
 returns a tool call. Strict mode makes the mock behave the same way:
 
 - A named `tool_choice` not present in the request's `tools[]` → the real 400
-  (`Tool choice '<name>' not found in 'tools' parameter.`).
+  (on OpenAI, `Tool choice '<name>' not found in 'tools' parameter.`). The check
+  is skipped when the request sends no `tools` at all.
 - If the matched scenario didn't emit the forced call, strict **synthesizes**
   it (arguments `{}`) and drops the text content — like the real API, you get
   a tool call, not prose.
-- Forced calls on the OpenAI surfaces report `finish_reason: "stop"` — that
+- Forced calls on OpenAI Chat Completions report `finish_reason: "stop"` — that
   is what the real API returns for forced calls (not `"tool_calls"`); code
   that switches on `finish_reason == "tool_calls"` misses forced calls in
   production, and now misses them against the mock too.
-- `parallel_tool_calls: false` caps the response to a single tool call.
+- `parallel_tool_calls: false` (Anthropic: `disable_parallel_tool_use`) caps the
+  response to a single tool call.
 - `tool_choice: "none"` is honored everywhere (no tool calls emitted),
   independent of this knob.
 
 ### `schemas` — `strict: true` function schemas
 
 Functions declared with `strict: true` must use the structured-outputs schema
-subset (e.g. `additionalProperties: false`, all properties required). Strict
-mode validates them **at request time** and returns the real
-`Invalid schema for function '<name>': ...` 400, so a schema the real API
-would reject never silently "works" in tests.
+subset. Strict mode checks the two rules people trip over most, at every nesting
+level: each object sets `additionalProperties: false`, and `required` lists every
+property. A violation fails **at request time** with the real
+`Invalid schema for function '<name>': ...` 400. Unsupported *keywords* and size
+limits are not checked, so a schema that passes here can still be rejected by
+OpenAI.
+
+## Provider coverage
+
+| Provider | `ids` | `tool_choice` | `schemas` |
+|---|---|---|---|
+| OpenAI Chat Completions, Responses | yes | yes | yes |
+| Anthropic | yes | yes | — |
+| Gemini | yes, by function name | yes | — |
+| Bedrock | yes | — | — |
+| Ollama | orphans only (its API has no call ids) | — | yes |
+
+A dash means the check does nothing there, even at `level: strict`. The Realtime
+API has its own switch, `MOCKAGENTS_REALTIME_STRICT`; see the
+[Realtime guide](realtime.md).
 
 ## `off` / `warn` / `strict` semantics
 
 | Level | Checks run | On violation |
 |---|---|---|
 | `off` *(default)* | no | — |
-| `warn` | yes | Request **succeeds**; violations are logged and joined (`"; "`) into one `X-Mockagents-Strict-Violation` response header |
+| `warn` | yes | Request **succeeds**; violations are logged and joined (`"; "`) into one `X-Mockagents-Strict-Violation` response header, cut at about 1 KB |
 | `strict` | yes | Request fails with the provider's real **400** body |
 
-The warn header is only present when a violation occurred, which makes it a
-clean CI signal:
+`warn` never changes the response body: no call is synthesized or dropped, and
+`finish_reason` stays as it was. The header names each violation. It is only
+present when one occurred, which makes it a clean CI signal:
 
 ```python
 resp = httpx.post(f"{base}/v1/chat/completions", json=payload)
@@ -120,11 +143,15 @@ All violations return HTTP 400 in the provider's own envelope:
 | OpenAI (Chat Completions + Responses) | `{"error": {"type": "invalid_request_error", "message": ..., "param": ...}}` |
 | Anthropic | `{"type": "error", "error": {"type": "invalid_request_error", "message": ...}}` |
 | Gemini | `{"error": {"code": 400, "message": ..., "status": "INVALID_ARGUMENT"}}` |
+| Ollama | `{"error": ...}` |
+| Bedrock | `{"message": ...}` |
 
-The messages mirror the real APIs verbatim — e.g. OpenAI's
-`An assistant message with 'tool_calls' must be followed by tool messages
-responding to each 'tool_call_id'. ...`, so error-handling code (and error
-snapshot tests) sees production strings.
+For OpenAI, Anthropic, and Gemini the messages mirror the real APIs — e.g.
+OpenAI's `An assistant message with 'tool_calls' must be followed by tool
+messages responding to each 'tool_call_id'. ...`, so error-handling code (and
+error snapshot tests) sees production strings. On Ollama and Bedrock an `ids`
+violation carries MockAgents' own wording, such as `messages[1]: tool result
+without any preceding tool calls`.
 
 ## Migration recipe for CI
 
@@ -135,7 +162,7 @@ Rolling strict tools onto an existing suite without a big-bang breakage:
 2. **Assert on the header's absence** in a shared test helper (snippet above),
    or grep your mock's logs. Fix the violations it names — usually a dropped
    `tool_call_id`, a tool result sent before the call, or a `strict: true`
-   schema using unsupported keywords.
+   schema that leaves a property out of `required`.
 3. **Flip to strict.** Set `MOCKAGENTS_STRICT_TOOLS=strict` fleet-wide, or
    promote agent-by-agent with per-agent blocks (the block overrides the env,
    so you can hold a stubborn agent at `warn` while the fleet is `strict`).
