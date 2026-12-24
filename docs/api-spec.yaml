@@ -1554,11 +1554,11 @@ paths:
                 "$ref": "#/components/schemas/ProviderQuotaError"
         "default":
           "description": "Provider error or injected chaos response; configured faults may deliberately violate the success schema."
-  /v1beta/models/{modelmethod}:
+  /v1/models/{modelmethod}:
     post:
-      operationId: "geminiGenerate"
-      summary: "geminiGenerate"
-      description: "modelmethod combines model and :generateContent or :streamGenerateContent. Streaming with alt=sse emits SSE; otherwise returns a JSON array of responses. Other method suffixes return 404. Provider access is anonymous by default; a valid MockAgents credential scopes the tenant. Request bodies are subject to the main server body limit."
+      operationId: "geminiGenerateV1"
+      summary: "geminiGenerateV1"
+      description: "modelmethod combines model and :generateContent, :streamGenerateContent or :countTokens. Streaming with alt=sse emits SSE; otherwise returns a JSON array of responses. countTokens returns an estimate, runs no agent, and is excluded from logs, metrics and quotas; it also accepts the messages wrapped in generateContentRequest. Other method suffixes return 404. Served alike under /v1, the default of Google's Gen AI SDKs from 3.0, and /v1beta. Provider access is anonymous by default; a valid MockAgents credential scopes the tenant. Request bodies are subject to the main server body limit."
       security: []
       parameters:
         - "name": "modelmethod"
@@ -1600,6 +1600,90 @@ paths:
                   - "type": "array"
                     "items":
                       "$ref": "./api-models.json#/$defs/adapter.GeminiResponse"
+                  - "type": "object"
+                    "description": "countTokens result."
+                    "properties":
+                      "totalTokens":
+                        "type": "integer"
+                    "required":
+                      - "totalTokens"
+            "text/event-stream":
+              "schema":
+                "type": "string"
+                "description": "Provider-specific SSE events."
+        "400":
+          "description": "Malformed JSON, unsupported input, or invalid request fields; provider-specific error envelope."
+        "402":
+          "description": "Tenant spend or request-rate quota exceeded (anonymous traffic bypasses quotas)."
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ProviderQuotaError"
+        "404":
+          "description": "Model, session history, or method not found."
+        "413":
+          "description": "Request exceeds the configured body limit."
+        "429":
+          "description": "Tenant spend or request-rate quota exceeded (anonymous traffic bypasses quotas)."
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ProviderQuotaError"
+        "default":
+          "description": "Provider error or injected chaos response; configured faults may deliberately violate the success schema."
+  /v1beta/models/{modelmethod}:
+    post:
+      operationId: "geminiGenerate"
+      summary: "geminiGenerate"
+      description: "modelmethod combines model and :generateContent, :streamGenerateContent or :countTokens. Streaming with alt=sse emits SSE; otherwise returns a JSON array of responses. countTokens returns an estimate, runs no agent, and is excluded from logs, metrics and quotas; it also accepts the messages wrapped in generateContentRequest. Other method suffixes return 404. Served alike under /v1, the default of Google's Gen AI SDKs from 3.0, and /v1beta. Provider access is anonymous by default; a valid MockAgents credential scopes the tenant. Request bodies are subject to the main server body limit."
+      security: []
+      parameters:
+        - "name": "modelmethod"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "minLength": 1
+        - "name": "alt"
+          "in": "query"
+          "schema":
+            "type": "string"
+            "enum":
+              - "sse"
+        - "name": "x-goog-api-key"
+          "in": "header"
+          "description": "The key as Google's Gen AI SDKs send it. In multi-tenant mode a valid MockAgents key scopes the request to its tenant; any other value is ignored. The ?key= query parameter is never read, because URLs reach access logs."
+          "schema":
+            "type": "string"
+      requestBody:
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "./api-models.json#/$defs/adapter.GeminiRequest"
+            "example":
+              "contents":
+                - "role": "user"
+                  "parts":
+                    - "text": "hello"
+      responses:
+        "200":
+          "description": "Successful provider response."
+          "content":
+            "application/json":
+              "schema":
+                "oneOf":
+                  - "$ref": "./api-models.json#/$defs/adapter.GeminiResponse"
+                  - "type": "array"
+                    "items":
+                      "$ref": "./api-models.json#/$defs/adapter.GeminiResponse"
+                  - "type": "object"
+                    "description": "countTokens result."
+                    "properties":
+                      "totalTokens":
+                        "type": "integer"
+                    "required":
+                      - "totalTokens"
             "text/event-stream":
               "schema":
                 "type": "string"

@@ -53,7 +53,7 @@ func chatRoutes() []chatRoute {
 	bedrockKinds := map[int]string{400: "ValidationException", 404: "ResourceNotFoundException",
 		429: "ThrottlingException", 500: "InternalServerException", 503: "ServiceUnavailableException"}
 	const converse = `{"messages":[{"role":"user","content":[{"text":"hi"}]}]}`
-	return []chatRoute{
+	routes := []chatRoute{
 		{
 			name: "bedrock", path: "/model/m/converse", body: converse, empty: `{"messages":[]}`,
 			handler: func(e *engine.Engine) http.Handler {
@@ -103,6 +103,10 @@ func chatRoutes() []chatRoute {
 			kinds:     map[int]string{401: "invalid_request_error", 429: "requests", 500: "server_error"},
 		},
 	}
+	// The Gemini surface is also mounted under /v1, the Gen AI SDKs' default.
+	v1 := routes[3]
+	v1.name, v1.path = "gemini v1", "/v1/models/m:generateContent"
+	return append(routes, v1)
 }
 
 func post(h http.Handler, path, body string) *httptest.ResponseRecorder {
@@ -289,18 +293,21 @@ func TestResponses_StreamedRefusal(t *testing.T) {
 func TestGeminiCountTokens(t *testing.T) {
 	rt := chatRoutes()[3]
 	h := rt.handler(testEngine())
-	count := func(body string) float64 {
-		rec := post(h, "/v1beta/models/m:countTokens", body)
-		require.Equal(t, 200, rec.Code, rec.Body.String())
-		var out map[string]float64
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
-		return out["totalTokens"]
+	for _, version := range []string{"/v1", "/v1beta"} {
+		path := version + "/models/m:countTokens"
+		count := func(body string) float64 {
+			rec := post(h, path, body)
+			require.Equal(t, 200, rec.Code, rec.Body.String())
+			var out map[string]float64
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+			return out["totalTokens"]
+		}
+		const contents = `"contents":[{"parts":[{"text":"one two three four"}]}]`
+		bare := count(`{` + contents + `}`)
+		assert.Positive(t, bare)
+		assert.Equal(t, bare, count(`{"generateContentRequest":{`+contents+`}}`), "both request forms count the same")
+		assert.Greater(t, count(`{"generateContentRequest":{`+contents+`,"systemInstruction":{"parts":[{"text":"be very terse"}]}}}`), bare)
+		assert.Equal(t, 400, post(h, path, `{`).Code)
+		assert.Equal(t, 413, post(h, path, `"`+strings.Repeat("a", maxDecodeBodyBytes)+`"`).Code)
 	}
-	const contents = `"contents":[{"parts":[{"text":"one two three four"}]}]`
-	bare := count(`{` + contents + `}`)
-	assert.Positive(t, bare)
-	assert.Equal(t, bare, count(`{"generateContentRequest":{`+contents+`}}`), "both request forms count the same")
-	assert.Greater(t, count(`{"generateContentRequest":{`+contents+`,"systemInstruction":{"parts":[{"text":"be very terse"}]}}}`), bare)
-	assert.Equal(t, 400, post(h, "/v1beta/models/m:countTokens", `{`).Code)
-	assert.Equal(t, 413, post(h, "/v1beta/models/m:countTokens", `"`+strings.Repeat("a", maxDecodeBodyBytes)+`"`).Code)
 }

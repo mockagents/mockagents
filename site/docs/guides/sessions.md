@@ -35,7 +35,6 @@ text will do:
     ```python
     client = genai.Client(api_key="mock", http_options={
         "base_url": "http://localhost:8080",
-        "api_version": "v1beta",
         "headers": {"X-Session-Id": "test-42"},
     })
     ```

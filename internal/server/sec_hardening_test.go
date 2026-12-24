@@ -30,6 +30,7 @@ func TestSkipAuth_ExactMatchOnly(t *testing.T) {
 		"/v1/embeddings",
 		"/v1/responses",
 		"/v1beta/models/gemini-2.0-flash:generateContent",
+		"/v1/models/gemini-2.0-flash:generateContent",
 	}
 	for _, p := range exempt {
 		if !open.skip(httptest.NewRequest(http.MethodGet, p, nil)) {
@@ -39,6 +40,8 @@ func TestSkipAuth_ExactMatchOnly(t *testing.T) {
 
 	notExempt := []string{
 		"/v1/models-internal",
+		"/v1/models/",
+		"/v1/models/a/b:generateContent",
 		"/v1/messages/extra",
 		"/v1/chat/completions/x",
 		"/v1/engines/secret",

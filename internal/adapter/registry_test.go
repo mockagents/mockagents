@@ -43,6 +43,7 @@ func TestDefaultRegistry(t *testing.T) {
 		"POST /v2/rerank",
 		"POST /search",
 		"POST /v1/messages",
+		"POST /v1/models/{modelmethod}",
 		"POST /v1beta/models/{modelmethod}",
 		"POST /api/chat",
 		"POST /model/{modelId}/converse",

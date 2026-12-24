@@ -1,7 +1,7 @@
 # Google Gemini
 
-Covers `generateContent`, `streamGenerateContent`, and `countTokens` on the
-`v1beta` API.
+Covers `generateContent`, `streamGenerateContent`, and `countTokens`, under both
+`/v1` and `/v1beta`.
 
 ## Connect
 
@@ -9,7 +9,6 @@ Covers `generateContent`, `streamGenerateContent`, and `countTokens` on the
 
     ```bash
     export GOOGLE_GEMINI_BASE_URL=http://localhost:8080
-    export GOOGLE_GENAI_API_VERSION=v1beta
     export GEMINI_API_KEY=mock
     ```
 
@@ -19,7 +18,7 @@ Covers `generateContent`, `streamGenerateContent`, and `countTokens` on the
     from google import genai
     client = genai.Client(
         api_key="mock",
-        http_options={"base_url": "http://localhost:8080", "api_version": "v1beta"},
+        http_options={"base_url": "http://localhost:8080"},
     )
     ```
 
@@ -29,21 +28,23 @@ Covers `generateContent`, `streamGenerateContent`, and `countTokens` on the
     import { GoogleGenAI } from "@google/genai";
     const client = new GoogleGenAI({
       apiKey: "mock",
-      httpOptions: { baseUrl: "http://localhost:8080", apiVersion: "v1beta" },
+      httpOptions: { baseUrl: "http://localhost:8080" },
     });
     ```
 
 === "curl"
 
     ```bash
-    curl -s "http://localhost:8080/v1beta/models/gemini-shop:generateContent" \
+    curl -s "http://localhost:8080/v1/models/gemini-shop:generateContent" \
       -d '{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}'
     ```
 
-!!! warning "Set the API version"
-    MockAgents serves `v1beta` only. Recent releases of the Google Gen AI SDK call
-    `v1` unless told otherwise, which gives `404 page not found`. Set the version
-    to `v1beta` as shown above.
+The base URL is the server root. The SDK adds the API version itself: `/v1` from
+release 3.0, `/v1beta` before it. Both give the same answers.
+
+!!! note "MockAgents 0.5.0 and older"
+    These serve `/v1beta` only, so version 3 of the Google Gen AI SDK gets `404 page
+    not found`. Upgrade, or set `GOOGLE_GENAI_API_VERSION=v1beta`.
 
 ## Example
 
@@ -88,7 +89,7 @@ from google import genai
 
 client = genai.Client(
     api_key="mock",
-    http_options={"base_url": "http://localhost:8080", "api_version": "v1beta"},
+    http_options={"base_url": "http://localhost:8080"},
 )
 model = "gemini-shop"
 
@@ -118,12 +119,13 @@ assert client.models.count_tokens(model=model, contents="hello there").total_tok
 
 | Topic | Behaviour |
 |---|---|
-| Model name | Taken from the URL: `/v1beta/models/{model}:generateContent` |
+| Model name | Taken from the URL: `/v1/models/{model}:generateContent`, or the same under `/v1beta` |
 | Finish reasons | `stop` → `STOP`, `length` → `MAX_TOKENS`, `content_filter` or a refusal → `SAFETY` |
 | Tool use | `toolConfig.functionCallingConfig.mode: NONE` removes function calls. `ANY` is enforced only with [strict tools](../strict-tools.md) |
 | Tool results | Matched like a user message. See [Tool calling](../tool-calling.md#close-the-loop) |
 | Images | `inlineData` or `fileData` with an `image/*` type makes `has_image` match |
 | Streaming | With `?alt=sse`, which the SDK uses, [pacing and stream faults](../streaming.md) apply. Without it the server returns a JSON array at once |
+| Browser apps | `@google/genai` works from a web page whose origin [`--cors-origins`](../cli-reference.md) allows |
 
 ## Not supported
 

@@ -26,7 +26,7 @@ Change the base URL and keep the rest of your code.
 | OpenAI SDK | `http://localhost:8080/v1` | [OpenAI](../guides/providers/openai.md) |
 | Azure OpenAI SDK | `http://localhost:8080` (as `azure_endpoint`) | [Azure OpenAI](../guides/providers/azure-openai.md) |
 | Anthropic SDK | `http://localhost:8080` | [Anthropic](../guides/providers/anthropic.md) |
-| Google Gen AI SDK | `http://localhost:8080`, with API version `v1beta` | [Gemini](../guides/providers/gemini.md) |
+| Google Gen AI SDK | `http://localhost:8080` | [Gemini](../guides/providers/gemini.md) |
 | AWS SDK (Bedrock Runtime) | `http://localhost:8080` (as `endpoint_url`) | [Amazon Bedrock](../guides/providers/bedrock.md) |
 | Ollama client | `http://localhost:8080` (as `host`) | [Ollama](../guides/providers/ollama.md) |
 | OpenAI Realtime (WebSocket) | `ws://localhost:8080/v1/realtime` | [Realtime API](../guides/realtime.md) |

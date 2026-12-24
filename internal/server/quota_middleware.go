@@ -13,15 +13,15 @@ import (
 
 // isLLMProviderPath reports whether a request path is a model-provider LLM
 // endpoint: OpenAI (/v1/chat/completions, /v1/responses, /v1/embeddings),
-// Anthropic (/v1/messages), Gemini (/v1beta/models/{model}:generateContent and
-// :streamGenerateContent), Ollama /api/chat, Bedrock Converse/ConverseStream,
+// Anthropic (/v1/messages), Gemini ({/v1,/v1beta}/models/{model}:generateContent
+// and :streamGenerateContent), Ollama /api/chat, Bedrock Converse/ConverseStream,
 // or the Azure OpenAI surface (the
 // /openai/deployments/{id}/{chat/completions,embeddings} classic paths and the
 // /openai/v1/... unified paths). It is the single source of truth for "this is
 // quota-able/billable LLM traffic", shared by the quota and interaction-logging
 // middleware so the two can never disagree about which routes count. The Gemini
-// match is the two generate methods only — not any /v1beta/models/... method
-// (e.g. a future :countTokens is excluded).
+// match is the two generate methods only: :countTokens is free on the real API,
+// and /v1/models is also OpenAI's model listing.
 func isLLMProviderPath(path string) bool {
 	switch path {
 	case "/v1/chat/completions", "/v1/responses", "/v1/embeddings", "/v1/messages", "/api/chat":
@@ -37,7 +37,7 @@ func isLLMProviderPath(path string) bool {
 		id, action := model[:cut], model[cut+1:]
 		return id != "" && (action == "converse" || action == "converse-stream")
 	}
-	if strings.HasPrefix(path, "/v1beta/models/") {
+	if strings.HasPrefix(path, "/v1/models/") || strings.HasPrefix(path, "/v1beta/models/") {
 		return strings.HasSuffix(path, ":generateContent") ||
 			strings.HasSuffix(path, ":streamGenerateContent")
 	}

@@ -114,6 +114,7 @@ Generated from adapter route literals and main/MCP/A2A mounting calls, including
 | `POST /v1/messages/batches` | `provider` | `h.HandleCreate` | [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthropic_batches.go) |
 | `POST /v1/messages/batches/{id}/cancel` | `provider` | `h.HandleCancel` | [internal/adapter/anthropic_batches.go](../../../internal/adapter/anthropic_batches.go) |
 | `POST /v1/messages/count_tokens` | `provider` | `h.HandleCountTokens` | [internal/adapter/anthropic.go](../../../internal/adapter/anthropic.go) |
+| `POST /v1/models/{modelmethod}` | `provider` | `h.HandleGenerate` | [internal/adapter/gemini.go](../../../internal/adapter/gemini.go) |
 | `POST /v1/moderations` | `provider` | `h.HandleModerations` | [internal/adapter/moderations.go](../../../internal/adapter/moderations.go) |
 | `POST /v1/realtime/client_secrets` | `provider` | `h.HandleClientSecret` | [internal/adapter/realtime.go](../../../internal/adapter/realtime.go) |
 | `POST /v1/realtime/sessions` | `provider` | `h.HandleLegacySession` | [internal/adapter/realtime.go](../../../internal/adapter/realtime.go) |

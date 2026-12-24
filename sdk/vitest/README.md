@@ -65,9 +65,6 @@ through the returned handle: `mock.url`, `mock.server`, `mock.client`.
 
 These variables do not redirect every client:
 
-- **`@google/genai` 3.x** reads the base URL but calls `/v1`, and MockAgents serves
-  Gemini under `/v1beta` only, so requests fail with 404. Add the version:
-  `setupMockAgents({ env: { GOOGLE_GENAI_API_VERSION: "v1beta" } })`.
 - **The Vercel AI SDK's Google provider** has no base-URL variable. Use
   ``createGoogleGenerativeAI({ baseURL: `${mock.url}/v1beta`, apiKey: "mock" })``.
 - **The Vercel AI SDK's Anthropic provider** reads `ANTHROPIC_BASE_URL` but expects

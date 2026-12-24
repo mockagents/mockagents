@@ -50,15 +50,10 @@ name reaches it. With several, the name you send must match an agent's
     from google import genai
     client = genai.Client(
         api_key="mock",
-        http_options={"base_url": "http://localhost:8080", "api_version": "v1beta"},
+        http_options={"base_url": "http://localhost:8080"},  # no /v1 or /v1beta
     )
-    # or set GOOGLE_GEMINI_BASE_URL=http://localhost:8080 and
-    # GOOGLE_GENAI_API_VERSION=v1beta, then construct genai.Client()
+    # or set GOOGLE_GEMINI_BASE_URL=http://localhost:8080 and construct genai.Client()
     ```
-
-    !!! warning "`api_version` is required with google-genai 3.x"
-        MockAgents serves Gemini under `/v1beta` only. `google-genai` 3.x calls
-        `/v1` by default, so a base URL alone gives `404 page not found`.
 
     > The **legacy** `google-generativeai` SDK has no base-URL env var — use
     > `genai.configure(client_options={"api_endpoint": "localhost:8080"})`.
@@ -69,7 +64,7 @@ name reaches it. With several, the name you send must match an agent's
     import { GoogleGenAI } from "@google/genai";
     const client = new GoogleGenAI({
       apiKey: "mock",
-      httpOptions: { baseUrl: "http://localhost:8080", apiVersion: "v1beta" },
+      httpOptions: { baseUrl: "http://localhost:8080" },
     });
     ```
 

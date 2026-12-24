@@ -59,9 +59,7 @@ The session fixture also accepts `--mockagents-agents-dir` and
 reports the error.
 
 The `mockagents` fixture redirects provider SDKs through environment variables, so
-create clients inside your functions rather than at import time. `google-genai` 3.x
-also needs `GOOGLE_GENAI_API_VERSION=v1beta`, because MockAgents serves Gemini under
-`/v1beta` only.
+create clients inside your functions rather than at import time.
 
 See the [Python SDK guide](https://github.com/mockagents/mockagents/blob/main/site/docs/sdk/python-sdk.md)
 for the full API, and the
