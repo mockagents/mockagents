@@ -53,7 +53,7 @@ Checks for an agent or pipeline. Guide: [Test suites](../guides/test-suites.md).
 | `cases[].steps[].content` * | string | Message to send |
 | `cases[].steps[].role` | string | Only `user` steps are sent. Default `user` |
 | `cases[].assertions[].type` * | string | One of the [assertion types](../guides/test-suites.md#assertions) |
-| `cases[].assertions[]` other fields | | `value`, `tool`, `arguments`, `max_ms`, `count`, `sequence`, `node_id`, depending on the type |
+| `cases[].assertions[]` other fields | | `value`, `tool`, `arguments`, `max_ms`, `count`, `sequence`, `node_id`. Each type accepts only the [fields it uses](../guides/test-suites.md#assertions); any other is an error |
 
 ## MCPServer
 

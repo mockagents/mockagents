@@ -73,7 +73,7 @@ type TestStep struct {
 }
 
 // TestAssertion is a declarative check against the test case result.
-// The Type field selects which other fields are meaningful.
+// The Type field selects which other fields may be set; any other is an error.
 type TestAssertion struct {
 	Type  string         `yaml:"type" json:"type"`
 	Tool  string         `yaml:"tool,omitempty" json:"tool,omitempty"`

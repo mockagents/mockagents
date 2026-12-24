@@ -200,8 +200,9 @@ mockagents validate [file|directory...] [flags]
 
 Validation is strict: an unknown or misspelled key is an error that names the
 line and suggests the closest known field, and a file may hold only one YAML
-document (a second `---` document is an error). Duplicate names are reported for
-every kind, not just agents.
+document (a second `---` document is an error). A test-suite assertion may set only
+the [fields its type uses](test-suites.md#assertions). Duplicate names are reported
+for every kind, not just agents.
 
 `--format json` writes exactly one JSON document to stdout and nothing else:
 
