@@ -12,9 +12,12 @@ validators remain authoritative for those rules.
 `go run ./tools/handoffcatalog -check` compares source mounts with OpenAPI methods
 and the **exact** entries in [api-exclusions.json](api-exclusions.json). It rejects
 new unmapped mounts, stale exclusions, duplicate operation IDs, and spec-only
-routes. Excluded operations are supported by the application; exclusion means
-that this OpenAPI document is not their complete wire specification. They are
-never represented by an empty success schema to inflate coverage.
+routes. It also rejects a committed catalog in
+[handoff/reference/](handoff/reference/routes.md) that differs from the generated
+output; the command without `-check` regenerates them. Excluded operations are
+supported by the application; exclusion means that this OpenAPI document is not
+their complete wire specification. They are never represented by an empty success
+schema to inflate coverage.
 
 | Excluded profile | Contract and executable evidence |
 | --- | --- |
