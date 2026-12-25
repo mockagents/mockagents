@@ -6,6 +6,10 @@ model replies are synthetic. You can run the exercises without a provider accoun
 
 [Browse the workshop on GitHub](https://github.com/mockagents/mockagents/tree/main/demo/workshop)
 
+Want to change a rule or try another protocol? The [hands-on labs](labs/index.md)
+use a separate practice server. Continue from [Invoice desk](labs/batch.md),
+[Stock dispatch](labs/tools.md) or [Incident desk](labs/pipelines.md).
+
 ## Start the workshop
 
 Install Git, Python 3.10 or later, Node.js 24 or later, and the Go toolchain selected

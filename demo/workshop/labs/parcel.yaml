@@ -1,0 +1,20 @@
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: parcel-desk
+spec:
+  protocol: openai-chat-completions
+  model: parcel
+  behavior:
+    scenarios:
+      - name: tracking
+        match: { content_regex: 'track (?P<ref>PK-[0-9]+)' }
+        response:
+          content: 'Parcel {{ .Match.ref }} is in transit.'
+      - name: returning
+        match: { content_contains: "again", turn_number: 2 }
+        response:
+          content: "Welcome back."
+      - name: default
+        response:
+          content: "Send a tracking number."

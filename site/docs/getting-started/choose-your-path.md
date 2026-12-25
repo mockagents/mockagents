@@ -8,6 +8,7 @@ matches what you are doing and start there.
 
 | Goal | Start here | Then |
 |---|---|---|
+| Practice a specific feature and check the result | [Hands-on labs](labs/index.md) | [First request](labs/setup.md) |
 | Run sample applications locally | [Developer workshop](workshop.md) | [Examples and demos](../guides/examples-and-demos.md) |
 | Try it once and see a response | [Quickstart](quickstart.md) | [Core concepts](core-concepts.md) |
 | Understand how a request picks a response | [Core concepts](core-concepts.md) | [YAML schema](../guides/yaml-schema.md) |
