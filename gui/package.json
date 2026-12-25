@@ -39,6 +39,9 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
+    "eslint-config-next": {
+      "typescript": "$typescript"
+    },
     "postcss": "^8.5.28",
     "sharp": "^0.35.5",
     "source-map-js": "^1.2.2"
