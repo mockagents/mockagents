@@ -17,6 +17,9 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 ### Added
 
+- [Hands-on getting started guides](site/docs/getting-started/labs/index.md) with
+  isolated practice fixtures and local checks for model APIs, agent protocols,
+  retrieval, failure handling, CI and running a team server.
 - [Developer workshop](demo/workshop/README.md) with 12 exercises, independent Python,
   TypeScript and Go apps, a persistent local MockAgents server, a live dashboard,
   optional interaction log retention and offline classroom staging.

@@ -40,6 +40,37 @@ nav:
     - Docker: getting-started/docker.md
     - Continuous Integration: getting-started/ci.md
     - Team Server: getting-started/team-server.md
+  - Hands-on Labs:
+    - Practice Map: getting-started/labs/index.md
+    - First requests:
+      - First request: getting-started/labs/setup.md
+      - Write a Scenario: getting-started/labs/authoring.md
+      - Provider APIs: getting-started/labs/providers.md
+      - Sessions and conversations: getting-started/labs/state.md
+      - JSON, images and refusals: getting-started/labs/structured.md
+      - Python, TypeScript and Go: getting-started/labs/clients.md
+    - Application workflows:
+      - Files and batches: getting-started/labs/batch.md
+      - Tool calls and validation: getting-started/labs/tools.md
+      - Pipelines and routing: getting-started/labs/pipelines.md
+      - Streaming: getting-started/labs/streaming.md
+      - Faults and retries: getting-started/labs/faults.md
+      - Realtime WebSockets: getting-started/labs/realtime.md
+    - Retrieval and agent protocols:
+      - Embeddings and vector stores: getting-started/labs/retrieval.md
+      - Search and guardrails: getting-started/labs/search.md
+      - MCP tools and discovery: getting-started/labs/mcp.md
+      - A2A tasks: getting-started/labs/a2a.md
+    - Testing and CI:
+      - Test suites and CI: getting-started/labs/testing.md
+      - Contracts and drift: getting-started/labs/contracts.md
+      - Record and replay: getting-started/labs/replay.md
+      - Latency and load: getting-started/labs/load.md
+    - Running a server:
+      - Reload, logs and metrics: getting-started/labs/operations.md
+      - Web console: getting-started/labs/console.md
+      - Team access and budgets: getting-started/labs/teams.md
+      - Restart and deployment: getting-started/labs/deployment.md
   - Providers:
     - Overview: guides/providers/index.md
     - OpenAI: guides/providers/openai.md

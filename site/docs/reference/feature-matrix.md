@@ -2,6 +2,9 @@
 
 What MockAgents supports, and what it does not. ✅ supported · *partly* · – not supported
 
+Try the [hands-on labs](../getting-started/labs/index.md) to see these features in action.
+Start by [comparing the same request across providers](../getting-started/labs/providers.md).
+
 ## Model APIs
 
 | Feature | OpenAI Chat | OpenAI Responses | Anthropic | Gemini | Bedrock Converse | Ollama chat |

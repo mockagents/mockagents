@@ -397,6 +397,10 @@ the real MockAgents interaction log alongside the client decisions.
 [Follow a request](demo/workshop/HOW_MOCKAGENTS_WORKS.md) or
 [explore the training plan](docs/design/sample-application-roadmap.md).
 
+Explore the [hands-on guides](site/docs/getting-started/labs/index.md) for provider APIs,
+agent protocols, retrieval, testing and deployment. Start with a
+[parcel lookup](site/docs/getting-started/labs/setup.md) and verify the matching rule.
+
 ## The Agent Playground: every feature in one app
 
 [`demo/agent-playground/`](demo/agent-playground) is a multi-agent application

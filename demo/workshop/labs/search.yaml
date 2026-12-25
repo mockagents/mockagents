@@ -1,0 +1,22 @@
+apiVersion: mockagents/v1
+kind: SearchService
+metadata:
+  name: library
+spec:
+  provider: tavily
+  scenarios:
+    - name: refunds
+      match: { query_contains: "refund" }
+      response:
+        results:
+          - title: Shipping
+            url: https://example.test/shipping
+            content: "Standard delivery takes two days."
+            score: 0.9
+          - title: Returns
+            url: https://example.test/refund-policy
+            content: "Refund policy allows 30 days."
+            score: 0.8
+    - name: empty
+      match: { default: true }
+      response: { results: [] }
