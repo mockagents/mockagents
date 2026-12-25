@@ -2,6 +2,8 @@
 
 **[How the workshop uses MockAgents](HOW_MOCKAGENTS_WORKS.md)** walks through a real tool call, maps all 12 exercises to platform behavior and shows how to inspect the server's own interaction logs. You can also expand **How does the workshop use MockAgents?** above the application cards.
 
+From a source checkout, continue with the [hands-on labs](../../site/docs/getting-started/labs/index.md) to try each feature on a separate server. The [first request](../../site/docs/getting-started/labs/setup.md) walks through setup, a matching rule and a fallback. The staged classroom copy contains only the workshop.
+
 Start with a working application, predict a failure, run it and inspect what crossed the wire. The UI and the CLI use the same three clients. The browser shares one local MockAgents server across all 12 exercises. **Live server** shows the running agents, matched scenarios, pipeline routes, injected faults and token counts. CLI checks use a fresh process per exercise. No provider accounts, API keys, telemetry services, Docker, pip packages or npm installs are needed for the exercises.
 
 | Application | User decision | Learn | Open the project |

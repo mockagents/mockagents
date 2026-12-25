@@ -76,3 +76,7 @@ node_modules/
 !.env.example
 .DS_Store
 Thumbs.db
+
+# Private copies and local data for the getting-started guides.
+/.mockagents-lab/
+/.mockagents-lab-backup-*/

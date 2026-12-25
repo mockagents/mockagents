@@ -18,4 +18,6 @@ sdk/python/.pytest_cache/
 **/__pycache__
 **/*.pyc
 .mockagents.db
+.mockagents-lab
+.mockagents-lab-backup-*
 coverage.out
