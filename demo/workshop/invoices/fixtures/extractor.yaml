@@ -1,0 +1,27 @@
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: invoice-reader
+spec:
+  model: workshop-invoices
+  protocol: openai-chat-completions
+  behavior:
+    scenarios:
+      - name: restricted
+        match: { content_contains: "INV-104" }
+        response:
+          refusal: "Remove the personal bank details before resubmitting."
+      - name: extra-zero
+        match: { content_contains: "INV-103" }
+        response:
+          content: '{"invoice":"INV-103","cents":42000}'
+      - name: stationery
+        match: { content_contains: "INV-102" }
+        response:
+          content: '{"invoice":"INV-102","cents":2850}'
+      - name: shipping
+        match: { content_contains: "INV-101" }
+        response:
+          content: '{"invoice":"INV-101","cents":6400}'
+      - name: unknown
+        response: { refusal: "Unknown invoice format." }

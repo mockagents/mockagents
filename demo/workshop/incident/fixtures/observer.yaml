@@ -1,0 +1,11 @@
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: incident-observer
+spec:
+  protocol: openai-chat-completions
+  model: workshop-observer
+  behavior:
+    scenarios:
+      - name: default
+        response: { content: "Elevated latency. Continue monitoring." }

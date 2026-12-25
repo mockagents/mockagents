@@ -388,6 +388,15 @@ The demo retrieves through [VectorMock](site/docs/guides/vector-mock.md), using
 the shared-store Qdrant profile and a declarative `VectorCollection`; Pinecone
 and Chroma profiles expose the same store. CI runs it on every push.
 
+## Developer workshop
+
+Try [12 guided exercises](demo/workshop/README.md) with three standalone clients.
+Use Python to reconcile a batch of invoices, TypeScript to validate tool calls,
+and Go to route alerts and recover from failures. The **Live server** view shows
+the real MockAgents interaction log alongside the client decisions.
+[Follow a request](demo/workshop/HOW_MOCKAGENTS_WORKS.md) or
+[explore the training plan](docs/design/sample-application-roadmap.md).
+
 ## The Agent Playground: every feature in one app
 
 [`demo/agent-playground/`](demo/agent-playground) is a multi-agent application

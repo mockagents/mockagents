@@ -1,0 +1,13 @@
+apiVersion: mockagents/v1
+kind: Pipeline
+metadata:
+  name: incident-routing
+spec:
+  topology: graph
+  agents:
+    - { id: triage, ref: incident-router }
+    - { id: lead, ref: incident-responder }
+    - { id: monitor, ref: incident-observer }
+  edges:
+    - { from: triage, to: lead, when_contains: PAGE }
+    - { from: triage, to: monitor, when_contains: WATCH }

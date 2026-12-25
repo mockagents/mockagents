@@ -1,0 +1,11 @@
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: incident-responder
+spec:
+  protocol: openai-chat-completions
+  model: workshop-responder
+  behavior:
+    scenarios:
+      - name: default
+        response: { content: "Checkout is unavailable. Assign an incident lead." }

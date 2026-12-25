@@ -1,0 +1,152 @@
+[
+  {
+    "id": "invoices",
+    "name": "Invoice desk",
+    "language": "Python",
+    "topic": "Files, batches & structured output",
+    "intro": "Upload two extraction requests as JSONL, collect each result and compare the amounts with the purchase ledger.",
+    "steps": [
+      "Upload",
+      "Extract",
+      "Reconcile"
+    ],
+    "cases": [
+      {
+        "id": "clean",
+        "title": "Two matching invoices",
+        "expected": "matched",
+        "fixture": "extractor",
+        "prompt": "The shipping and stationery invoices total $92.50. Can you match both records if the result lines arrive out of order?",
+        "inspect": "Find both custom_id fields and compare the amounts in cents with the ledger.",
+        "practice": "Reverse the rows before reconcile(). The decision should stay the same."
+      },
+      {
+        "id": "mismatch",
+        "title": "An extra zero",
+        "expected": "mismatch",
+        "fixture": "extractor",
+        "prompt": "The ledger lists $42 for INV-103. The extractor returns a valid JSON object with a different amount. Will the batch report an error?",
+        "inspect": "Find the extra zero in the output. The application should hold INV-103 even when the batch succeeds.",
+        "practice": "Change 42000 to 4200 in a copy of the fixture. Predict which assertion will fail."
+      },
+      {
+        "id": "refusal",
+        "title": "A restricted document",
+        "expected": "refused",
+        "fixture": "extractor",
+        "prompt": "INV-104 includes simulated bank details. How should a refusal be handled when no amount is returned?",
+        "inspect": "Inspect message.refusal. The application should hold the document before parsing content.",
+        "practice": "Compare the refusal with a malformed request. Which file contains each result?"
+      },
+      {
+        "id": "partial",
+        "title": "A failed batch line",
+        "expected": "invalid-request",
+        "fixture": "extractor",
+        "prompt": "One request targets the wrong endpoint. Can you recover the good invoice without losing the failed one?",
+        "inspect": "Check request_counts and the error file. Each invoice ID must appear exactly once.",
+        "practice": "Fix the second URL in app.py, then rerun the client and compare the counts."
+      }
+    ]
+  },
+  {
+    "id": "dispatch",
+    "name": "Stock dispatch",
+    "language": "TypeScript",
+    "topic": "Tool calls, strict IDs & validation",
+    "intro": "Check a three-unit pick request against local inventory and validate the assistant’s recommendation.",
+    "steps": [
+      "Request",
+      "Look up",
+      "Confirm"
+    ],
+    "cases": [
+      {
+        "id": "available",
+        "title": "Pick from stock",
+        "expected": "pick",
+        "fixture": "stock",
+        "prompt": "A store needs three PACK-7 units. The warehouse lists eight. Which tool should the assistant call?",
+        "inspect": "Match the assistant’s tool call ID to the result ID and verify the recommendation against inventory.",
+        "practice": "Set PACK-7 stock to two in a copy of the client. Does it still accept the scripted pick?"
+      },
+      {
+        "id": "empty",
+        "title": "An empty bin",
+        "expected": "backorder",
+        "fixture": "stock",
+        "prompt": "PACK-9 is out of stock. Should an empty result trigger an error, a retry or a backorder?",
+        "inspect": "Check the quantity returned by the tool and compare it with the second assistant message.",
+        "practice": "Change the backorder reply to a pick instruction. Check that the client stops."
+      },
+      {
+        "id": "malformed",
+        "title": "Broken tool arguments",
+        "expected": "blocked",
+        "fixture": "stock",
+        "prompt": "A damaged label produces an incomplete JSON argument. How many inventory lookups should be allowed?",
+        "inspect": "Expand the first reply and find the incomplete string. Verify that the lookup count stays at zero.",
+        "practice": "Replace raw_arguments with valid arguments in a fixture copy and trace the second turn."
+      },
+      {
+        "id": "orphan",
+        "title": "A mismatched ID",
+        "expected": "rejected",
+        "fixture": "stock",
+        "prompt": "The tool returns the correct quantity under the wrong call ID. Will the strict server accept it?",
+        "inspect": "Compare the two IDs and inspect the 400 response. No pick ticket should be created.",
+        "practice": "Restore the original ID in app.mts. Compare the result with Pick from stock."
+      }
+    ]
+  },
+  {
+    "id": "incident",
+    "name": "Incident desk",
+    "language": "Go",
+    "topic": "Graph routing, retries & streaming",
+    "intro": "Route a service alert to one specialist and check the entire stream before sharing a status update.",
+    "steps": [
+      "Triage",
+      "Route",
+      "Stream"
+    ],
+    "cases": [
+      {
+        "id": "outage",
+        "title": "Checkout outage",
+        "expected": "lead",
+        "fixture": "pipeline",
+        "prompt": "Checkout is unavailable. Which specialist should own the incident, and what proves the bulletin is complete?",
+        "inspect": "Look for triage → lead, a stop reason and the final [DONE] marker.",
+        "practice": "Change the PAGE predicate in a fixture copy. The node sequence test should fail."
+      },
+      {
+        "id": "latency",
+        "title": "Elevated latency",
+        "expected": "monitor",
+        "fixture": "pipeline",
+        "prompt": "The service is slow but still responding. Should both specialists receive the alert?",
+        "inspect": "Find the WATCH branch and confirm that the lead did not run.",
+        "practice": "Compare both routes. Which response controls the choice of edge?"
+      },
+      {
+        "id": "retry",
+        "title": "Recover from overload",
+        "expected": "lead",
+        "fixture": "degraded",
+        "prompt": "The writer returns 503 twice. Can a three-attempt budget recover without rerunning the pipeline?",
+        "inspect": "Count one routing event, two 503 responses and a successful third attempt.",
+        "practice": "Increase fail_first to three in a copy. Confirm that the retry budget is enforced."
+      },
+      {
+        "id": "cut",
+        "title": "An interrupted bulletin",
+        "expected": "withheld",
+        "fixture": "interrupted",
+        "prompt": "An HTTP 200 stream ends after three chunks. Is the draft safe to share?",
+        "inspect": "Check for a missing finish reason and [DONE]. The application should withhold the partial text.",
+        "practice": "Remove truncate_after_chunks in a copy. Check how the completion signals change."
+      }
+    ]
+  }
+]

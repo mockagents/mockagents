@@ -1,0 +1,20 @@
+apiVersion: mockagents/v1
+kind: TestSuite
+metadata:
+  name: invoice-contract
+spec:
+  target: { agent: invoice-reader }
+  cases:
+    - name: shipping-total
+      steps: [{ role: user, content: "Extract INV-101" }]
+      assertions:
+        - { type: scenario_matched, value: shipping }
+        - { type: response_contains, value: '"cents":6400' }
+    - name: planted-overstatement
+      steps: [{ role: user, content: "Extract INV-103" }]
+      assertions:
+        - { type: response_contains, value: '"cents":42000' }
+    - name: restricted-document
+      steps: [{ role: user, content: "Extract INV-104" }]
+      assertions:
+        - { type: refusal, value: "Remove" }

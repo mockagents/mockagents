@@ -62,6 +62,7 @@ print(reply.choices[0].message.content)
 | Try it in five minutes | [Quickstart](getting-started/quickstart.md) |
 | Learn by building a mock step by step | [Your first agent](getting-started/first-agent.md) |
 | Understand how it works | [Core concepts](getting-started/core-concepts.md) |
+| Practice with 12 guided exercises and a live server | [Developer workshop](getting-started/workshop.md) |
 | Find the right setup for your stack | [Choose your path](getting-started/choose-your-path.md) |
 
 ## What you can do

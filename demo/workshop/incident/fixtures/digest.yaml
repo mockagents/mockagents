@@ -1,0 +1,15 @@
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: incident-digest
+spec:
+  protocol: openai-chat-completions
+  model: workshop-digest
+  behavior:
+    scenarios:
+      - name: default
+        response: { content: "Latency is elevated. The team is monitoring the service." }
+    streaming:
+      enabled: true
+      chunk_size: 5
+      chunk_delay_ms: 8

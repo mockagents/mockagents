@@ -958,6 +958,55 @@ Source: [demo/agent-playground/internal/workflows/support_triage.go](../../../de
 | `Urgency` | `string` | `urgency` | `` |  |
 | `Reason` | `string` | `reason,omitempty` | `` |  |
 
+## demo/workshop/incident.event
+
+Source: [demo/workshop/incident/main.go](../../../demo/workshop/incident/main.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Title` | `string` | `title` | `` |  |
+| `Detail` | `string` | `detail` | `` |  |
+| `Data` | `any` | `data` | `` |  |
+
+## demo/workshop/incident.report
+
+Source: [demo/workshop/incident/main.go](../../../demo/workshop/incident/main.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Decision` | `string` | `decision` | `` |  |
+| `Summary` | `string` | `summary` | `` |  |
+| `Events` | `[]event` | `events` | `` |  |
+
+## demo/workshop/incident.route
+
+Source: [demo/workshop/incident/main.go](../../../demo/workshop/incident/main.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Nodes` | `[]struct { ID string `json:"node_id"` Response struct { Content string `json:"content"` } `json:"response"` }` | `nodes` | `` |  |
+
+## demo/workshop/incident.usage
+
+Source: [demo/workshop/incident/main.go](../../../demo/workshop/incident/main.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Prompt` | `int` | `prompt_tokens` | `` |  |
+| `Completion` | `int` | `completion_tokens` | `` |  |
+
+## demo/workshop/incident.stream
+
+Source: [demo/workshop/incident/main.go](../../../demo/workshop/incident/main.go).
+
+| Go field | Go type | JSON tag | YAML tag | Source field note |
+| --- | --- | --- | --- | --- |
+| `Text` | `string` | `text` | `` |  |
+| `Chunks` | `int` | `chunks` | `` |  |
+| `Finish` | `string` | `finish_reason` | `` |  |
+| `Done` | `bool` | `done` | `` |  |
+| `Usage` | `*usage` | `usage,omitempty` | `` |  |
+
 ## internal/a2a.rpcRequest
 
 Source: [internal/a2a/server.go](../../../internal/a2a/server.go).

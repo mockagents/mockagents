@@ -1,0 +1,21 @@
+apiVersion: mockagents/v1
+kind: TestSuite
+metadata:
+  name: stock-contract
+spec:
+  target: { agent: stock-desk }
+  cases:
+    - name: check-existing
+      steps: [{ role: user, content: "Need 3 PACK-7" }]
+      assertions:
+        - { type: tool_call, tool: check_stock, arguments: { sku: PACK-7 } }
+        - { type: tool_call_count, count: 1 }
+    - name: check-sold-out
+      steps: [{ role: user, content: "Need 3 PACK-9" }]
+      assertions:
+        - { type: tool_call, tool: check_stock, arguments: { sku: PACK-9 } }
+    - name: ask-for-sku
+      steps: [{ role: user, content: "Need 3 units" }]
+      assertions:
+        - { type: no_tool_call }
+        - { type: response_contains, value: "Which SKU?" }

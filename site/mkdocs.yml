@@ -32,6 +32,7 @@ nav:
   - Home: index.md
   - Getting Started:
     - Choose Your Path: getting-started/choose-your-path.md
+    - Developer Workshop: getting-started/workshop.md
     - Quickstart: getting-started/quickstart.md
     - Installation: getting-started/installation.md
     - Your First Agent: getting-started/first-agent.md

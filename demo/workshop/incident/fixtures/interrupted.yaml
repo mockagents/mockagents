@@ -1,0 +1,17 @@
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: incident-interrupted
+spec:
+  protocol: openai-chat-completions
+  model: workshop-interrupted
+  behavior:
+    scenarios:
+      - name: default
+        response: { content: "Checkout is unavailable. An incident lead is investigating." }
+    streaming:
+      enabled: true
+      # Split into single words so this bulletin is longer than the cutoff.
+      chunk_size: 1
+      chunk_delay_ms: 8
+      truncate_after_chunks: 3
