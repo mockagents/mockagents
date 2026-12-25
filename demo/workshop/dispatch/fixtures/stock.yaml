@@ -1,0 +1,50 @@
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: stock-desk
+spec:
+  model: workshop-stock
+  protocol: openai-chat-completions
+  tools:
+    - name: check_stock
+      description: Read a local stock count by SKU.
+      parameters:
+        type: object
+        additionalProperties: false
+        required: [sku]
+        properties:
+          sku: { type: string }
+      responses:
+        - match: { sku: "PACK-7" }
+          response: { units: 8 }
+        - default: true
+          response: { units: 0 }
+  behavior:
+    strict_tools: { level: strict }
+    scenarios:
+      - name: broken-json
+        match: { content_contains: "damaged", turn_number: 1 }
+        response:
+          tool_calls:
+            - name: check_stock
+              raw_arguments: '{"sku":'
+      - name: empty-bin
+        match: { content_contains: "PACK-9", turn_number: 1 }
+        response:
+          tool_calls:
+            - name: check_stock
+              arguments: { sku: "PACK-9" }
+      - name: check
+        match: { content_contains: "PACK-7", turn_number: 1 }
+        response:
+          tool_calls:
+            - name: check_stock
+              arguments: { sku: "PACK-7" }
+      - name: backorder
+        match: { content_contains: "PACK-9", turn_number: 2 }
+        response: { content: "Backorder PACK-9." }
+      - name: confirm
+        match: { content_contains: "PACK-7", turn_number: 2 }
+        response: { content: "Pick PACK-7." }
+      - name: clarify
+        response: { content: "Which SKU?" }

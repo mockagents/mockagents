@@ -1,0 +1,17 @@
+apiVersion: mockagents/v1
+kind: TestSuite
+metadata:
+  name: route-contract
+spec:
+  target: { pipeline: incident-routing }
+  cases:
+    - name: page-lead
+      steps: [{ role: user, content: "Checkout outage" }]
+      assertions:
+        - { type: node_sequence, sequence: [triage, lead] }
+        - { type: response_contains, node_id: lead, value: "unavailable" }
+    - name: watch-latency
+      steps: [{ role: user, content: "Slow responses" }]
+      assertions:
+        - { type: node_sequence, sequence: [triage, monitor] }
+        - { type: response_contains, node_id: monitor, value: "latency" }

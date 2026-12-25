@@ -17,6 +17,10 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 ### Added
 
+- [Developer workshop](demo/workshop/README.md) with 12 exercises, independent Python,
+  TypeScript and Go apps, a persistent local MockAgents server, a live dashboard,
+  optional interaction log retention and offline classroom staging.
+
 - `mockagents start` works without any setup: when no `--agents-dir` (or
   `MOCKAGENTS_AGENTS_DIR`) is given and `./agents` does not exist, it serves one
   built-in example agent and logs a warning. A directory that is named, or that

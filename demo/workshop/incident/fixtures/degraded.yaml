@@ -1,0 +1,17 @@
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: incident-degraded
+spec:
+  protocol: openai-chat-completions
+  model: workshop-degraded
+  behavior:
+    chaos:
+      errors: { fail_first: 2, status_code: 503, message: "Writer busy" }
+    scenarios:
+      - name: default
+        response: { content: "Checkout is unavailable. An incident lead is investigating." }
+    streaming:
+      enabled: true
+      chunk_size: 5
+      chunk_delay_ms: 8

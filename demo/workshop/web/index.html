@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Developer workshop · MockAgents</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/workshop.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="invoices" viewBox="0 0 100 88">
+        <path class="shade" d="M10 30 54 9l33 14v48L42 86 10 70Z"/>
+        <g class="ink">
+          <path fill="white" d="M15 25 61 8l13 6v49L28 81l-13-6Z"/>
+          <path fill="currentColor" d="M15 25l13 6v50l-13-6Z"/>
+          <path fill="white" d="M28 31 74 14v49L28 81Z"/>
+          <path d="M36 38 65 27M36 46l18-7M36 55l28-11M36 62l12-5"/>
+          <path fill="currentColor" d="M54 64c0-10 8-20 18-20s16 7 16 16-9 19-18 19-16-6-16-15Z"/>
+          <path stroke="white" stroke-width="3.4" d="m64 62 5 5 10-13"/>
+        </g>
+      </symbol>
+      <symbol id="dispatch" viewBox="0 0 100 88">
+        <path class="shade" d="M4 60 48 39l47 19-42 27Z"/>
+        <g class="ink">
+          <path fill="white" d="m14 26 37-17 36 16v37L50 80 14 62Z"/>
+          <path fill="currentColor" d="M14 26 50 43v37L14 62Z"/>
+          <path d="m50 43 37-18"/>
+          <path fill="white" d="m28 19 9-4 36 17v15l-9 4V36Z"/>
+          <path stroke="white" stroke-width="3" d="m23 51 15 7m-15-1 8 4"/>
+        </g>
+      </symbol>
+      <symbol id="incident" viewBox="0 0 100 88">
+        <path class="shade" d="M6 66 47 47l47 16-47 23Z"/>
+        <g class="ink">
+          <path fill="white" d="M48 54v14l-16 7 12 5 31-12-11-5-5 2V52Z"/>
+          <path fill="currentColor" d="M9 27 77 4l11 5v43L20 76 9 70Z"/>
+          <path fill="white" d="M20 32 88 9v43L20 76Z"/>
+          <path d="m9 27 11 5m0 35 68-23"/>
+          <path stroke="currentColor" stroke-width="3.5" d="m27 50 11-4 5-11 9 19 7-25 6 9 15-6"/>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+  <header><div class="wrap bar">
+    <div class="brand">
+      <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5143d6"/>
+        <path d="M8 24V12l10 8 10-8v12M8 12l10-5 10 5" stroke="white" fill="none" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      MockAgents
+    </div>
+    <nav class="views" aria-label="Workshop views">
+      <button id="learn" aria-pressed="true">Exercises</button>
+      <button id="server" aria-pressed="false" hidden>Live server</button>
+    </nav>
+  </div></header>
+  <main class="wrap">
+    <div id="labs">
+    <div class="heading">
+      <div><h1>Developer workshop</h1><p>Each app calls a local MockAgents server. Run a scenario to see how the app handles the reply.</p></div>
+      <div class="meter"><div><span id="score">0 of 12 complete</span><button id="reset" disabled>Reset</button></div>
+        <progress value="0" max="12" aria-label="Scenarios completed"></progress></div>
+    </div>
+    <details class="guide" id="how-mockagents-works">
+      <summary>How does the workshop use MockAgents?</summary>
+      <p id="mode"></p>
+      <div class="guide-steps">
+        <div><h2>1. Read the rule</h2>
+          <p>Choose <strong>Stock dispatch → A mismatched ID</strong>. Open <strong>Fixture</strong>.
+            In <code>stock.yaml</code>, the <code>workshop-stock</code> model uses strict tool checks.</p></div>
+        <div><h2>2. Follow the call</h2>
+          <p>Return to <strong>Exercise</strong> and run it. Expand <strong>Read the local inventory</strong>.
+            MockAgents issued the expected ID. The TypeScript client deliberately returned <code>call_unrelated</code>.</p></div>
+        <div><h2>3. Explain the pass</h2>
+          <p>Expand <strong>Return the tool result</strong>. MockAgents rejected the second request with HTTP 400.
+            The client stopped the pick. The workshop marks that safe outcome as a pass.</p></div>
+      </div>
+      <p><strong>Where are the HTTP calls?</strong> Your browser talks to the workshop. The sample client talks to
+        MockAgents. <strong>Run trace</strong> shows the client’s evidence. For the standalone server walkthrough, open <code>demo/workshop/HOW_MOCKAGENTS_WORKS.md</code>.</p>
+    </details>
+    <nav id="apps" aria-label="Sample applications"></nav>
+    <div id="loading" role="status">Loading exercises…</div>
+    <div id="workspace" hidden>
+      <aside>
+        <div class="sidehead"><h2>Scenarios</h2><span id="count"></span></div>
+        <div id="cases"></div>
+        <div class="path"><div class="eyebrow">How it works</div><p id="intro"></p></div>
+      </aside>
+      <section aria-labelledby="title">
+        <div class="tabs">
+          <button data-view="lesson" aria-pressed="true">Exercise</button>
+          <button data-view="fixture" aria-pressed="false">Fixture</button>
+          <button data-view="cli" aria-pressed="false">Terminal</button>
+        </div>
+        <div class="content">
+          <div class="eyebrow" id="position"></div>
+          <h2 id="title"></h2>
+          <div id="lesson">
+            <p id="prompt"></p>
+            <div id="steps"></div>
+            <div class="actions">
+              <button id="run" class="primary"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2 17 10 4 18Z" fill="currentColor"/></svg><span>Run scenario</span></button>
+              <button class="next" id="next">Next scenario <span aria-hidden="true">→</span></button>
+            </div>
+            <div id="status" role="status"></div>
+            <button class="inspect" id="inspect-server" hidden>View activity on the live server →</button>
+            <div id="trace"></div>
+            <div class="hint"><h3>What to look for</h3><p id="inspect"></p></div>
+            <details class="practice"><summary>Try it yourself</summary><p id="practice"></p></details>
+          </div>
+          <div id="fixture" hidden><p id="source"></p><pre tabindex="0"></pre></div>
+          <div id="cli" hidden><p>Run the same check from the repository root. The launcher starts a fresh local mock and cleans up afterward.</p><pre tabindex="0"></pre>
+            <p>To run the client independently, start MockAgents with this project’s fixtures and run the client in another terminal.</p><pre tabindex="0"></pre>
+            <p>Use a fresh server for each retry drill. See the project README for setup and reset instructions.</p></div>
+        </div>
+      </section>
+    </div>
+    </div>
+    <div id="dashboard" hidden>
+      <div class="heading">
+        <div><h1 tabindex="-1" id="live-title">Live server</h1>
+          <p><span id="health">Connecting…</span> <code id="address"></code></p></div>
+        <div class="controls"><button id="pause">Pause updates</button><button id="refresh">Refresh</button></div>
+      </div>
+      <p id="problem" role="alert" hidden></p>
+      <div id="stats"></div>
+      <section class="panel" aria-labelledby="activity">
+        <div class="panel-bar"><h2 id="activity">Interaction log</h2>
+          <label>Agent <select id="filter"><option value="">All agents</option></select></label></div>
+        <p id="updated"></p>
+        <div class="scroll" tabindex="0" role="region" aria-label="MockAgents interaction log">
+          <table><thead><tr><th>Local time</th><th>Agent</th><th>Matched scenario</th><th>Source</th><th>Result</th><th>Latency</th></tr></thead><tbody id="log"></tbody></table>
+        </div>
+        <p>MockAgents records model calls and pipeline nodes asynchronously. See batch outcomes in workshop runs below.</p>
+      </section>
+      <section class="panel" aria-labelledby="runs-heading">
+        <h2 id="runs-heading">Workshop runs</h2>
+        <p>Last 50 client reports this session. Token counts come from simulated model replies. A dash means no usage was returned.</p>
+        <div class="scroll" tabindex="0" role="region" aria-label="Workshop run history">
+          <table><thead><tr><th>Exercise</th><th>Pipeline route</th><th>HTTP sequence</th><th>Fault or check</th><th>Input / output tokens</th><th>Decision</th></tr></thead><tbody id="runs"></tbody></table>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="registry">
+        <h2 id="registry">Registered agents</h2>
+        <p id="graph"></p>
+        <div class="scroll" tabindex="0" role="region" aria-label="Registered agent list">
+          <table><thead><tr><th>Agent</th><th>Model</th><th>Protocol</th><th>Scenarios</th><th>Tools</th><th>Fixture</th></tr></thead><tbody id="agents"></tbody></table>
+        </div>
+      </section>
+      <p id="retention"></p>
+    </div>
+    <footer>Use synthetic data only. The workshop runs on your machine.</footer>
+  </main>
+</body>
+</html>
