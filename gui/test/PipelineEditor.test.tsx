@@ -25,15 +25,17 @@ vi.mock("@xyflow/react", async (importOriginal) => {
             key={n.id}
             aria-label={`node ${n.id}`}
             data-position={`${n.position.x},${n.position.y}`}
-            onClick={() => onNodesChange?.([{ type: "select", id: n.id, selected: true }])}
-            onDragEnd={() => onNodesChange?.([{ type: "position", id: n.id, position: { x: 999, y: 999 } }])}
+            onClick={() => onNodesChange?.(new actual.NodeChangeset([{ type: "select", id: n.id, selected: true }]))}
+            onDragEnd={() =>
+              onNodesChange?.(new actual.NodeChangeset([{ type: "position", id: n.id, position: { x: 999, y: 999 } }]))
+            }
           />
         ))}
         {edges.map((e) => (
           <button
             key={e.id}
             aria-label={`edge ${e.source}>${e.target}`}
-            onClick={() => onEdgesChange?.([{ type: "remove", id: e.id }])}
+            onClick={() => onEdgesChange?.(new actual.EdgeChangeset([{ type: "remove", id: e.id }]))}
           />
         ))}
         <input aria-label="connect" onChange={connect} />
