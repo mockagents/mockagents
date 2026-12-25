@@ -82,6 +82,13 @@ func readAndParse(path string) ([]byte, *yaml.Node, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading %s: %w", path, err)
 	}
+	return parseBytes(path, data)
+}
+
+// parseBytes is readAndParse for content already in memory. path selects the
+// format by extension and labels errors; it is not opened.
+func parseBytes(path string, data []byte) ([]byte, *yaml.Node, error) {
+	var err error
 	// A UTF-8 byte-order mark (Windows PowerShell 5's `-Encoding utf8`, older
 	// Notepad) is valid in YAML but made encoding/json reject a .json file.
 	data = bytes.TrimPrefix(data, utf8BOM)
@@ -187,7 +194,26 @@ func LoadFile(path string) (*LoadResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	return decodeAgent(path, doc)
+}
 
+// LoadBytes parses an Agent document held in memory, such as an embedded
+// template. name labels errors and selects YAML or JSON by its extension. The
+// result has no FilePath because there is no file to write back to or reload.
+func LoadBytes(name string, data []byte) (*LoadResult, error) {
+	_, doc, err := parseBytes(name, data)
+	if err != nil {
+		return nil, err
+	}
+	res, err := decodeAgent(name, doc)
+	if err != nil {
+		return nil, err
+	}
+	res.FilePath = ""
+	return res, nil
+}
+
+func decodeAgent(path string, doc *yaml.Node) (*LoadResult, error) {
 	// LoadFile accepts only Agent documents (kind: Agent or unset). Reject other
 	// known kinds so single-file callers (e.g. `validate`) can fall through to the
 	// matching loader instead of mis-parsing, say, an A2AServer as an Agent.

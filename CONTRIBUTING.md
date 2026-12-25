@@ -24,7 +24,10 @@ Then:
    Each one names the file, the change, and what "done" looks like.
 2. Comment on it to claim it, so two people don't write the same patch.
 3. Fix it, add a test, `go test ./internal/<package>` — run the one package you
-   touched, not the whole suite.
+   touched, not the whole suite. If you added, removed or renamed a file,
+   `git add` it and run `go run ./tools/handoffcatalog` to refresh the
+   generated catalogs in `docs/handoff/reference/`; CI fails while they are
+   stale.
 4. Open a PR. CI runs the rest.
 
 Docs-only changes still run `make docs-check`; commands, links, and release

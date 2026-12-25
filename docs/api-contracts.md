@@ -12,9 +12,12 @@ validators remain authoritative for those rules.
 `go run ./tools/handoffcatalog -check` compares source mounts with OpenAPI methods
 and the **exact** entries in [api-exclusions.json](api-exclusions.json). It rejects
 new unmapped mounts, stale exclusions, duplicate operation IDs, and spec-only
-routes. Excluded operations are supported by the application; exclusion means
-that this OpenAPI document is not their complete wire specification. They are
-never represented by an empty success schema to inflate coverage.
+routes. It also rejects a committed catalog in
+[handoff/reference/](handoff/reference/routes.md) that differs from the generated
+output; the command without `-check` regenerates them. Excluded operations are
+supported by the application; exclusion means that this OpenAPI document is not
+their complete wire specification. They are never represented by an empty success
+schema to inflate coverage.
 
 | Excluded profile | Contract and executable evidence |
 | --- | --- |
@@ -33,6 +36,12 @@ allow anonymous SDK traffic and attach tenant scope only for valid credentials.
 The standalone MCP/A2A listeners do not inherit that policy. Request body bounds
 on the main server also apply to provider requests; intentional chaos may violate
 normal response schemas or terminate the connection.
+
+Gemini is served by one handler under two paths, `/v1/models/{modelmethod}` (the
+default of Google's Gen AI SDKs from 3.0) and `/v1beta/models/{modelmethod}`. Both
+are documented operations with the same auth, quota, logging and tenant rules;
+`:countTokens` is excluded from all metering. The `/v1` route is POST-only, so it
+does not affect `GET /v1/models`; other methods on `/v1/models/{name}` return 405.
 
 Ollama and Bedrock share the normal LLM quota/log/metric classifier. Anonymous
 requests bypass tenant quotas. SSE, NDJSON, and AWS eventstream responses are

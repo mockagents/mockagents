@@ -15,8 +15,29 @@ milestones that preceded it; all are on `main`.
 Fixes from the 2026-10-06 full-application quality review (see
 `docs/reviews/2026-10-06-quality-*.md`).
 
+### Added
+
+- `mockagents start` works without any setup: when no `--agents-dir` (or
+  `MOCKAGENTS_AGENTS_DIR`) is given and `./agents` does not exist, it serves one
+  built-in example agent and logs a warning. A directory that is named, or that
+  exists but holds no agents, is still an error, as is `--watch` without a
+  directory. The container image ships the same example in `/agents`; mounting
+  your own directory there replaces it. Images built `FROM` it that `COPY` agents
+  into `/agents` should remove `/agents/example-agent.yaml`.
+
+- **Version 3 of Google's Gen AI SDKs works with only a base URL.** They call
+  `/v1/models/{model}:generateContent` by default, which was a 404 (a 401 without
+  a valid key in multi-tenant mode). `:generateContent`, `:streamGenerateContent`
+  and `:countTokens` are now served under `/v1` exactly as under `/v1beta`,
+  including quotas, logging and tenant scope, so `api_version: "v1beta"` is no
+  longer needed. `GET /v1/models` is unchanged. Other methods on
+  `/v1/models/{name}`, such as OpenAI's "retrieve a model", are still not
+  supported but now answer 405 instead of 404, or 401 in multi-tenant mode.
+
 ### Changed
 
+- The Homebrew package is a formula instead of a cask, so it also installs on
+  Linux and does not trip macOS Gatekeeper. Neither had been published.
 - Realtime WebSocket sessions now enforce retained-byte, frame, concurrent-
   session, and anonymous admission limits. Large text, tool-output, committed-
   audio, and session-configuration events can no longer accumulate beyond the
@@ -43,6 +64,20 @@ Fixes from the 2026-10-06 full-application quality review (see
   used to be ignored silently; a second document is now an error naming its
   line. Split multi-document files into one file per definition.
 - A TestSuite case must declare at least one assertion.
+- **A TestSuite assertion field that its type does not use is now a validation
+  error.** Such a field was dropped without a word, so a test could pass for the
+  wrong reason: `{type: tool_call_count, arguments: {city: Paris}, count: 1}` never
+  looked at `arguments`, and `{type: tool_call_sequence, tool: no_such_tool,
+  sequence: [get_weather]}` never looked at `tool`. Only `node_id` was checked.
+  `mockagents validate`, `mockagents test` and the config-validation API now name
+  the field and the assertion type, and `schema/mockagents-v1-testsuite.json` has
+  the same rules. An empty value such as `count: 0` or `value: ""` counts as set.
+  `tool` stays valid on `tool_call_count`.
+  **Migration:** run `mockagents validate` and remove each reported field, or move
+  the check to a type that uses it, such as `tool_call_args` for `arguments`.
+  Removing the field keeps the result the suite had. Until then `mockagents test`
+  exits 2. The [test suites guide](site/docs/guides/test-suites.md#assertions)
+  lists the fields of every type.
 - `mockagents validate` exits 1 when it finds no documents (`--allow-empty`
   restores the old behaviour), exits 2 for a missing path or an unknown
   `--format`, and in `--format json` mode writes exactly one JSON document to
@@ -118,6 +153,38 @@ Fixes from the 2026-10-06 full-application quality review (see
   format silently.
 
 ### Fixed
+
+- **TestSuite `tool_call_count` honours `tool`.** The field was accepted but
+  ignored, so `{type: tool_call_count, tool: no_such_tool, count: 1}` passed
+  whenever any one tool was called. With `tool` set, only the calls to that tool
+  are counted, across every turn and pipeline node, or in one node with
+  `node_id`. This matches the named tool-call count in the Python, TypeScript and
+  Go SDKs. Assertions without `tool` still compare the total. **Migration:** an
+  assertion that sets `tool` and passed on the total may now fail; correct its
+  `count`, or remove `tool` to keep counting every call.
+- **Google's Gen AI SDKs are recognised in multi-tenant mode.** They send the
+  key as `x-goog-api-key`, which the server did not read, so Gemini callers with
+  a valid tenant key were treated as anonymous: they saw shared agents only, and
+  no tenant quota, cost or log attribution applied. The header is now read after
+  `Authorization`, `X-Api-Key` and `api-key`, whose precedence is unchanged. An
+  unknown key is still anonymous on the model endpoints and a 401 on the
+  management API. CORS now allows `X-Goog-Api-Key` and `X-Goog-Api-Client`, which
+  Google's browser SDKs send together. The `?key=` query parameter is
+  deliberately not read, because URLs end up in proxy and access logs.
+  **Upgrading:** Gemini callers that already send a valid tenant key move from
+  anonymous to that tenant, so its quota starts to apply, its own agents win over
+  shared ones, and an unknown model is a 404 even when only one agent is loaded.
+- `@google/genai` calls with a timeout work from a browser. The SDK then also
+  sends `X-Server-Timeout`, which CORS did not allow, so the preflight failed.
+- **The console can create a new tenant's first API key.**
+  `GET /api/v1/tenants/{id}/keys` answered `null` instead of `[]` for a tenant
+  without keys. The console read that as "not authorized" and hid the
+  create-key form. `GET /api/v1/tenants`, `GET /api/v1/audit` and the `results`
+  of `POST /api/v1/tenants/{id}/keys/rotate` had the same fault and now also
+  return an empty array: an audit filter without matches showed "Admin access
+  required", and "Rotate all" crashed the page when the caller's own key was
+  the only one. The console also accepts `null` from older servers for the
+  tenant, key and audit lists.
 
 Fixes from the 2026-10-14 bug sweep:
 
@@ -383,6 +450,7 @@ Fixes from the 2026-10-14 bug sweep:
 - **GUI live log feed:** the credential probe used `HEAD /api/logs/stream`, which Next.js answers by running the GET handler — opening a real upstream SSE subscription per probe. The route now implements `HEAD` as a one-row `GET /api/v1/logs` auth check. The stream also sends an SSE comment first, so a quiet server no longer leaves the console on "reconnecting" until the first log event.
 - **GUI editors:** the agent editor, pipeline editor and `/editor` now ask before a reload, tab close, or in-app link click discards unsaved work (`lib/useUnsavedChanges.ts`). Browser back/forward during client-side navigation is not intercepted.
 - **GUI:** the agent link on a log entry percent-encodes the agent name like every other agent link.
+- **GUI: a platform operator can rotate, delete and change the role of another tenant's key.** On `/admin/tenants/{id}` these three actions failed with "api key not found": the console did not tell the server which tenant the key belongs to, so the server looked in the operator's own. It now sends `?tenant=<id>`. Nothing changes for a tenant admin, who still gets a 404 for another tenant's key.
 - **GUI:** fixed the issues the newly enforced lint surfaced: a missing React `key`, JSX constructed inside `try/catch` (logs and audit pages), a ref written during render (log console), and the pipeline editor's validation flag set synchronously inside an effect (now derived).
 
 ### Added
@@ -414,6 +482,21 @@ Fixes from the 2026-10-14 bug sweep:
   `AssistantMessage(resp)` (Go) build the assistant turn.
 - Go `Expectation.ToHaveToolCallCountByName`, matching the TS/Python named
   tool-call count.
+
+### Documentation
+
+- User documentation covers every feature. New getting-started guides (choosing a
+  path, a step-by-step first agent, core concepts, Docker, CI, team server); a guide
+  for each provider (OpenAI, Azure OpenAI, Anthropic, Gemini, Bedrock, Ollama); guides
+  for response templates, tool calling, streaming, sessions, pipelines, test suites,
+  contract testing, managing agents, the web console, interaction logs, deployment,
+  security, multi-tenancy, costs and quotas, examples and troubleshooting; and a
+  feature matrix, document-kind, HTTP-header and glossary reference.
+- Every existing guide was checked by running its commands and samples, and corrected.
+  Notable fixes: `chaos.enabled: false` does not switch off a configured chaos
+  block; recording does not redact by default;
+  install commands for packages that are not published yet now have working
+  alternatives.
 
 ### Security
 

@@ -18,6 +18,7 @@ grep -q 'name: release-candidate-${{ github.sha }}' "$release"
 grep -q 'version: "v2.15.4"' "$release"
 grep -q 'args: release --clean --skip=publish' "$release"
 grep -q 'govulncheck -mode=binary candidate/inspect/mockagents' "$release"
+grep -q 'observed=$(candidate/inspect/mockagents --version)' "$release"
 grep -q 'bash scripts/verify-candidate-artifacts.sh candidate' "$release"
 grep -q 'EXPECTED_CANDIDATE_COMMIT: \${{ github.sha }}' "$release"
 grep -q 'EXPECTED_CANDIDATE_TAG: \${{ needs.preflight.outputs.tag }}' "$release"
@@ -38,7 +39,13 @@ bash scripts/publication-resume.test.sh
 grep -q 'name: Verify publication configuration' "$release"
 grep -q 'name: Verify published binary assets' "$release"
 grep -q 'sha256sum -c checksums.txt' "$release"
-grep -q 'for name in DOCKERHUB_USERNAME DOCKERHUB_TOKEN NPM_TOKEN' "$release"
+grep -q 'for name in DOCKERHUB_USERNAME DOCKERHUB_TOKEN;' "$release"
+grep -q 'bash scripts/check-npm-auth.sh' "$release"
+sed -n '/^  release-npm:/,$p' "$release" | grep -q 'id-token: write'
+sed -n '/^  release-npm:/,$p' "$release" | grep -q 'node-version: "24"'
+grep -q 'bash scripts/render-homebrew-formula.sh' "$release"
+grep -q 'gh auth setup-git' "$release"
+bash scripts/install-channels.test.sh
 grep -q 'value=latest,enable=${{ needs.preflight.outputs.stable }}' "$release"
 grep -q 'go-version-file: go.mod' "$release"
 

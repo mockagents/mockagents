@@ -1,11 +1,12 @@
 # Testing with Agent Frameworks
 
 !!! tip "Prefer code you can run"
-    Every recipe on this page also exists as an executable test in
+    Most recipes on this page also exist as an executable test in
     [`examples/frameworks/`](https://github.com/mockagents/mockagents/tree/main/examples/frameworks)
     — OpenAI Agents SDK, LangGraph/LangChain, CrewAI, and the Vercel AI SDK,
-    all pointed at one shared agent fixture and all run in CI. Start there if
-    you would rather copy a working file than assemble one from prose.
+    all pointed at one shared agent fixture and all run in CI. The Claude Agent
+    SDK and Google ADK recipes have demo apps instead, linked in the table below.
+    Start there if you would rather copy a working file than assemble one from prose.
 
 The big agent frameworks — OpenAI Agents SDK, Anthropic's Claude Agent SDK,
 Google ADK, CrewAI, LangChain/LangGraph — each wrap a provider's wire API. None
@@ -21,7 +22,7 @@ runs unchanged, fully deterministic, with zero tokens.
 This guide gives a copy-pasteable recipe for each framework. The shape is always
 the same:
 
-1. **Start the mock** with your fixtures: `mockagents start ./agents`.
+1. **Start the mock** with your fixtures: `mockagents start --agents-dir ./agents`.
 2. **Redirect the framework** at it (an env var or a client option — table below).
 3. **Run your agent unchanged** and assert on the outcome
    ([§ Asserting on what happened](#asserting-on-what-happened)).
@@ -31,8 +32,9 @@ the same:
 | [OpenAI Agents SDK](#openai-agents-sdk) | `set_default_openai_client(...)` + `set_default_openai_api(...)` | `/v1/responses` (default) or `/v1/chat/completions` | [`demo/responses-api-agent`](https://github.com/mockagents/mockagents/tree/main/demo/responses-api-agent), [`demo/customer-support-agent`](https://github.com/mockagents/mockagents/tree/main/demo/customer-support-agent) |
 | [Claude Agent SDK](#anthropic-claude-agent-sdk) | `ANTHROPIC_BASE_URL` via `ClaudeAgentOptions(env=...)` | `/v1/messages` | [`demo/customer-support-agent-claude`](https://github.com/mockagents/mockagents/tree/main/demo/customer-support-agent-claude) |
 | [Google ADK](#google-adk) | `GOOGLE_GEMINI_BASE_URL` (native) or `LiteLlm(api_base=...)` | `/v1beta/models/...` or `/v1/chat/completions` | [`demo/customer-support-agent-google-adk`](https://github.com/mockagents/mockagents/tree/main/demo/customer-support-agent-google-adk) |
-| [CrewAI](#crewai) | `crewai.LLM(base_url=..., api_key=...)` (LiteLLM) | `/v1/chat/completions` | — (adapter: `mockagents.adapters.crewai_mock_llm`) |
+| [CrewAI](#crewai) | `crewai.LLM(base_url=..., api_key=...)` | `/v1/chat/completions` | — (adapter: `mockagents.adapters.crewai_mock_llm`) |
 | [LangChain / LangGraph](#langchain-langgraph) | `base_url=` on the chat model, or `patched_env(...)` | `/v1/chat/completions`, `/v1/messages` | — (adapter: `mockagents.adapters`) |
+| Vercel AI SDK | `createOpenAI({ baseURL })` ([recipe](drop-in-recipes.md#frameworks)) | `/v1/responses` (default) or `/v1/chat/completions` | [`examples/frameworks`](https://github.com/mockagents/mockagents/tree/main/examples/frameworks) |
 
 > **A note on the `/v1` suffix.** OpenAI-compatible clients want the base URL
 > *with* `/v1` (`http://localhost:8080/v1`); the Anthropic and Gemini clients
@@ -77,8 +79,8 @@ OpenAI backend on every run.
 
 MockAgents keys turn/session state off the **`X-Session-Id`** header. Turn-gated
 scenarios (`turn_number: 1` → tool call, turn 2 → final answer) need a stable
-session id per conversation so the loop terminates deterministically. Install a
-client that sends one:
+session id per conversation to reach turn 2. Without one the loop still ends, but
+the final answer is turn 1's text. Install a client that sends one:
 
 ```python
 import uuid
@@ -107,7 +109,7 @@ await Runner.run(agent, "where is my order?", run_config=cfg)
 > runs the SDK on its **default** Responses transport (incl. streaming and
 > stateful `previous_response_id`); [`demo/customer-support-agent`](https://github.com/mockagents/mockagents/tree/main/demo/customer-support-agent)
 > shows the `chat_completions` path plus chaos, streaming, and multi-tenant
-> walkthroughs. Both have a full [`TESTING.md`](https://github.com/mockagents/mockagents/blob/main/demo/customer-support-agent/TESTING.md).
+> walkthroughs, with a full [`TESTING.md`](https://github.com/mockagents/mockagents/blob/main/demo/customer-support-agent/TESTING.md).
 
 ---
 
@@ -137,6 +139,8 @@ options = ClaudeAgentOptions(
 )
 ```
 
+`build_acme_mcp_server()` is your own code; the demo has a complete one.
+
 Two Claude-specific gotchas the demo encodes:
 
 - **Tool names are MCP-namespaced.** In-process SDK tools reach the CLI as
@@ -148,6 +152,11 @@ Two Claude-specific gotchas the demo encodes:
   match the marker in a `*-resolved` scenario (listed *first*) to emit the final
   answer and stop the loop. The [demo fixture](https://github.com/mockagents/mockagents/blob/main/demo/customer-support-agent-claude/mockagents/support-agent.yaml)
   shows the pattern.
+
+In a container or CI job that runs as root, the CLI refuses
+`bypassPermissions` (`cannot be used with root/sudo privileges`). Run the job as
+a normal user, or, if the container is a disposable sandbox, add
+`"IS_SANDBOX": "1"` to `env`.
 
 If you're running *inside* Claude Code, also blank `CLAUDE_CODE_ENTRYPOINT`,
 `CLAUDECODE`, `AI_AGENT`, etc. in `env` so the parent session's context isn't
@@ -180,8 +189,12 @@ def configure_gemini_env() -> None:
 
 ADK then talks to MockAgents' native Gemini endpoint
 (`/v1beta/models/<model>:generateContent`) with no change to the agent code. Your
-fixtures use the `gemini` protocol and a real Gemini model name (e.g.
+fixtures use the `google-gemini` protocol and a real Gemini model name (e.g.
 `gemini-2.0-flash`) so the cost table and quota route apply.
+
+ADK asks for the `v1beta` API version. A `google-genai` client that your code builds
+directly may call `/v1` instead. MockAgents serves both, so the base URL is enough
+either way.
 
 ### LiteLLM bridge (alternative)
 
@@ -211,9 +224,9 @@ model = LiteLlm(
 
 ## CrewAI
 
-CrewAI delegates LLM calls to LiteLLM, so any OpenAI-compatible endpoint works by
-passing `base_url` + `api_key` to `crewai.LLM`. The Python SDK ships a one-liner
-adapter that wraps the boilerplate:
+Any OpenAI-compatible endpoint works with CrewAI: pass `base_url` + `api_key` to
+`crewai.LLM`. The Python SDK ships a one-liner adapter that wraps the
+boilerplate:
 
 ```python
 from mockagents.adapters import crewai_mock_llm
@@ -231,8 +244,9 @@ agent = Agent(
 ```
 
 Under the hood the adapter appends `/v1` and prefixes the model with `openai/`
-(so `gpt-4o` → `openai/gpt-4o`) to force LiteLLM's OpenAI route onto
-`/v1/chat/completions`. To do it by hand without the adapter:
+(so `gpt-4o` → `openai/gpt-4o`) to select CrewAI's OpenAI provider, which calls
+`/v1/chat/completions`. CrewAI 1.x uses its own OpenAI client for this prefix;
+older versions go through LiteLLM. To do it by hand without the adapter:
 
 ```python
 from crewai import LLM
@@ -313,10 +327,13 @@ on the outcome. Three options, smallest-footprint first:
    scenario matched* with no test code, JUnit output straight into CI. See
    [Testing AI Agents → Option A](testing-agents.md#option-a-a-declarative-testsuite-no-code).
 
-2. **The `mockagents` pytest fixture** (`pip install mockagents`) — spawns the
-   server and patches `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, and
-   `GOOGLE_GEMINI_BASE_URL` for the test, so your *existing* agent code is
-   redirected with zero changes:
+2. **The `mockagents` pytest fixture** (part of the
+   [Python SDK](../sdk/python-sdk.md)) — spawns the server and patches
+   `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, and `GOOGLE_GEMINI_BASE_URL` for the
+   test, so your *existing* agent code is redirected with zero changes. This test
+   passes with
+   [`examples/support-flow-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/support-flow-agent.yaml)
+   in `./agents`:
 
    ```python
    def test_order_question_calls_lookup(mockagents):
@@ -332,6 +349,10 @@ on the outcome. Three options, smallest-footprint first:
    ```console
    $ pytest --mockagents-agents-dir ./agents
    ```
+
+   The variables are set per test. A client your code creates at import time was
+   built before that and still points at the real provider; create clients inside
+   a function, or see [the Python SDK guide](../sdk/python-sdk.md#what-the-fixture-cannot-redirect).
 
 3. **The interaction log** — for ad-hoc inspection, every request is recorded:
 

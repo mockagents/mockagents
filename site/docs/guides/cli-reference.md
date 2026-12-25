@@ -7,8 +7,15 @@
 | `--agents-dir` | `./agents` | Directory containing agent definition files |
 | `--log-level` | `info` | Log level: debug, info, warn, error |
 | `--no-color` | `false` | Disable colored output |
+| `--version`, `-v` | | Print the version and exit (top level only; there is no `version` subcommand) |
+| `--help`, `-h` | | Help for any command |
 
-Environment variables: `MOCKAGENTS_AGENTS_DIR`, `MOCKAGENTS_LOG_LEVEL`.
+Environment variables: `MOCKAGENTS_AGENTS_DIR`, `MOCKAGENTS_LOG_LEVEL`,
+`NO_COLOR`.
+
+Unless a command below says otherwise, it exits `0` on success and `2` on any
+error, with the message on stderr. `validate`, `test` and `contract diff` use `1`
+for "it ran, and the answer is no".
 
 ---
 
@@ -52,10 +59,14 @@ mockagents init my-project --force
 
 | File | Description |
 |------|-------------|
-| `.mockagents.yaml` | Project configuration |
+| `.mockagents.yaml` | Record of the suggested settings. No command reads it: configure with flags or environment variables |
 | `agents/example-agent.yaml` | Sample agent definition |
 | `tests/example-test.yaml` | Sample test scenario |
 | `README.md` | Project readme with next steps |
+
+The agent and test file names depend on the template; `customer-support`, for
+example, writes `agents/support-agent.yaml` and `tests/support-suite.yaml`.
+Without `--force`, `init` stops at the first file that already exists.
 
 ---
 
@@ -74,15 +85,33 @@ mockagents start [flags]
 | `--host` | | `127.0.0.1` | HTTP server bind address |
 | `--port` | `-p` | `8080` | HTTP server port |
 | `--json-logs` | | `false` | Output logs in JSON format |
-| `--watch` | `-w` | `false` | Auto-reload agent YAML files on change (fsnotify) |
+| `--watch` | `-w` | `false` | Auto-reload agent YAML files on change (fsnotify). Agents only, and only files directly in the agents directory |
+| `--chaos-rate` | | | Lowest-precedence server-wide chaos rate, `0.0`-`1.0` (see [Chaos](chaos.md)) |
+| `--chaos-seed` | | | Server-wide deterministic chaos seed |
+| `--chaos-off` | | `false` | Set the inherited server-wide chaos rate to zero |
+| `--cors-origins` | | | Comma-separated browser origins allowed by CORS. Empty means any origin in single-tenant mode and only the loopback console origins in multi-tenant mode |
+| `--engine-endpoint` | | `false` | Mount the generic `POST /v1/engines/process` test endpoint. It is unauthenticated and unmetered |
 
-Environment variables: `MOCKAGENTS_HOST`, `MOCKAGENTS_PORT`.
+Environment variables: `MOCKAGENTS_HOST`, `MOCKAGENTS_PORT`,
+`MOCKAGENTS_CHAOS_RATE`, `MOCKAGENTS_CHAOS_SEED`, `MOCKAGENTS_CHAOS_OFF`,
+`MOCKAGENTS_CORS_ORIGINS`, `MOCKAGENTS_ENGINE_ENDPOINT`. A flag wins over its
+variable. The [configuration reference](../reference/configuration.md) lists
+every variable the server reads.
+
+`start` loads agents recursively from `--agents-dir`. An invalid definition is
+logged and skipped; if none is valid, it exits `2`.
+
+If you name no agents directory and `./agents` does not exist, `start` serves one
+built-in example agent (model `gpt-4o`) and logs a warning. Agents you create
+then are kept in memory only. Run `mockagents init` to scaffold a project. A
+directory that you name, or that exists but holds no agents, is an error, and
+`--watch` always needs a directory.
 
 State & logging knobs:
 
 | Variable | Default | What it does |
 |----------|---------|--------------|
-| `MOCKAGENTS_DATA_DIR` | working directory | Relocates the on-disk state (`.mockagents.db` interaction log, `.mockagents-audit.db` audit trail, `.mockagents-tenancy.db`) to any writable directory (auto-created). Use when the working directory is read-only. An unwritable path degrades to a WARN — logging off, server still serving. The Docker image runs from the `/data` volume, so state persists across container restarts without this. |
+| `MOCKAGENTS_DATA_DIR` | working directory | Relocates the on-disk state (`.mockagents.db` interaction log, `.mockagents-audit.db` audit trail, `.mockagents-tenancy.db`) to any writable directory (auto-created). Use when the working directory is read-only. An unwritable path degrades to a WARN — logging off, server still serving — except in multi-tenant mode, where it stops startup because the tenancy store lives there. The Docker image runs from the `/data` volume, so state persists across container restarts without this. |
 | `MOCKAGENTS_LOG_BODIES` | `full` | Interaction-log body capture: `full` \| `sanitized` \| `none`. |
 | `MOCKAGENTS_LOG_MAX_ROWS` | `0` (unlimited) | Bounds the interaction-log table via a background pruner. |
 
@@ -90,7 +119,7 @@ Strictness knobs:
 
 | Variable | Values | Default | What it gates |
 |----------|--------|---------|---------------|
-| `MOCKAGENTS_STRICT_TOOLS` | `off` / `warn` / `strict` | `off` | Fleet default for the strict-tools family: round-trip tool id validation, `tool_choice` required/named forcing (+ parallel cap), and `strict:true` schema validation. Per-agent `spec.behavior.strict_tools` overrides it. `warn` sets the `X-Mockagents-Strict-Violation` header instead of failing. |
+| `MOCKAGENTS_STRICT_TOOLS` | `off` / `warn` / `strict` | `off` | Fleet default for the strict-tools family: round-trip tool id validation, `tool_choice` required/named forcing (+ parallel cap), and `strict:true` schema validation. Per-agent `spec.behavior.strict_tools` overrides it. `warn` sets the `X-Mockagents-Strict-Violation` header instead of failing. `1` and `true` also mean `strict`; an unrecognized value means `off`, without an error. |
 | `MOCKAGENTS_REALTIME_STRICT` | `1` / `true` | off | GA-strict `session.update` field validation on the Realtime WebSocket surface (`unknown_parameter` errors with param paths). |
 
 **Examples:**
@@ -125,15 +154,23 @@ mockagents start --json-logs --log-level warn
 | `POST` | `/v1/messages` | Anthropic Messages |
 | `POST` | `/v1/messages/count_tokens` | Anthropic token counting |
 | `POST`/`GET` | `/v1/messages/batches…` | Anthropic Message Batches |
-| `POST` | `/v1beta/models/{model}:generateContent` | Google Gemini |
+| `POST` | `/v1/models/{model}:generateContent`, `:streamGenerateContent`, `:countTokens`, and the same under `/v1beta` | Google Gemini |
 | `POST` | `/api/chat` | Ollama native chat (JSON or default NDJSON stream) |
 | `POST` | `/model/{modelId}/converse` | Amazon Bedrock Converse |
 | `POST` | `/model/{modelId}/converse-stream` | Amazon Bedrock ConverseStream (AWS EventStream frames) |
 | `GET` | `/v1/models` | List models |
+| `POST` | `/v2/rerank` | Cohere Rerank — see [Search and rerank](search-rerank.md) |
+| `POST` | `/search` | Tavily Search — see [Search and rerank](search-rerank.md) |
+| `GET`/`PUT`/`DELETE` | `/collections/{collection}` | Qdrant collections — see [Vector databases](vector-mock.md) |
+| `PUT`/`POST` | `/collections/{collection}/points`, `…/points/search`, `…/points/delete` | Qdrant points |
+| `POST`/`GET` | `/pinecone/{index}/query`, `…/vectors/upsert`, `…/vectors/fetch`, `…/vectors/delete`, `…/describe_index_stats` | Pinecone |
+| `POST`/`GET` | `/api/v2/heartbeat`, `/api/v2/tenants/{tenant}/databases/{database}/collections…` | Chroma |
+| `POST` | `/v1/engines/process` | Generic engine endpoint, only with `--engine-endpoint` |
 
-Plus the management API under `/api/v1/` (health, agents CRUD, logs + SSE
-stream, costs, audit, pipelines, config validation, tenants/keys/quota) — see
-the [Management API guide](management-api.md).
+Plus the management API under `/api/v1/` (health, ready, identity, agents CRUD,
+logs + SSE stream, costs, audit, pipelines, config validation,
+tenants/keys/quota), `GET /metrics`, and the `/auth/*` SSO routes when OIDC is
+configured — see the [Management API guide](management-api.md).
 
 ---
 
@@ -163,8 +200,9 @@ mockagents validate [file|directory...] [flags]
 
 Validation is strict: an unknown or misspelled key is an error that names the
 line and suggests the closest known field, and a file may hold only one YAML
-document (a second `---` document is an error). Duplicate names are reported for
-every kind, not just agents.
+document (a second `---` document is an error). A test-suite assertion may set only
+the [fields its type uses](test-suites.md#assertions). Duplicate names are reported
+for every kind, not just agents.
 
 `--format json` writes exactly one JSON document to stdout and nothing else:
 
@@ -214,7 +252,7 @@ mockagents add agents/my-agent.yaml
 mockagents add agents/my-agent.yaml --replace
 
 # Against a remote, authenticated server
-mockagents add agents/my-agent.yaml --server https://mock.example.com --api-key mas_...
+mockagents add agents/my-agent.yaml --server https://mock.example.com --api-key mak_...
 
 # Delete it again, including the file it was loaded from
 mockagents rm my-agent --yes
@@ -227,8 +265,9 @@ mockagents rm my-agent --keep-file
 asks for confirmation on a terminal and refuses without `--yes` otherwise.
 
 The file is validated server-side with the same rules as `mockagents validate`;
-a rejected write prints the server's error and exits non-zero. The agent is owned
-by the API key's tenant.
+a rejected write prints the server's error and exits `2`, as does an unreachable
+server. The agent is owned by the API key's tenant, and `rm` finds only agents
+that tenant owns.
 
 ---
 
@@ -258,11 +297,14 @@ mockagents logs [flags]
 mockagents logs
 
 # Filter by agent
-mockagents logs --agent customer-support --limit 20
+mockagents logs --agent customer-support-agent --limit 20
 
 # JSON output
 mockagents logs --output json --since 1h
 ```
+
+`logs` reads the database file directly, so it works with the server stopped and
+shows every tenant's rows.
 
 ---
 
@@ -285,7 +327,8 @@ Assertions include `tool_call`, `tool_call_args` (nested dotted-path argument
 match), `no_tool_call`, `tool_error` (a simulated tool returned an error),
 `handles_tool_error` (the agent recovered from one), `response_contains`,
 `response_matches` (regex), `scenario_matched`, `refusal`, `latency_ms_lt`,
-`tool_call_count`, `tool_call_sequence`, and `node_sequence` (pipeline targets).
+`tool_call_count` (every call, or only the calls to `tool`),
+`tool_call_sequence`, and `node_sequence` (pipeline targets).
 `--format junit` writes a Jenkins-compatible report for CI.
 
 ```bash
@@ -302,6 +345,17 @@ mockagents test 'tests/*.yaml'     # quoted → mockagents expands it
 
 Matches run in sorted filename order; an unmatched pattern is an error
 (exit 2), never a silent zero-suite run.
+
+**Exit Codes:**
+
+| Code | Meaning |
+|------|---------|
+| 0 | Every case passed |
+| 1 | At least one case failed |
+| 2 | Nothing was run: no suites found, a bad flag, or an invalid file |
+
+`test` is stricter than `start`: one invalid definition anywhere in
+`--agents-dir` fails the run instead of being skipped.
 
 ---
 
@@ -325,17 +379,41 @@ mockagents replay --cassette fixtures/gpt4o.jsonl \
 mockagents replay --cassette fixtures/gpt4o.jsonl \
   --record-mode new_episodes --upstream https://api.openai.com \
   --api-key "$OPENAI_API_KEY" --redact
+
+# CI: fail loudly if anything is missing from the cassette
+mockagents replay --cassette fixtures/gpt4o.jsonl --strict
 ```
+
+Both serve `/v1/chat/completions`, `/v1/messages`, `/v1/responses`,
+`/v1/embeddings`, `/v1/moderations` and `GET /healthz`; any other path is `404`.
+
+**Flags:**
+
+| Flag | Command | Default | Description |
+|------|---------|---------|-------------|
+| `--cassette` | both | `cassette.jsonl` | Cassette file to write or load |
+| `--port` / `-p` | both | `8080` | Port to listen on |
+| `--bind` | both | `127.0.0.1` | Interface to bind. Anyone who can reach an exposed proxy spends your `--api-key` |
+| `--upstream` | both | | Upstream base URL. Required by `record` and by the recording modes |
+| `--api-key` | both | | Key to forward upstream; overrides the client's `Authorization` header |
+| `--redact` | both | `false` | Mask common secret formats in recorded bodies |
+| `--redact-pattern` | both | | Extra regexp to mask (repeatable; implies `--redact`) |
+| `--match-ignore` | `replay` | | Top-level request field to ignore when matching (repeatable) |
+| `--record-mode` | `replay` | `none` | `none`, `new_episodes`, `once` or `all` |
+| `--strict` | `replay` | `false` | Answer misses with `503` and refuse any upstream or recording flag |
 
 `--record-mode` is one of `none` (default, replay only), `new_episodes` (record
 on miss), `once` (record only if the cassette is empty/new, else replay), or
-`all` (always forward + record). The recording modes require `--upstream` and
+`all` (always forward + record). The recording modes require `--upstream`
+(`once` only while the cassette is empty) and
 reuse `--api-key` / `--redact` / `--redact-pattern` from `mockagents record`.
-Record-on-miss never caches a 4xx/5xx or a broken stream.
+With `none`, a missing or empty cassette is an error rather than a server that
+answers nothing. `new_episodes` and `once` never cache a 4xx/5xx or a broken
+stream; `record` and `all` capture whatever the upstream sent, errors included.
 
 `--match-ignore <field>` makes matching ignore the named top-level request-body
 fields (replay-time only; the cassette is unchanged). A replay miss returns a
-JSON `404` with the request hash and a `nearest` block — the closest recorded
+JSON `404` (`503` with `--strict`) with the request hash and a `nearest` block — the closest recorded
 interaction on the same method+path plus a field-level diff — so a drifted
 prompt names what changed instead of returning an opaque hash.
 
@@ -346,7 +424,12 @@ Add `--redact` to mask common secret formats (`sk-*`, `key-*`, `Bearer`, AWS,
 GitHub, Slack, Google keys, JWTs) inside recorded **bodies** before they are
 written, and `--redact-pattern <regexp>` (repeatable; implies `--redact`) for
 your own formats. Redaction rewrites JSON string values only, so it never breaks
-the cassette or replay matching — see the [record/replay guide](record-replay.md).
+the cassette, and an identical request still matches its redacted recording. The
+exception is `--match-ignore`: it compares against the stored body, so a request
+whose own text was masked matches only when it is identical to the original. See
+the [record/replay guide](record-replay.md).
+
+---
 
 ## `mockagents drift`
 
@@ -360,8 +443,26 @@ mockagents drift --operation cohere.rerank \
   --format json --output drift-report.json
 ```
 
-Critical missing fields, type changes, or nullability changes exit nonzero.
-Provider-only additions warn. See [Provider drift detection](provider-drift.md).
+Critical missing fields, type changes, or nullability changes exit `2`, the same
+code as a usage error, so read the report to tell them apart. Provider-only
+additions warn and exit `0`. See [Provider drift detection](provider-drift.md).
+
+**Flags:**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--operation` | | Operation label, for example `openai.chat.completions` (required without `--baseline`) |
+| `--sdk`, `--provider`, `--mock` | | The three JSON artifacts to compare (all required without `--baseline`) |
+| `--adapter` | | Adapter source file named in the report |
+| `--{sdk,provider,mock}-headers` | | Header artifacts. Give all three or none |
+| `--{sdk,provider,mock}-enums` | | Enum inventories. Give all three or none |
+| `--{sdk,provider,mock}-events` | | Stream event sequences. Give all three or none |
+| `--{sdk,provider,mock}-errors` | | Error contracts. Give all three or none |
+| `--baseline` | | Run every comparison in a versioned manifest instead; cannot be combined with the artifact flags |
+| `--exceptions` | | JSON file of owner-approved, expiring exceptions |
+| `--ignore-path` | | Volatile JSON path to exclude, with its descendants (repeatable) |
+| `--format` | `markdown` | `markdown`, `json`, `sarif` or `junit` |
+| `--output` / `-o` | stdout | Write the report to a file |
 
 ---
 
@@ -406,11 +507,13 @@ mockagents import openai-stored-completions export.jsonl -o cassette.jsonl
 |------|---------|-----------|-------------|
 | `--cassette` / `-o` | `cassette.jsonl` | both | Output cassette path |
 | `--all` | `false` | `vcr` | Import every interaction, not just POSTs to known LLM paths |
+| `--redact` | `false` | both | Mask common secret formats in imported bodies |
+| `--redact-pattern` | | both | Extra regexp to mask (repeatable; implies `--redact`) |
 
 `import vcr` decodes base64/gzip bodies and parsed-JSON request bodies, drops
 credential-bearing headers, and skips anything it can't import with a printed
-reason. Secrets embedded in request/response **bodies** are not redacted — review
-before committing.
+reason. Secrets embedded in request/response **bodies** are kept unless you pass
+`--redact`, which is best-effort — review before committing either way.
 
 ---
 
@@ -434,10 +537,13 @@ mockagents mcp --manage --agents-dir ./agents   # agent-management tools over MC
 | `--bind` | | `127.0.0.1` | Interface to bind (`0.0.0.0` to expose) |
 | `--server` | | | MCPServer to serve (required when multiple are loaded) |
 | `--manage` | | `false` | Also expose agent-management tools (`list_agents`, `get_agent`, `validate_agent`, `create_agent`, `put_agent`, `delete_agent`) backed by the write API |
+| `--allow-remote-manage` | | `false` | Permit `--manage` on a non-loopback `--bind`. The management tools have no authentication, so without this flag that combination is refused |
 
 The HTTP transport binds `127.0.0.1` by default, per the MCP spec's guidance
 for local servers. Pass `--bind 0.0.0.0` to expose it beyond the host — e.g.
 when running inside a container whose port is mapped out.
+
+The MCP endpoint is `/mcp`; `GET /healthz` is a plain liveness check.
 
 ---
 
@@ -460,7 +566,7 @@ mockagents a2a --agents-dir examples --server weather-a2a
 | `--max-tasks` | | `10000` | Maximum retained A2A tasks |
 | `--max-task-bytes` | | `67108864` | Maximum bytes retained across A2A tasks |
 | `--max-task-history` | | `256` | Maximum retained messages per task |
-| `--task-ttl` | | `30m` | Retention time for terminal tasks |
+| `--task-ttl` | | `30m` | How long a task is kept after its last update, whether it finished or went idle |
 
 The server binds `127.0.0.1` by default, like `mcp`, `record` and `replay`.
 Pass `--bind 0.0.0.0` to expose it beyond the host — e.g. when running inside
@@ -468,7 +574,7 @@ a container whose port is mapped out.
 
 Serves the Agent Card at `/.well-known/agent-card.json` (and the legacy
 `/.well-known/agent.json` alias) and JSON-RPC (`message/send`,
-`message/stream`, `tasks/get`, `tasks/cancel`) on `POST /`.
+`message/stream`, `tasks/get`, `tasks/cancel`) on `POST /`, plus `GET /healthz`.
 
 ---
 
@@ -497,10 +603,27 @@ definition).
 
 ---
 
+## `mockagents completion`
+
+Print a shell completion script for `bash`, `zsh`, `fish` or `powershell`.
+
+```bash
+# Current shell only
+source <(mockagents completion bash)
+
+# Every new bash session (Linux, needs the bash-completion package)
+mockagents completion bash > /etc/bash_completion.d/mockagents
+```
+
+`mockagents completion <shell> --help` prints the install steps for that shell.
+`--no-descriptions` leaves the descriptions out of the suggestions.
+
+---
+
 ## Multi-tenant mode
 
-Set `MOCKAGENTS_MULTI_TENANT=1` before `mockagents start` to enable API-key auth
-+ tenants + RBAC on the `/api/v1/*` management routes. On first boot a `default`
+Set `MOCKAGENTS_MULTI_TENANT=1` before `mockagents start` to enable API-key auth,
+tenants, RBAC and per-tenant quotas on the `/api/v1/*` management routes. On first boot a `default`
 tenant and a bootstrap `platform` key are created; supply the key with
 `MOCKAGENTS_BOOTSTRAP_KEY`, or read the generated one from
 `MOCKAGENTS_BOOTSTRAP_KEY_FILE` (default `<data dir>/bootstrap-admin.key`) —

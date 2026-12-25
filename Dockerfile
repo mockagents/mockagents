@@ -28,7 +28,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 RUN go run ./tools/thirdpartynotices -o /THIRD_PARTY_NOTICES.md
 
 # Stage 2: Minimal runtime image
-FROM alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 ARG VERSION=docker
 LABEL org.opencontainers.image.title="MockAgents" \
@@ -51,6 +51,10 @@ COPY --from=builder /THIRD_PARTY_NOTICES.md /usr/share/doc/mockagents/
 # Create directories for agent definitions and data.
 RUN mkdir -p /agents /data \
     && chown mockagents:mockagents /agents /data
+
+# One example agent, so a plain `docker run` starts. A bind mount or ConfigMap at
+# /agents hides it, so an empty mount still fails instead of serving the example.
+COPY --chown=mockagents:mockagents internal/cli/templates/basic/agents/ /agents/
 
 VOLUME ["/agents", "/data"]
 

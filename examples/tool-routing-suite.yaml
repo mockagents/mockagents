@@ -46,3 +46,19 @@ spec:
           value: "How can I help"
         - type: scenario_matched
           value: default
+
+    - name: weather-then-order-calls-each-tool-once
+      steps:
+        - role: user
+          content: "what's the weather in London?"
+        - role: user
+          content: "track my order please"
+      assertions:
+        - type: tool_call_count      # every call, across both turns
+          count: 2
+        - type: tool_call_count      # only the calls to this tool
+          tool: get_weather
+          count: 1
+        - type: tool_call_count
+          tool: search_orders
+          count: 1

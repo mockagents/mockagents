@@ -12,31 +12,28 @@ every page is server-rendered on demand against the current running server.
 
 ## Client islands
 
-Nine components carry the interactive surface; everything else is a server
+These components carry the interactive surface; everything else is a server
 component:
 
 | Component | Route | Responsibility |
 |---|---|---|
 | `Shell` | all | Sidebar nav, theme toggle |
 | `AgentCatalog` | `/` | Search + protocol filter, delete |
-| `AgentTabs` | `/agents/[name]` | Overview / scenarios / tools / raw JSON |
-| `LogsConsole` | `/logs` | Filters, SSE live feed |
+| `AgentTabs` | `/agents/[name]` | Overview / scenarios / tools / chaos / streaming / definition |
+| `LogsConsole` | `/logs` | Filters, body reveal, SSE live feed |
 | `YamlEditor` | `/editor` | Validate + save |
 | `PipelineEditor` | `/pipelines/[name]/edit` | React Flow DAG editing |
 | `AgentEditor` + `GuidedForm` | `/agents/[name]/edit` | Form/YAML tabs, diff preview, conditional apply |
 | `RunPanel` | `/pipelines/[name]` | Explicit active-runtime pipeline execution |
 | `CopyField` | `/overview` | Copyable SDK settings |
 | `ReportExport` | `/reports` | Evidence export, incl. the included-data review |
-| `DangerConfirm` | `/admin/*`, `/account` | Impact summary + exact-name gate for irreversible actions |
+| `DangerConfirm` | `/`, `/admin/*`, `/account` | Impact summary + exact-name gate for irreversible actions |
 
 ## Read surfaces
 
 - **Overview** (`/overview`) — UX-02. Liveness and readiness are verified
   *separately* (`/api/v1/health` and `/api/v1/ready`), because a server that is
-  up but cannot serve is a different problem from one that is down. Carries the
-  **instrument strip**: server, liveness, readiness, tenant/role, exec mode,
-  configuration revision, engine version and last refresh — every cell real, and
-  "unknown" where a value cannot be established rather than a placeholder.
+  up but cannot serve is a different problem from one that is down.
 
   Nothing on the page is inferred from an empty list. A catalog that could not
   be *read* is reported as unknown, never as an empty install; readiness while
@@ -46,9 +43,11 @@ component:
 
 - **Agent catalog** (`/`) — cards for every loaded agent with model, protocol,
   scenario/tool counts and tags. Search and protocol filter run client-side over
-  the server-fetched list. Cards can delete an agent (editor role).
-- **Agent detail** (`/agents/[name]`) — overview, scenario list, tool list and
-  the raw JSON definition.
+  the server-fetched list. Cards can delete an agent (editor role) once its exact
+  name is typed; a file-backed agent loses its YAML file too.
+- **Agent detail** (`/agents/[name]`) — overview, scenarios, tools, chaos,
+  streaming and the raw definition, plus a **Reload** button that re-reads the
+  agent from disk (editor role).
 - **Pipelines** (`/pipelines`) — cards for every `kind: Pipeline` loaded from the
   agents directory, with topology badge and agent/edge counts.
 - **Pipeline detail** (`/pipelines/[name]`) — static SVG DAG viewer with
@@ -56,13 +55,18 @@ component:
   Each node links to the underlying agent. Also carries the **Run** panel
   (below), which is a write surface rather than a read one.
 - **Interaction logs** (`/logs`) — request/response history, filterable by agent,
-  `since` (RFC3339) and limit (25–250). Each row links to a detail page
-  (`/logs/[id]`) with full bodies, method/path, latency, scenario match and —
-  when pricing is configured — per-row cost in USD. **Live mode** is backed by a
+  session id, `since` and `until` (RFC3339). Filters run on the server and live in
+  the URL, so a view can be shared; the URL also takes `session_prefix`, `offset`
+  and `limit` (1–1000, default 100). The list is loaded without bodies: a body is
+  fetched when you reveal it on the selected row, or on the detail page
+  (`/logs/[id]`), which also shows method/path, latency, scenario match and
+  estimated cost. **Live mode** is backed by a
   real SSE stream at `GET /api/v1/logs/stream` through a same-origin proxy, with
-  capped-exponential reconnect.
+  capped-exponential reconnect. After a reconnect it refetches what it missed, and
+  says so when it cannot prove the gap is closed.
 - **Cost estimates** (`/costs`) — the `/api/v1/costs` aggregate: requests
-  scanned, prompt/completion tokens, USD, plus by-model and by-agent breakdowns.
+  scanned, prompt/completion tokens, USD, plus by-model and by-agent breakdowns,
+  over the last 24 hours, 7 days (default) or 30 days.
   These are *estimated upstream cost for captured requests*, not measured spend
   and not verified savings. The endpoint aggregates over at most a fixed number
   of the most recent rows and reports no truncation flag, so a scan that comes
@@ -107,7 +111,9 @@ component:
   **Save**. Validate posts to `POST /api/v1/config/validate` (the same validator
   as `mockagents validate`) and renders parse/schema errors inline with line
   numbers. Save persists through the agent write API and takes effect
-  immediately; it needs the editor role in multi-tenant mode.
+  immediately; it needs the editor role in multi-tenant mode. It creates the agent
+  named in the document or, unlike the agent editor, replaces one that already
+  has that name without asking.
 - **Pipeline run** (`/pipelines/[name]`, Run panel) — enter an input and
   execute the pipeline through `POST /api/v1/pipelines/{name}/run`.
 
@@ -137,7 +143,10 @@ component:
 
 - **Login** (`/login`) — accepts an API key and validates it server-side, then
   stores it in an HttpOnly `mockagents_api_key` cookie which is injected as
-  `Authorization: Bearer` on every management-API request.
+  `Authorization: Bearer` on every management-API request. The cookie lasts 30
+  days and is `SameSite=Strict`. A production build also marks it `Secure`, so
+  serve the console over HTTPS anywhere but `localhost`. Against a server in
+  single-tenant mode there is nothing to sign in to, and the page says so.
 
   Any authenticated role can sign in. The key is validated against
   `GET /api/v1/identity`, which every role may read; signing in grants nothing
@@ -162,21 +171,28 @@ component:
   exactly once, delivered through a single-read server-side flash so the secret
   never reaches the URL. Delete, rotate and rotate-all each confirm first with
   their own impact summary; delete and rotate-all also require typing the exact
-  name. A **platform** credential additionally gets the quota-override form
+  phrase: the key's name, or the tenant id for rotate-all. A **platform**
+  credential additionally gets the quota-override form
   (`PUT /api/v1/tenants/{id}/quota`) — write-only, because the server exposes no
   per-tenant quota read and pre-filling it would show the wrong tenant's numbers.
 - **Account** (`/account`) — self-service rotate and burn for your own key, both
   behind a confirmation, plus your own quota and month-to-date spend from
   `GET /api/v1/quota` (any authenticated role). A quota that cannot be read
   reports **unknown**, not "unlimited".
-- **Logout** — clears the session cookies and redirects to `/login`.
+- **Logout** — clears the session cookies and redirects to `/login`. An SSO
+  session is also revoked on the server; an API key stays valid.
 
 ## Header
 
-- **Health pill** — goes red when the server is unreachable; every navigation
-  re-runs the probe.
-- **Auth pill** — "sign in" link when anonymous; 8-character token prefix plus a
-  Sign out form when logged in.
+- **Instrument strip** — on every page: server, liveness, readiness, tenant/role,
+  exec mode, configuration revision, engine version and last refresh. Every cell
+  is real, and reads "unknown" where a value cannot be established. Every
+  navigation re-runs the probes.
+- **Auth pill** — "sign in" link when anonymous; 8-character token prefix, linked
+  to `/account`, plus a Sign out form when logged in.
+- **Sidebar** — a section your role cannot open is shown disabled with the role it
+  needs. The strip and sidebar withhold the server address from signed-out
+  visitors in multi-tenant mode; the Overview page still shows it.
 
 ## Running
 
@@ -188,21 +204,30 @@ mockagents start --agents-dir ./examples
 cd gui && npm install && npm run dev
 ```
 
-The console is then on <http://localhost:3001>. Point it at a non-default server
-with `MOCKAGENTS_API_URL`.
+The console is then on <http://localhost:3001>. For a production build, run
+`npm run build` and then `npm start`, which uses the same port. It needs a current
+Node.js: 22.12 or later.
 
-To exercise the admin surfaces, start the server in multi-tenant mode and copy
-the bootstrap key from stderr:
+| Variable | Default | Effect |
+|---|---|---|
+| `MOCKAGENTS_API_URL` | `http://localhost:8080` | Server the console reads, from the machine the console runs on |
+| `MOCKAGENTS_SSO_ENABLED` | unset | `1` adds the SSO sign-in button |
+
+To exercise the admin surfaces, start the server in multi-tenant mode and sign in
+with the bootstrap key. The server writes it to `bootstrap-admin.key` in its data
+directory (the working directory unless `MOCKAGENTS_DATA_DIR` is set) and prints
+only the path:
 
 ```bash
 MOCKAGENTS_MULTI_TENANT=1 mockagents start --agents-dir ./examples
+cat bootstrap-admin.key
 ```
 
 > **Port 3001 in use?** (`EADDRINUSE`) — run `npx next dev --port 3002`, or free
 > the port with `npx kill-port 3001` (on Windows: `netstat -ano | findstr :3001`
 > then `taskkill /PID <pid> /F`).
 
-> **Windows:** if the health pill is stuck on "offline" while the server is
+> **Windows:** if the strip is stuck on an unreachable server while the server is
 > running, set `MOCKAGENTS_API_URL=http://127.0.0.1:8080`. Node's resolver
 > prefers IPv6 for `localhost`, while the Go binary binds IPv4 by default.
 
@@ -252,7 +277,8 @@ the Chromium layer instead, not waived.
 
 - **Server components by default.** Auth state lives in an HttpOnly cookie read
   via `next/headers`, so client code never sees the token.
-- **SSE, not WebSockets.** The server has no WS endpoint. A same-origin proxy at
+- **SSE, not WebSockets.** The management API streams logs over SSE only (the
+  server's one WebSocket is the Realtime mock). A same-origin proxy at
   `/api/logs/stream` threads the auth cookie upstream so `EventSource` works
   without custom headers, and rejects `Sec-Fetch-Site: cross-site` requests so
   the GUI cannot be used as a confused deputy.
@@ -268,7 +294,7 @@ the Chromium layer instead, not waived.
 - Pipeline **creation** (the editor edits existing definitions only).
 - Agent **creation** from the guided form. `/editor` creates agents from a blank
   document; the guided form edits agents that already exist.
-- Guided editing of `spec.chaos`, `spec.tools`, streaming and other sections —
+- Guided editing of `spec.behavior.chaos`, `spec.tools`, streaming and other sections —
   the form names them as present and preserves them, but only YAML edits them.
 - Isolated/offline request preview, match explanation and suite history — these
   are Release B in the [UI transformation epic](../docs/epics/UI_TRANSFORMATION_EPIC.md)

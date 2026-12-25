@@ -8,7 +8,18 @@ real LLM tokens.
 ## Install
 
 ```bash
-npm install @mockagents/sdk
+npm install -D @mockagents/sdk
+```
+
+The first version on npm is 0.6.0-rc.1. To use a build from a checkout
+instead, pack it and install the tarball in your project:
+
+```bash
+git clone https://github.com/mockagents/mockagents.git
+(cd mockagents/sdk/typescript && npm ci && npm run build && npm pack)
+
+# in your project
+npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-*.tgz
 ```
 
 Requires Node.js **18 or later** (uses the built-in `fetch`). The package is
@@ -19,9 +30,43 @@ or pointed to by `binaryPath`, `MOCKAGENTS_BINARY`, or `MOCKAGENTS_BIN`.
 `PATH`, repository-local builds, and custom install roots are never selected
 implicitly. Install it with
 `go install github.com/mockagents/mockagents/cmd/mockagents@latest` or build it
-from the repo with `make build`, then set `binaryPath`.
+from the repo with `make build`, then set `binaryPath` or `MOCKAGENTS_BINARY`.
 
 ## Quick start
+
+Define a mock agent:
+
+```yaml
+# agents/order-agent.yaml
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: order-agent
+spec:
+  protocol: openai-chat-completions
+  model: gpt-4o
+  tools:
+    - name: lookup_order
+      parameters:
+        type: object
+        properties:
+          order_id: { type: string }
+        required: [order_id]
+  behavior:
+    scenarios:
+      - name: order
+        match: { content_contains: "order" }
+        response:
+          content: "Your order has shipped."
+          tool_calls:
+            - name: lookup_order
+              arguments: { order_id: "ORD-1" }
+      - name: default
+        response:
+          content: "Ask me about an order."
+```
+
+Then drive it:
 
 ```ts
 import { MockAgentServer, Scenario, runScenario, expect } from "@mockagents/sdk";
@@ -66,15 +111,16 @@ turn** of a scenario — a multi-turn trajectory is every call it made, in order
 `toHaveToolCallSequence` is full equality, not a subsequence: an unexpected extra
 call fails it.
 
-The two-argument `toHaveToolCallCount(n, name)` narrows to a single tool. That is
-an SDK-only convenience with no YAML equivalent — use the one-argument form when
-you want a check that transfers to a YAML suite.
+The two-argument `toHaveToolCallCount(n, name)` narrows to a single tool, like
+`tool_call_count` with `tool` set. A YAML suite needs a `mockagents` release newer
+than v0.5.0 for that: older ones ignore `tool` and count every call.
 
-Pipeline trajectories use the same entry point:
+Pipeline trajectories use the same entry point. With
+[`examples/research-pipeline.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/research-pipeline.yaml):
 
 ```ts
-const result = await client.runPipeline("research", "summarize the evidence");
-expect(result).toHaveNodeSequence(["plan", "research", "write"]);
+const pipeline = await client.runPipeline("research-pipeline", "summarize the evidence");
+expect(pipeline).toHaveNodeSequence(["researcher", "summarizer"]);
 ```
 
 ## API surface
@@ -92,10 +138,10 @@ Linux stubborn-child test; mocked signal tests alone are insufficient.
 | `toAssistantMessage(response)` | Builds the assistant turn (with `tool_calls`) for replaying a tool round trip. `ToolCall.rawArguments` / `argumentsValid` expose the exact wire arguments. |
 | `Scenario`, `runScenario` | Declarative multi-turn scripts with automatic session scoping. |
 | `expect(target)` | Fluent response/tool assertions plus exact tool-call and pipeline-node trajectory assertions. |
-| `adapters.chatOpenAI(server)` | Returns a `@langchain/openai` `ChatOpenAI` pointed at the mock. |
-| `adapters.chatAnthropic(server)` | Returns a `@langchain/anthropic` `ChatAnthropic` pointed at the mock. |
+| `await adapters.chatOpenAI(server)` | Returns a `@langchain/openai` `ChatOpenAI` pointed at the mock. |
+| `await adapters.chatAnthropic(server)` | Returns a `@langchain/anthropic` `ChatAnthropic` pointed at the mock. |
 | `adapters.patchEnv(server)` | Temporarily sets `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` for LangGraph-style frameworks. |
-| `adapters.mockOpenAIProvider(server)` | Returns a `@ai-sdk/openai` provider pointed at the mock. |
+| `await adapters.mockOpenAIProvider(server)` | Returns a `@ai-sdk/openai` provider pointed at the mock. |
 
 Framework adapters are lazy-imported — installing `@mockagents/sdk` does **not**
 pull in LangChain or Vercel AI SDK. They raise a descriptive error on first

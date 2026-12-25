@@ -1,6 +1,6 @@
 {
   "name": "@mockagents/sdk",
-  "version": "0.5.0",
+  "version": "0.6.0-rc.1",
   "description": "TypeScript SDK for MockAgents — simulate, test, and validate AI agent integrations",
   "type": "module",
   "main": "./dist/index.js",
@@ -43,10 +43,10 @@
   ],
   "license": "Apache-2.0",
   "devDependencies": {
-    "@types/node": "^26.6.4",
-    "rimraf": "^6.0.0",
-    "typescript": "^7.0.2",
-    "vitest": "^5.0.3"
+    "@types/node": "^26.6.12",
+    "rimraf": "^6.1.6",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   },
   "repository": {
     "type": "git",

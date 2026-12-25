@@ -10,12 +10,28 @@ set -euo pipefail
 docker load --input candidate/images/linux-amd64.tar
 docker load --input candidate/images/linux-arm64.tar
 
+# config_digest prints the image config digest recorded in a `docker save` style
+# archive. `docker image inspect .Id` is not a substitute: with the containerd
+# image store (the default since Docker 29) it is the manifest digest, which
+# never equals the config digest the registry reports.
+config_digest() {
+  local path hex
+  path=$(tar -xOf "$1" manifest.json | jq -r '.[0].Config')
+  hex="${path##*/}"
+  hex="${hex%.json}"
+  [[ "$hex" =~ ^[0-9a-f]{64}$ ]] || {
+    echo "cannot read the image config digest from $1" >&2
+    return 1
+  }
+  printf 'sha256:%s' "$hex"
+}
+
 ensure_arch() {
   local registry="$1" arch="$2"
   local source="mockagents-candidate:${GITHUB_SHA}-${arch}"
   local target="${registry}:${VERSION}-${arch}"
   local local_config remote_json remote_config
-  local_config=$(docker image inspect --format '{{.Id}}' "$source")
+  local_config=$(config_digest "candidate/images/linux-${arch}.tar")
 
   if remote_json=$(docker manifest inspect "$target" 2>/dev/null); then
     remote_config=$(jq -r '.config.digest // empty' <<<"$remote_json")

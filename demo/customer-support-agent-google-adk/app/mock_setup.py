@@ -3,8 +3,9 @@
 ADK builds a `google-genai` client internally. The genai SDK reads the
 **`GOOGLE_GEMINI_BASE_URL`** env var for the Gemini-API base URL, so setting it
 (plus selecting the Gemini API over Vertex) redirects ADK's calls to MockAgents'
-native Gemini endpoint (`/v1beta/models/<model>:generateContent`). No code change
-to the agent itself — just env.
+native Gemini endpoint (`/v1beta/models/<model>:generateContent`, or the same under
+`/v1`, which google-genai 3.x calls when used directly). No code change to the agent
+itself — just env.
 
 These must be set BEFORE the agent runs (the client is created lazily), so call
 `configure_gemini_env()` at the top of each entry point.
@@ -19,7 +20,7 @@ SUPPORT_MODEL = "gemini-2.0-flash"
 
 
 def base_url() -> str:
-    # Server ROOT — the genai client appends /v1beta/models/<model>:generateContent.
+    # Server ROOT — the genai client appends /v1 or /v1beta and the model path.
     return os.environ.get("MOCKAGENTS_BASE_URL", "http://localhost:8080")
 
 

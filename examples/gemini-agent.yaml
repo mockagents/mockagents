@@ -4,6 +4,7 @@
 # google-generativeai / @google/generative-ai SDK (or a raw client) at:
 #   http://localhost:8080/v1beta/models/gemini-1.5-pro:generateContent
 #   http://localhost:8080/v1beta/models/gemini-1.5-pro:streamGenerateContent?alt=sse
+# The same paths work under /v1, which google-genai / @google/genai 3.x call.
 apiVersion: mockagents/v1
 kind: Agent
 metadata:

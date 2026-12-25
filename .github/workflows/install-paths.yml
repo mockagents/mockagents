@@ -66,9 +66,8 @@ jobs:
           if [[ -z "$tag" ]]; then
             tag=$(gh release list --repo "${{ github.repository }}" --exclude-pre-releases --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
           fi
-          # A completed prerelease must be verified too. Stable-only channels
-          # (currently Homebrew) remain declared pending and therefore do not
-          # make an otherwise complete prerelease look broken.
+          # A completed prerelease must be verified too. The report expects
+          # every channel to work for one, except Homebrew (stable-only).
           [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-([0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*))?$ ]] || {
             echo "invalid release tag: $tag"; exit 1;
           }
@@ -93,16 +92,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "20"
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -129,10 +128,10 @@ jobs:
               # 0.5.0, so every exact-channel check failed for prereleases.
               observed=$(printf '%s\n' "$observed" \
                 | grep -Eo '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?' \
-                | tail -1)
+                | tail -1) || observed=none   # no version printed, e.g. "dev"
               if [[ "$observed" == "$TARGET_VERSION" ]]; then status=ok; else status=fail; fi
               record "$id" "$status" "${observed:-none}" "$desc"
-              echo "OK"
+              echo "$status (observed ${observed:-none}, expected $TARGET_VERSION)"
             else
               record "$id" fail none "$desc"
               echo "FAILED (exit $?)"
@@ -159,22 +158,33 @@ jobs:
 
           # --- paths pending publication ---------------------------------
           check docker-hub "docker run from Docker Hub" \
-            docker run --rm "mockagents/mockagents:$TARGET_VERSION" --version
+            bash -c 'bash scripts/smoke-start.sh docker run --rm -p 8080:8080 "mockagents/mockagents:$TARGET_VERSION" \
+                     && docker run --rm "mockagents/mockagents:$TARGET_VERSION" --version'
 
           check ghcr "docker run from GHCR" \
-            docker run --rm "ghcr.io/mockagents/mockagents:$TARGET_VERSION" --version
+            bash -c 'bash scripts/smoke-start.sh docker run --rm -p 8080:8080 "ghcr.io/mockagents/mockagents:$TARGET_VERSION" \
+                     && docker run --rm "ghcr.io/mockagents/mockagents:$TARGET_VERSION" --version'
 
           check npx "npx mockagents" \
-            npx -y "mockagents@$TARGET_VERSION" --version
+            bash -c 'bash scripts/smoke-start.sh npx -y "mockagents@$TARGET_VERSION" start \
+                     && npx -y "mockagents@$TARGET_VERSION" --version'
 
           check npm-sdk "npm @mockagents/sdk" \
             bash -c 'cd "$(mktemp -d)" && npm init -y >/dev/null && npm install --silent "@mockagents/sdk@$TARGET_VERSION" && node --input-type=module -e "await import(\"@mockagents/sdk\")" && printf "%s\n" "$TARGET_VERSION"'
 
+          # The main entry imports vitest, which refuses to load outside a run.
           check npm-vitest "npm @mockagents/vitest" \
-            bash -c 'cd "$(mktemp -d)" && npm init -y >/dev/null && npm install --silent "@mockagents/sdk@$TARGET_VERSION" "@mockagents/vitest@$TARGET_VERSION" vitest@2 && node --input-type=module -e "await import(\"@mockagents/vitest\"); await import(\"@mockagents/vitest/jest\")" && printf "%s\n" "$TARGET_VERSION"'
+            bash -c 'cd "$(mktemp -d)" && npm init -y >/dev/null && npm install --silent "@mockagents/sdk@$TARGET_VERSION" "@mockagents/vitest@$TARGET_VERSION" vitest@2 \
+                     && node --input-type=module -e "await import(\"@mockagents/vitest/jest\")" \
+                     && printf "%s\n" "import { expect, test } from \"vitest\";" "import { setupMockAgents } from \"@mockagents/vitest\";" \
+                          "test(\"imports\", () => expect(setupMockAgents).toBeTypeOf(\"function\"));" > probe.test.mjs \
+                     && npx vitest run probe.test.mjs >&2 \
+                     && printf "%s\n" "$TARGET_VERSION"'
 
           check pipx "pipx run mockagents" \
-            bash -c 'pip install --quiet pipx && pipx run "mockagents==$TARGET_VERSION" --version'
+            bash -c 'pip install --quiet pipx \
+                     && bash scripts/smoke-start.sh pipx run "mockagents==$TARGET_VERSION" start \
+                     && pipx run "mockagents==$TARGET_VERSION" --version'
 
           check pypi "pip install mockagents" \
             bash -c 'python -m venv /tmp/probe-venv && /tmp/probe-venv/bin/pip install --quiet "mockagents==$TARGET_VERSION" && /tmp/probe-venv/bin/python -c "import mockagents; print(mockagents.__version__)"'
@@ -184,7 +194,7 @@ jobs:
             "$RUNNER_OS" "$RUNNER_ARCH" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" \
             > platform-linux.json
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: results-linux
           path: |
@@ -197,14 +207,18 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Homebrew tap install
         run: |
           set -uo pipefail
-          if timeout 600 brew install mockagents/tap/mockagents > /tmp/brew.log 2>&1 \
+          # macOS has no `timeout`; perl's alarm survives exec and stops brew.
+          if perl -e 'alarm shift; exec @ARGV or die' 600 \
+               brew install mockagents/tap/mockagents > /tmp/brew.log 2>&1 \
+             && bash scripts/smoke-start.sh mockagents start >> /tmp/brew.log 2>&1 \
              && mockagents --version >> /tmp/brew.log 2>&1; then
             observed=$(mockagents --version \
               | grep -Eo '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?' \
-              | tail -1)
+              | tail -1) || observed=none
             printf 'homebrew|ok|%s|brew install from tap\n' "$observed" > results-macos.txt
           else
             printf 'homebrew|fail|none|brew install from tap\n' > results-macos.txt
@@ -215,7 +229,7 @@ jobs:
             "$RUNNER_OS" "$RUNNER_ARCH" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" \
             > platform-macos.json
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: results-macos
           path: |
@@ -229,10 +243,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.0
         with:
           path: artifacts
           merge-multiple: true
@@ -292,7 +306,7 @@ jobs:
             --metadata install-evidence-metadata.json \
             --output "$snapshot"
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: install-evidence-review-${{ needs.target.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}

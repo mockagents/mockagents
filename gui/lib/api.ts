@@ -392,6 +392,23 @@ export interface ListAuditOptions {
   limit?: number;
 }
 
+/** GET a management-API collection. A null result means exactly one thing: the
+ * server refused this credential (401/403).
+ *
+ * A `null` BODY is not a refusal. Servers up to v0.5.0 encode an empty list
+ * that way, and the console may be newer than the server it talks to, so it is
+ * read as an empty list. Returning it as-is made a tenant without keys look
+ * like one the operator may not manage. */
+async function listOrForbidden<T>(path: string): Promise<T[] | null> {
+  try {
+    const items = await fetchJSON<T[] | null>(path);
+    return items === null ? [] : items;
+  } catch (err) {
+    if (err instanceof APIError && (err.status === 401 || err.status === 403)) return null;
+    throw err;
+  }
+}
+
 /** Fetch recent audit events. Returns null on 401/403 so multi-tenant
  * deployments can show a "needs admin token" notice instead of crashing. */
 export async function listAudit(options: ListAuditOptions = {}): Promise<AuditEvent[] | null> {
@@ -401,13 +418,7 @@ export async function listAudit(options: ListAuditOptions = {}): Promise<AuditEv
   if (options.since) params.set("since", options.since);
   if (options.limit !== undefined) params.set("limit", String(options.limit));
   const qs = params.toString();
-  const path = qs ? `/api/v1/audit?${qs}` : "/api/v1/audit";
-  try {
-    return await fetchJSON<AuditEvent[]>(path);
-  } catch (err) {
-    if (err instanceof APIError && (err.status === 401 || err.status === 403)) return null;
-    throw err;
-  }
+  return listOrForbidden<AuditEvent>(qs ? `/api/v1/audit?${qs}` : "/api/v1/audit");
 }
 
 /** Returns the base URL the GUI is configured to talk to. */
@@ -543,12 +554,7 @@ export interface NewAPIKeyResult {
 /** List every tenant. Returns null on 401/403 so the page can render a
  * "needs admin token" notice instead of crashing. */
 export async function listTenants(): Promise<Tenant[] | null> {
-  try {
-    return await fetchJSON<Tenant[]>("/api/v1/tenants");
-  } catch (err) {
-    if (err instanceof APIError && (err.status === 401 || err.status === 403)) return null;
-    throw err;
-  }
+  return listOrForbidden<Tenant>("/api/v1/tenants");
 }
 
 export async function createTenant(name: string): Promise<Tenant> {
@@ -559,13 +565,10 @@ export async function deleteTenant(id: string): Promise<void> {
   await fetchJSON<void>(`/api/v1/tenants/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
+/** List a tenant's keys. Returns null on 401/403; a tenant without keys is an
+ * empty array. */
 export async function listAPIKeys(tenantId: string): Promise<APIKey[] | null> {
-  try {
-    return await fetchJSON<APIKey[]>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/keys`);
-  } catch (err) {
-    if (err instanceof APIError && (err.status === 401 || err.status === 403)) return null;
-    throw err;
-  }
+  return listOrForbidden<APIKey>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/keys`);
 }
 
 export async function createAPIKey(tenantId: string, name: string, role: Role): Promise<NewAPIKeyResult> {
@@ -575,15 +578,27 @@ export async function createAPIKey(tenantId: string, name: string, role: Role): 
   });
 }
 
-export async function updateAPIKeyRole(id: string, role: Role): Promise<{ id: string; role: Role }> {
-  return fetchJSON<{ id: string; role: Role }>(`/api/v1/keys/${encodeURIComponent(id)}`, {
+/** Path of a single-key route. These routes carry no tenant in the path: the
+ * server acts on the caller's own tenant unless `?tenant=` names another, which
+ * only a platform caller may do (anyone else gets a 404). Naming the caller's
+ * own tenant changes nothing, so the owning tenant is always sent. */
+function apiKeyPath(tenantId: string, id: string, action = ""): string {
+  return `/api/v1/keys/${encodeURIComponent(id)}${action}?tenant=${encodeURIComponent(tenantId)}`;
+}
+
+export async function updateAPIKeyRole(
+  tenantId: string,
+  id: string,
+  role: Role,
+): Promise<{ id: string; role: Role }> {
+  return fetchJSON<{ id: string; role: Role }>(apiKeyPath(tenantId, id), {
     method: "PATCH",
     body: { role },
   });
 }
 
-export async function deleteAPIKey(id: string): Promise<void> {
-  await fetchJSON<void>(`/api/v1/keys/${encodeURIComponent(id)}`, { method: "DELETE" });
+export async function deleteAPIKey(tenantId: string, id: string): Promise<void> {
+  await fetchJSON<void>(apiKeyPath(tenantId, id), { method: "DELETE" });
 }
 
 export interface BulkRotateResult {
@@ -615,8 +630,8 @@ export async function bulkRotateTenantKeys(
  * role, and tenant stay the same; only the plaintext changes. The
  * returned plaintext is only shown once — the caller must surface it
  * to the operator immediately and then discard it. */
-export async function rotateAPIKey(id: string): Promise<NewAPIKeyResult> {
-  return fetchJSON<NewAPIKeyResult>(`/api/v1/keys/${encodeURIComponent(id)}/rotate`, {
+export async function rotateAPIKey(tenantId: string, id: string): Promise<NewAPIKeyResult> {
+  return fetchJSON<NewAPIKeyResult>(apiKeyPath(tenantId, id, "/rotate"), {
     method: "POST",
   });
 }

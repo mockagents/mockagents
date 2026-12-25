@@ -16,16 +16,16 @@ trap 'rm -rf "$tmp"' EXIT
 pass=0
 fail=0
 
-# run <name> <expected-exit> <results-content> <pending-content> [expected-substring]
+# run <name> <expected-exit> <results-content> <pending-content> [expected-substring] [version]
 run() {
-  local name="$1" want="$2" results="$3" pending="$4" needle="${5:-}"
+  local name="$1" want="$2" results="$3" pending="$4" needle="${5:-}" version="${6:-0.5.0}"
   printf '%s\n' "$results" > "$tmp/results.txt"
   printf '%s\n' "$pending" > "$tmp/pending.txt"
   : > "$tmp/summary.md"
 
   local out got
   cut -d'|' -f1 "$tmp/results.txt" | sed '/^$/d' | sort -u > "$tmp/required.txt"
-  out=$(bash "$SCRIPT" "$tmp/results.txt" "$tmp/pending.txt" "$tmp/required.txt" 0.5.0 "$tmp/summary.md" 2>&1)
+  out=$(bash "$SCRIPT" "$tmp/results.txt" "$tmp/pending.txt" "$tmp/required.txt" "$version" "$tmp/summary.md" 2>&1)
   got=$?
 
   local ok=1
@@ -96,6 +96,26 @@ run "stale successful result -> red" 1 \
   'go|ok|0.4.0|go install' \
   '# none' \
   "expected 0.5.0"
+
+run "candidate: pending channels work, Homebrew does not -> green" 0 \
+  'npx|ok|0.6.0-rc.1|npx
+homebrew|fail|none|brew install' \
+  'npx
+homebrew' \
+  "" 0.6.0-rc.1
+
+run "candidate: a pending channel fails -> red" 1 \
+  'npx|fail|none|npx
+homebrew|fail|none|brew install' \
+  'npx
+homebrew' \
+  "must work on every channel" 0.6.0-rc.1
+
+run "candidate: Homebrew still has the last stable release -> green" 0 \
+  'npx|ok|0.6.0-rc.1|npx
+homebrew|ok|0.5.0|brew install' \
+  '# none' \
+  "" 0.6.0-rc.1
 
 # Validate completeness, duplicates and status vocabulary against an explicit set.
 printf 'go\nbinary\n' > "$tmp/required.txt"

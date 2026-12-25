@@ -35,13 +35,13 @@ The server supplies a nonblocking node recorder so every attempted node can prod
 | `response_contains`, `response_matches`, `refusal` | Final response content/refusal |
 | `scenario_matched` | Selected scenario in the relevant final response |
 | `tool_call`, `tool_call_args` | Named calls; the latter supports dotted argument paths and tolerant numeric comparison |
-| `tool_call_count`, `tool_call_sequence`, `no_tool_call` | Tool trajectory across user turns |
+| `tool_call_count`, `tool_call_sequence`, `no_tool_call` | Tool trajectory across user turns; `tool_call_count` with `tool` counts only the calls to that tool |
 | `node_sequence` | Ordered pipeline nodes accumulated across turns |
 | `tool_error` | Simulated tool error result in the trajectory |
 | `handles_tool_error` | Earlier error plus clean, nonempty, non-refusal final answer without final-turn tool errors |
 | `latency_ms_lt` | Measured case latency against `max_ms` |
 
-`node_id` can select a node response in a pipeline assertion; inspect the runner for the specific assertion's scope. For pipeline recovery, `handles_tool_error` treats the entire final turn as the unit: an error in an earlier node of that same last turn still prevents it being considered clean.
+Each type accepts only the fields it reads; validation rejects any other field that is set, `node_id` on whole-run assertions included. The list is `assertionFields` in the [suite validator](../../internal/config/testsuite_validator.go), mirrored in the JSON schema. `node_id` can select a node response in a pipeline assertion; inspect the runner for the specific assertion's scope. For pipeline recovery, `handles_tool_error` treats the entire final turn as the unit: an error in an earlier node of that same last turn still prevents it being considered clean.
 
 Use framework/application tests to verify the client's actual orchestration logic over HTTP, then use YAML suites to verify fixture/pipeline contracts. Do not substitute fixture self-tests for client integration coverage.
 

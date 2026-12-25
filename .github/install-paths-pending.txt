@@ -8,6 +8,9 @@
 # shipped and this file plus the README install table are now stale. Delete the
 # line to clear it.
 #
+# The list covers stable releases only. A release candidate must work on every
+# channel except Homebrew, whatever is listed here.
+#
 # Cause: the v0.4.0 release run (2026-06-20) failed in its publish jobs —
 # missing Docker Hub / npm / PyPI credentials and an unconfigured `pypi`
 # deployment environment. The packages are built and versioned in-tree; nothing

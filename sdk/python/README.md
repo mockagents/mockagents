@@ -9,9 +9,16 @@ MCP, and A2A APIs so application and agent tests do not call live providers.
 pip install mockagents
 ```
 
+The first version on PyPI is 0.6.0-rc.1. To install from the repository instead:
+
+```bash
+pip install "mockagents @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"
+```
+
 Python 3.10 through 3.13 is supported. The package controls the MockAgents Go
 binary. Install it separately, set `MOCKAGENTS_BINARY=/absolute/path/mockagents`,
-or opt in to verified release downloads with `MOCKAGENTS_AUTO_DOWNLOAD=1`.
+download a verified copy with the `mockagents-install` command, or opt in to
+verified downloads on first use with `MOCKAGENTS_AUTO_DOWNLOAD=1`.
 Automatic discovery checks fixed system and Homebrew install roots and ignores
 `PATH`; select a repository-local or custom build explicitly with
 `binary_path=...` or `MOCKAGENTS_BINARY`. Downloaded binaries and their release
@@ -47,8 +54,14 @@ mockagents_agents_dir = ./agents
 ```
 
 The session fixture also accepts `--mockagents-agents-dir` and
-`--mockagents-binary`. A fixture startup failure is cleaned up before pytest
+`--mockagents-binary`. The command-line option wins, then the
+`MOCKAGENTS_AGENTS_DIR` environment variable, then `pytest.ini`. A fixture startup failure is cleaned up before pytest
 reports the error.
 
-See the [repository documentation](https://github.com/mockagents/mockagents/tree/main/docs)
-for agent schemas, protocol examples, and API details.
+The `mockagents` fixture redirects provider SDKs through environment variables, so
+create clients inside your functions rather than at import time.
+
+See the [Python SDK guide](https://github.com/mockagents/mockagents/blob/main/site/docs/sdk/python-sdk.md)
+for the full API, and the
+[user documentation](https://github.com/mockagents/mockagents/tree/main/site/docs)
+for agent schemas and protocol examples.

@@ -6,7 +6,20 @@ at it — so your existing application code runs against a deterministic mock,
 with no token spend and no code changes.
 
 ```bash
-npm install -D @mockagents/vitest @mockagents/sdk
+npm install -D @mockagents/sdk @mockagents/vitest vitest
+```
+
+The first version on npm is 0.6.0-rc.1. To use builds from a checkout instead,
+pack both, the SDK first, and install the tarballs in your project:
+
+```bash
+git clone https://github.com/mockagents/mockagents.git
+(cd mockagents/sdk/typescript && npm ci && npm run build && npm pack)
+(cd mockagents/sdk/vitest && npm ci && npm run build && npm pack)
+
+# in your project
+npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-*.tgz \
+  /path/to/mockagents/sdk/vitest/mockagents-vitest-*.tgz vitest
 ```
 
 Requires Node.js **18+**. The `mockagents` Go binary must be installed in a
@@ -14,7 +27,7 @@ standard system or Homebrew root, or pointed to by `binaryPath`,
 `MOCKAGENTS_BINARY`, or `MOCKAGENTS_BIN`. `PATH`, repository-local builds, and
 custom install roots are never selected implicitly. Install it with `go install
 github.com/mockagents/mockagents/cmd/mockagents@latest` or build it from the
-repo with `make build`, then set `binaryPath`.
+repo with `make build`, then set `binaryPath` or `MOCKAGENTS_BINARY`.
 
 ## Quick start (Vitest) — green in 5 lines
 
@@ -50,9 +63,17 @@ through the returned handle: `mock.url`, `mock.server`, `mock.client`.
 | `GOOGLE_GEMINI_BASE_URL` | `<mock-url>` |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `GOOGLE_API_KEY` | `mock-key` (dummy) |
 
-> **Gemini caveat:** the base-URL redirect is honored only by the newer
-> `@google/genai` client (and the Vercel AI SDK's Google provider). The legacy
-> `google-generativeai` package has no base-URL env var.
+These variables do not redirect every client:
+
+- **The Vercel AI SDK's Google provider** has no base-URL variable. Use
+  ``createGoogleGenerativeAI({ baseURL: `${mock.url}/v1beta`, apiKey: "mock" })``.
+- **The Vercel AI SDK's Anthropic provider** reads `ANTHROPIC_BASE_URL` but expects
+  it to end in `/v1`. Use
+  ``createAnthropic({ baseURL: `${mock.url}/v1`, apiKey: "mock" })``.
+- **Clients created when a module loads** read the environment before `beforeAll`
+  runs, and keep calling the real provider. This includes the AI SDK's ready-made
+  `openai`, `anthropic` and `google` providers. Create the client inside the test.
+- **The legacy `@google/generative-ai` package** has no base-URL variable.
 
 ## Using the built-in client
 
@@ -74,7 +95,10 @@ test("weather tool routes correctly", async () => {
 
 The reason to mock rather than stub is that you can check the *shape* of what
 the agent did — which tools, in which order, how many times — not just its final
-text. `runScenario` drives a multi-turn conversation through `mock.client`:
+text. `runScenario` drives a multi-turn conversation through `mock.client`. This
+example passes with
+[`examples/tool-routing-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/tool-routing-agent.yaml) as the
+only file in `./agents`:
 
 ```ts
 import { Scenario, expect as expectAgent, runScenario } from "@mockagents/sdk";
@@ -134,8 +158,8 @@ Jest's global `beforeAll` / `afterAll`.
 
 Both this package and `@mockagents/sdk` are **ESM-only** (there is no CommonJS
 build), so Jest must run your tests as ES modules. Jest's default CommonJS
-runtime fails with `ERR_PACKAGE_PATH_NOT_EXPORTED` or a "Cannot use import
-statement" error. To set it up:
+runtime fails with errors such as "Must use import to load ES Module", "Cannot find
+module '@mockagents/vitest/jest'" or "Cannot use import statement". To set it up:
 
 - Run Jest with `NODE_OPTIONS=--experimental-vm-modules`. For example, set
   `"test": "NODE_OPTIONS=--experimental-vm-modules jest"` (use `cross-env` on
