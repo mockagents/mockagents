@@ -23,6 +23,7 @@ Generated from non-test Go imports. These are direct package dependencies, not r
 | `demo/agent-playground/internal/trace` |  |
 | `demo/agent-playground/internal/workflow` | `demo/agent-playground/internal/agents`, `demo/agent-playground/internal/config`, `demo/agent-playground/internal/guard`, `demo/agent-playground/internal/metrics`, `demo/agent-playground/internal/retry`, `demo/agent-playground/internal/router`, `demo/agent-playground/internal/trace` |
 | `demo/agent-playground/internal/workflows` | `demo/agent-playground/internal/agents`, `demo/agent-playground/internal/config`, `demo/agent-playground/internal/guard`, `demo/agent-playground/internal/retry`, `demo/agent-playground/internal/tools`, `demo/agent-playground/internal/workflow` |
+| `demo/workshop/incident` |  |
 | `docs/reviews/security-probe` | `internal/engine/state`, `internal/engine`, `internal/metrics`, `internal/recording`, `internal/server`, `internal/tenancy` |
 | `internal/a2a` | `internal/chaos`, `internal/types` |
 | `internal/adapter` | `internal/chaos`, `internal/engine`, `internal/realtime`, `internal/retention`, `internal/streaming`, `internal/types`, `internal/vector` |

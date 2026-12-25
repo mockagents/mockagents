@@ -1,5 +1,9 @@
 # MockAgents documentation
 
+Start the [developer workshop](../demo/workshop/README.md) to practice with a live local server.
+[Trace the three clients](../demo/workshop/HOW_MOCKAGENTS_WORKS.md) or review the
+[sample application roadmap](design/sample-application-roadmap.md).
+
 Start with the [developer handoff](handoff/README.md) for a connected explanation of the product, implementation, contracts, and operating model. The [user documentation](../site/docs/index.md) has the getting-started guides, a guide for each feature and provider, and the reference pages; the [OpenAPI document](api-spec.yaml) describes the management API and selected provider operations.
 
 | Directory / document | Purpose |

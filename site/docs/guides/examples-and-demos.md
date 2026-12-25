@@ -56,6 +56,7 @@ Each demo is a small, complete application with its own README. None needs a pro
 
 | Demo | Shows |
 |---|---|
+| [Developer workshop](../getting-started/workshop.md) | 12 local exercises, three standalone clients and a live MockAgents dashboard. Python, TypeScript and Go |
 | [`agent-playground`](https://github.com/mockagents/mockagents/tree/main/demo/agent-playground) | 23 agents and 4 workflows with an API, a web UI, and a CLI. Go |
 | [`customer-support-agent`](https://github.com/mockagents/mockagents/tree/main/demo/customer-support-agent) | A triage agent with tools. OpenAI Agents SDK, Chat Completions |
 | [`customer-support-agent-claude`](https://github.com/mockagents/mockagents/tree/main/demo/customer-support-agent-claude) | The same agent with the Claude Agent SDK |

@@ -1,0 +1,14 @@
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: incident-router
+spec:
+  protocol: openai-chat-completions
+  model: workshop-router
+  behavior:
+    scenarios:
+      - name: outage
+        match: { content_contains: "outage" }
+        response: { content: "PAGE checkout" }
+      - name: routine
+        response: { content: "WATCH latency" }
