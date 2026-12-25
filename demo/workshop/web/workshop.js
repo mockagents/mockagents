@@ -234,10 +234,13 @@ function renderPlatform(data) {
   renderLog();
   rows("#runs", data.runs.map(run => {
     const usage = run.usage;
-    const check = run.batch ? run.batch.failed + " failed lines" :
-      run.chunks != null ? run.chunks + " chunks" : "";
+    // Failed batch lines can have an error file entry with no HTTP response.
+    const outcome = run.batch
+      ? run.batch.completed + " of " + run.batch.total + " completed · " + run.batch.failed + " failed"
+      : run.statuses.join(" → ") || dash;
+    const check = run.chunks != null ? run.chunks + " chunks" : "";
     return [run.app + " / " + run.case, run.nodes.join(" → ") || dash,
-      run.statuses.join(" → ") || dash, [run.fault, check].filter(Boolean).join(" · ") || dash,
+      outcome, [run.fault, check].filter(Boolean).join(" · ") || dash,
       usage ? usage.prompt_tokens + " / " + usage.completion_tokens : dash,
       element("span", (run.passed ? "Pass · " : "Fail · ") + run.decision, run.passed ? "ok" : "warning")];
   }), "Run an exercise to see the client’s decision and usage.");

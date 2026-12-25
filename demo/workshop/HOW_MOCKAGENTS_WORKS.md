@@ -64,7 +64,9 @@ Select **View activity on the live server** after a run. The workshop reads fixe
 
 **Try a fault twice.** Choose **Incident desk → Recover from overload**. Before each run the launcher calls `POST /api/v1/agents/incident-degraded/reload` so the configured first two attempts fail again. Expect `triage → lead`, two 503s and then 200. The server log includes separate pipeline nodes marked **Node**. Log writes are asynchronous, so use **Refresh** if an entry is still pending. The client trace gives the exact order of attempts.
 
-**Read the token count.** A run sums the `prompt_tokens` and `completion_tokens` fields that clients received from successful batch lines, dispatch replies or the final stream usage frame. The numbers simulate provider usage. They exclude internal pipeline calls and replies without usage. An interrupted stream can show a dash. An invoice run can appear only in **Workshop runs** because MockAgents processes batch lines internally.
+**Read the token count.** A run sums the `prompt_tokens` and `completion_tokens` fields that clients received from successful batch lines, dispatch replies or the final stream usage frame. The numbers simulate provider usage. They exclude internal pipeline calls and replies without usage. An interrupted stream can show a dash.
+
+**Check an invoice batch.** MockAgents processes batch lines internally, so invoice results appear in **Workshop runs**. The **HTTP sequence or batch result** column uses the job's completed and failed counts for invoices. A line rejected before execution has no HTTP status. In **A failed batch line**, expect **1 of 2 completed · 1 failed**. Open **Poll the batch** for the job ID and **Collect output and errors** for the rejected invoice. In **An extra zero**, both lines complete and the ledger still catches the wrong amount.
 
 **Verify persistence.** Start from the repository root with the following command. Add `--prebuilt` in a staged copy.
 

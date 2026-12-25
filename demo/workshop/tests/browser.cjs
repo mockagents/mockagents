@@ -69,7 +69,13 @@ async function exercise(base) {
     assert.equal(await page.locator("#agents tr").count(), 9);
     assert.equal(await page.locator("#runs tr").count(), 12);
     assert.match(await page.locator("#graph").innerText(), /incident-routing/);
-    assert.match(await page.locator("#runs").innerText(), /503 → 503 → 200/);
+    const runOutcome = name => page.locator("#runs tr").filter({ hasText: name }).locator("td").nth(2);
+    assert.equal(await runOutcome("invoices / partial").innerText(), "1 of 2 completed · 1 failed");
+    for (const scenario of ["clean", "mismatch", "refusal"]) {
+      assert.equal(await runOutcome("invoices / " + scenario).innerText(), "2 of 2 completed · 0 failed");
+    }
+    assert.equal(await runOutcome("dispatch / orphan").innerText(), "200 → 400");
+    assert.equal(await runOutcome("incident / retry").innerText(), "503 → 503 → 200");
     assert.match(await page.locator("#runs").innerText(), /triage → lead/);
     assert.match(await page.locator("#runs").innerText(), /Cut stream/);
     await page.locator("#log").getByText("503").first().waitFor();

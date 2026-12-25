@@ -115,7 +115,7 @@ def run(case, port):
     if job["status"] != "completed":
         raise RuntimeError(f"Batch did not complete: {states}")
     counts = job["request_counts"]
-    log("Poll the batch", " → ".join(states) + f" · {counts['failed']} request errors", job)
+    log("Poll the batch", " → ".join(states) + f" · Failed requests: {counts['failed']}", job)
     rows = []
     for field in ("output_file_id", "error_file_id"):
         if job.get(field):

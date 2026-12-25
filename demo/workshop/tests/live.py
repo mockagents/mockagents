@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import workshop
+from invoices.app import request
 
 
 class LiveWorkshop(unittest.TestCase):
@@ -27,7 +28,21 @@ class LiveWorkshop(unittest.TestCase):
                 self.assertEqual(len(runner.monitor.snapshot()["agents"]), 9)
                 for key in [*workshop.CASES, ("incident", "retry")]:
                     with self.subTest(case=key):
-                        self.assertTrue(runner.run(*key)["passed"])
+                        report = runner.run(*key)
+                        self.assertTrue(report["passed"])
+                        if key[0] == "invoices":
+                            job = report["events"][1]["data"]
+                            stored = request(port, "/v1/batches/" + job["id"])
+                            counts = stored["request_counts"]
+                            failed = int(key[1] == "partial")
+                            self.assertEqual(counts, {"total": 2, "completed": 2 - failed, "failed": failed})
+                            self.assertEqual(runner.monitor.snapshot()["runs"][0]["batch"], counts)
+                            if failed:
+                                errors = request(port, "/v1/files/" + stored["error_file_id"] + "/content")
+                                self.assertEqual(len(errors), 1)
+                                self.assertEqual(errors[0]["custom_id"], "INV-102")
+                                self.assertIsNone(errors[0]["response"])
+                                self.assertEqual(errors[0]["error"]["code"], "invalid_request")
                 for _ in range(100):
                     snapshot = runner.monitor.snapshot()
                     faults = [row for row in snapshot["logs"] if row["response_status"] == 503]
