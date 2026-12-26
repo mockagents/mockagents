@@ -4,6 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 release=.github/workflows/release.yml
 install_paths=.github/workflows/install-paths.yml
+prepare=.github/workflows/prepare-artifacts.yml
+qualify=.github/workflows/qualify-artifacts.yml
+dry=.github/workflows/qualification.yml
 
 grep -q 'group: release-${{ github.ref_name }}' "$release"
 grep -q 'cancel-in-progress: false' "$release"
@@ -15,10 +18,10 @@ grep -q 'docker build --tag mockagents-candidate:' .github/workflows/verify.yml
 grep -q 'tag: \${{ steps.version.outputs.tag }}' "$release"
 grep -q 'git merge-base --is-ancestor "$GITHUB_SHA" origin/main' "$release"
 grep -q 'name: release-candidate-${{ github.sha }}' "$release"
-grep -q 'version: "v2.15.4"' "$release"
-grep -q 'args: release --clean --skip=publish' "$release"
-grep -q 'govulncheck -mode=binary candidate/inspect/mockagents' "$release"
-grep -q 'observed=$(candidate/inspect/mockagents --version)' "$release"
+grep -q 'version: "v2.15.4"' "$prepare"
+grep -q 'args: release --clean --skip=publish' "$prepare"
+grep -q 'govulncheck -mode=binary candidate/inspect/mockagents' "$prepare"
+grep -q 'observed=$(candidate/inspect/mockagents --version)' "$prepare"
 grep -q 'bash scripts/verify-candidate-artifacts.sh candidate' "$release"
 grep -q 'EXPECTED_CANDIDATE_COMMIT: \${{ github.sha }}' "$release"
 grep -q 'EXPECTED_CANDIDATE_TAG: \${{ needs.preflight.outputs.tag }}' "$release"
@@ -28,7 +31,7 @@ grep -q 'skip-existing: true' "$release"
 grep -q 'python scripts/verify-pypi-candidate.py' "$release"
 grep -q 'packages-dir: candidate/python/' "$release"
 grep -q 'bash scripts/publish-candidate-images.sh' "$release"
-grep -q 'mockagents-candidate:${GITHUB_SHA}-amd64' "$release"
+grep -q 'mockagents-candidate:${GITHUB_SHA}-amd64' "$prepare"
 grep -q 'existing immutable release asset differs' "$release"
 if grep -q -- '--clobber' "$release"; then
   echo 'release workflow may overwrite an immutable GitHub asset' >&2
@@ -47,7 +50,26 @@ grep -q 'bash scripts/render-homebrew-formula.sh' "$release"
 grep -q 'gh auth setup-git' "$release"
 bash scripts/install-channels.test.sh
 grep -q 'value=latest,enable=${{ needs.preflight.outputs.stable }}' "$release"
-grep -q 'go-version-file: go.mod' "$release"
+grep -q 'go-version-file: go.mod' "$prepare"
+
+# Both paths use the same artifact build and qualification, but only the
+# tag-triggered release may reach the publishers.
+grep -q 'uses: ./.github/workflows/prepare-artifacts.yml' "$release"
+grep -q 'uses: ./.github/workflows/qualify-artifacts.yml' "$release"
+grep -q 'needs: \[preflight, prepare-artifacts, qualify-artifacts\]' "$release"
+grep -q 'uses: ./.github/workflows/prepare-artifacts.yml' "$dry"
+grep -q 'uses: ./.github/workflows/qualify-artifacts.yml' "$dry"
+grep -q 'needs: \[identity, prepare\]' "$dry"
+grep -q 'python scripts/qualify-candidate.py' "$qualify"
+grep -q 'bash scripts/qualify-packages.sh' "$qualify"
+for file in "$prepare" "$qualify" "$dry"; do
+  if grep -Eq '(contents|packages|id-token): write|secrets: inherit|git push|gh release (create|upload)|npm publish|twine upload|docker push' "$file"; then
+    echo "qualification contains a publication path: $file" >&2
+    exit 1
+  fi
+done
+grep -q 'local exit_code=$?' "$install_paths"
+grep -Fq 'FAILED (exit $exit_code)' "$install_paths"
 
 # Publisher jobs may consume and retag prepared bytes, but may never rebuild.
 publisher_body=$(sed -n '/^  release-binaries:/,$p' "$release")

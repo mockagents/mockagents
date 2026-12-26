@@ -133,8 +133,9 @@ jobs:
               record "$id" "$status" "${observed:-none}" "$desc"
               echo "$status (observed ${observed:-none}, expected $TARGET_VERSION)"
             else
+              local exit_code=$?
               record "$id" fail none "$desc"
-              echo "FAILED (exit $?)"
+              echo "FAILED (exit $exit_code)"
               tail -n 20 /tmp/"$id".log || true
             fi
             echo "::endgroup::"

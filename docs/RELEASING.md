@@ -21,7 +21,11 @@ reusable candidate verification workflow before a publisher can start.
 `prepare-artifacts` then builds the binaries, wheel/source distribution, npm
 tarballs and per-platform container images exactly once, records their SHA-256
 digests and toolchain metadata, and uploads one candidate bundle keyed by the
-commit SHA. Publisher jobs only verify and consume that bundle.
+commit SHA. The exact artifact qualification workflow then checks all five
+binary archives, runs all eight feature projects three times on each native
+platform, installs the prepared Python and npm packages and smoke-tests both
+prepared Linux images. Every publisher depends on that successful gate via
+publication preflight. Publisher jobs only verify and consume that bundle.
 Account and registry checkboxes below are prerequisites that require live
 verification; their presence here is not evidence that they are configured.
 
@@ -35,6 +39,51 @@ verification; their presence here is not evidence that they are configured.
 > first: `sdk/npx/package.json`, `sdk/typescript/package.json`,
 > `sdk/vitest/package.json`, `sdk/python/pyproject.toml`, and
 > `sdk/python/mockagents/__init__.py` (`__version__`).
+
+---
+
+## Read-only qualification (before pushing any tag)
+
+For the proposed **v0.6.0-rc.2**, align all four SDK package versions, npm
+lockfile roots, Vitest peer range, and Python runtime version; leave stable
+channels and Helm appVersion unchanged. The failed v0.6.0-rc.1 tag is immutable;
+do not move or reuse it.
+
+1. Merge remediation only after the PR checks pass; record the exact main SHA.
+2. From GitHub Actions, run **Read-only release qualification**
+   ([workflow](../.github/workflows/qualification.yml)) on that main commit.
+   The workflow uses the checked-out SDK version, read-only token permissions,
+   no publisher or deployment environment, and a disposable local-only tag
+   for GoReleaser. It never pushes a tag or creates a GitHub Release.
+3. Require all reusable verification and artifact jobs green. Download
+   `release-candidate-<commit>` and the five `candidate-guides-<platform>-<commit>`
+   artifacts before expiry. Each platform has three reports with eight PASS
+   cases and matching archive, binary, source and fixture digests. Reject
+   missing, skipped, limited, failed or stale results. A PR run qualifies its
+   synthetic merge commit only; repeat on the actual merged main SHA.
+4. Verify the exact candidate wheel and source distribution, all three npm
+   tarballs (including peer resolution and local launcher), and both image
+   architectures. Registry downloads, Homebrew, trusted publishing and
+   post-publication installation cannot be qualified before publication.
+5. Record a separate go/no-go decision. Docker Hub credentials, npm auth,
+   PyPI trusted publishing and live registry state remain independent
+   configuration gates. Do not use the read-only workflow success as evidence
+   that any registry is configured or contains RC2.
+
+For a downloaded bundle, repeat the native Linux AMD64 qualification offline
+from the repository checkout (substitute the recorded full source SHA):
+
+```sh
+python scripts/qualify-candidate.py --tag v0.6.0-rc.2 --version 0.6.0-rc.2 \
+  --commit "$SOURCE_SHA" --platform linux_amd64 --report rc2-guide-results.json
+```
+
+The candidate report records exact version, binary SHA-256, source SHA,
+fixture/runner SHA-256 and case durations; its companion archive JSON binds
+the result to the prepared archive hash. Source-built `dev` and v0.5.0
+compatibility results are not candidate evidence. Only the later, separately
+approved release tag triggers publication; it repeats qualification against
+the newly prepared bytes before any publication preflight.
 
 ---
 

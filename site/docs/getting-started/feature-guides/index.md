@@ -92,7 +92,7 @@ installation issues.
 ## Validate on every change
 
 ```sh
-python -m unittest discover -s demo/workshop/feature-guides -p test_runner.py -v
+python -m unittest discover -s demo/workshop/feature-guides -p "test_*.py" -v
 python demo/workshop/feature-guides/run.py all --bin ./mockagents --track main --report feature-guide-results.json
 ```
 
@@ -102,3 +102,15 @@ for every project (or a documented skip reason). There are no API keys, cassette
 database files or prompts in it. A nonzero exit fails CI. Do not use the release
 results as evidence for the main track. See [test suites](../../guides/test-suites.md)
 for in-process fixture checks and [CI](../ci.md) for other regression gates.
+
+
+## Unpublished release-candidate qualification
+
+Release engineering can use the same projects against an exact prepared
+candidate archive, rather than a development build. The candidate must match
+its declared version, extracted binary SHA-256 and source commit; all eight
+projects must pass, with no skips or compatibility allowances. The release
+workflow validates the archive manifest and repeats the suite on the five
+supported binary platforms. See [release qualification](https://github.com/mockagents/mockagents/blob/main/docs/RELEASING.md)
+for the read-only workflow and evidence format. The current public quickstart
+remains pinned to v0.5.0 until a release is actually published.
