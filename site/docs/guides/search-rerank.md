@@ -54,7 +54,7 @@ mockagents start --agents-dir agents
 ```
 
 ```bash
-curl http://localhost:8080/search \
+curl http://127.0.0.1:8080/search \
   -H "Content-Type: application/json" \
   -d '{"query":"what is mockagents?","max_results":3}'
 ```
@@ -65,7 +65,7 @@ SDK at the mock the same way:
 ```python
 from tavily import TavilyClient
 
-client = TavilyClient(api_key="tvly-mock", api_base_url="http://localhost:8080")
+client = TavilyClient(api_key="tvly-mock", api_base_url="http://127.0.0.1:8080")
 print(client.search("what is mockagents?", max_results=3)["results"][0]["title"])
 # MockAgents docs
 ```
@@ -121,7 +121,7 @@ cursor on this endpoint, so there is no pagination to mock.
 optional `top_n`. Nothing needs configuring:
 
 ```bash
-curl http://localhost:8080/v2/rerank \
+curl http://127.0.0.1:8080/v2/rerank \
   -H "Content-Type: application/json" \
   -d '{
     "model":"rerank-v4.0-fast",
@@ -139,7 +139,7 @@ This returns `index` 1 with a `relevance_score` of 1. With the official SDK:
 ```python
 import cohere
 
-client = cohere.ClientV2(api_key="mock", base_url="http://localhost:8080")
+client = cohere.ClientV2(api_key="mock", base_url="http://127.0.0.1:8080")
 ```
 
 The score is the share of the query's distinct words that also appear in the
@@ -154,7 +154,7 @@ on top. Any `model` name is accepted, but it can't be empty.
 content parts:
 
 ```bash
-curl http://localhost:8080/v1/moderations \
+curl http://127.0.0.1:8080/v1/moderations \
   -H "Content-Type: application/json" \
   -d '{"input":"I will attack you"}'
 ```

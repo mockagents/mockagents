@@ -30,10 +30,8 @@ jobs:
 
 ## Testing your working tree (or before a release exists)
 
-The default install path is `go install …@latest`, which needs a published
-release. To exercise the action against a **local checkout** — your own
-working tree, or this repo's CI before `v0.1.0` is tagged — set `source-path`
-and the action builds the CLI from source instead:
+The default install uses `go install …@latest`. To exercise a local checkout,
+set `source-path` to the repository root. The action builds the CLI there.
 
 ```yaml
       - uses: actions/checkout@v5
@@ -47,7 +45,7 @@ and the action builds the CLI from source instead:
 
 | Name          | Default     | Purpose                                                                                  |
 | ------------- | ----------- | ---------------------------------------------------------------------------------------- |
-| `version`     | `latest`    | mockagents CLI version to `go install`. Pin a tag (e.g. `v0.1.0`) for reproducibility.   |
+| `version`     | `latest`    | mockagents CLI version to `go install`. Pin a tag (e.g. `v0.5.0`) for reproducibility.   |
 | `source-path` | *(empty)*   | Build from a local checkout (`go build ./cmd/mockagents`) instead of installing a release. Takes precedence over `version`. |
 | `agents-dir`  | `./agents`  | Directory of `kind:Agent` YAML definitions to load.                                      |
 | `port`        | `8080`      | Port the mock server listens on.                                                         |
@@ -85,5 +83,5 @@ to `GITHUB_ENV` for every subsequent step:
 
 Composite actions run directly on the runner, sharing Go's build cache with
 other steps and starting in seconds rather than pulling a container. The
-trade-off is needing a Go toolchain, which `actions/setup-go@v6` provisions
+trade-off is needing a Go toolchain, which `actions/setup-go@v7` provisions
 for free and most Go pipelines already have.

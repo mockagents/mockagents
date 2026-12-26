@@ -26,6 +26,13 @@ a valid key. Error bodies from the authentication layer are
 `{"error":{"message":"…","type":"authentication_error"}}`; handlers use
 `{"error":"…"}`.
 
+## Try the examples locally
+
+Install the [CLI](../getting-started/installation.md). From a repository checkout,
+run `mockagents start --agents-dir examples`. Keep it running and issue the
+requests in a second terminal. The examples that refer to `customer-support-agent`
+use its management name. For write operations, use a disposable copy of the fixtures.
+
 ## Health Check
 
 ```
@@ -33,7 +40,7 @@ GET /api/v1/health
 ```
 
 ```bash
-curl http://localhost:8080/api/v1/health
+curl http://127.0.0.1:8080/api/v1/health
 ```
 
 ```json
@@ -98,7 +105,7 @@ GET /api/v1/agents
 ```
 
 ```bash
-curl http://localhost:8080/api/v1/agents
+curl http://127.0.0.1:8080/api/v1/agents
 ```
 
 ```json
@@ -130,7 +137,7 @@ GET /api/v1/agents/{name}
 ```
 
 ```bash
-curl http://localhost:8080/api/v1/agents/customer-support-agent
+curl http://127.0.0.1:8080/api/v1/agents/customer-support-agent
 ```
 
 Returns the full agent definition as JSON, or as YAML with
@@ -154,7 +161,7 @@ POST /api/v1/agents/{name}/reload
 Re-reads the agent's YAML file from disk, re-validates, and replaces the in-memory definition.
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/agents/customer-support-agent/reload
+curl -X POST http://127.0.0.1:8080/api/v1/agents/customer-support-agent/reload
 ```
 
 ```json
@@ -189,7 +196,7 @@ replace), or if the file it would be written to already holds a different
 definition. Requires the **editor** role in multi-tenant mode.
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/agents \
+curl -X POST http://127.0.0.1:8080/api/v1/agents \
   -H 'Content-Type: application/yaml' --data-binary @my-agent.yaml
 ```
 
@@ -211,7 +218,7 @@ response `status` is `created` (HTTP 201) for a new agent or `updated` (HTTP
 200) for a replacement. Editor role.
 
 ```bash
-curl -X PUT http://localhost:8080/api/v1/agents/my-agent \
+curl -X PUT http://127.0.0.1:8080/api/v1/agents/my-agent \
   -H 'Content-Type: application/json' --data-binary @my-agent.json
 ```
 
@@ -227,9 +234,9 @@ avoid overwriting someone else's edit, send back the `ETag` you loaded:
 When the agent exists, a `412` carries its current `ETag`.
 
 ```bash
-ETAG=$(curl -sD - -o /dev/null http://localhost:8080/api/v1/agents/my-agent \
+ETAG=$(curl -sD - -o /dev/null http://127.0.0.1:8080/api/v1/agents/my-agent \
   | awk 'tolower($1)=="etag:" {print $2}' | tr -d '\r')
-curl -X PUT http://localhost:8080/api/v1/agents/my-agent \
+curl -X PUT http://127.0.0.1:8080/api/v1/agents/my-agent \
   -H "If-Match: $ETAG" --data-binary @my-agent.json
 ```
 
@@ -246,7 +253,7 @@ the next restart. Returns `404` if the caller's tenant owns no such agent:
 unlike reads, delete never falls back to a global agent. Editor role.
 
 ```bash
-curl -X DELETE http://localhost:8080/api/v1/agents/my-agent
+curl -X DELETE http://127.0.0.1:8080/api/v1/agents/my-agent
 ```
 
 ```json
@@ -288,7 +295,7 @@ GET /api/v1/logs
 | `fields` | string | | `meta` drops the request and response bodies from every row |
 
 ```bash
-curl "http://localhost:8080/api/v1/logs?agent=customer-support-agent&limit=10"
+curl "http://127.0.0.1:8080/api/v1/logs?agent=customer-support-agent&limit=10"
 ```
 
 A malformed `since`, `until`, `limit` or `offset` is `400`. Each listed row also
@@ -315,7 +322,7 @@ and cost fields the list adds. `404` if the row does not exist or belongs to
 another tenant.
 
 ```bash
-curl http://localhost:8080/api/v1/logs/42
+curl http://127.0.0.1:8080/api/v1/logs/42
 ```
 
 ## Clear Logs
@@ -328,7 +335,7 @@ Deletes every row the caller can see: the whole log in single-tenant mode, the
 caller's own tenant otherwise. It takes no filters; query parameters are ignored.
 
 ```bash
-curl -X DELETE http://localhost:8080/api/v1/logs
+curl -X DELETE http://127.0.0.1:8080/api/v1/logs
 ```
 
 ```json
@@ -499,7 +506,7 @@ PUT /api/v1/tenants/{id}/quota        # platform: set a per-tenant override (per
 ```bash
 curl -X PUT -H "Authorization: Bearer $PLATFORM_KEY" \
   -d '{"rate_per_sec":5,"rate_burst":10,"monthly_spend_usd":25}' \
-  http://localhost:8080/api/v1/tenants/$TENANT_ID/quota
+  http://127.0.0.1:8080/api/v1/tenants/$TENANT_ID/quota
 ```
 
 The body replaces all three limits at once, and `0` or a missing field means
@@ -533,5 +540,5 @@ Gemini `:countTokens` is free, like the real API.
 # Mint a read-only CI key
 curl -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" \
   -d '{"name":"ci-bot","role":"viewer"}' \
-  http://localhost:8080/api/v1/tenants/$TENANT_ID/keys
+  http://127.0.0.1:8080/api/v1/tenants/$TENANT_ID/keys
 ```

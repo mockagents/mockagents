@@ -44,7 +44,7 @@ mockagents rm new-agent --yes              # stop serving and delete the file
 mockagents rm new-agent --keep-file        # stop serving until the next restart
 ```
 
-These talk to `http://localhost:8080`. For another server, use `--server` and
+These talk to `http://127.0.0.1:8080`. For another server, use `--server` and
 `--api-key`, or set `MOCKAGENTS_SERVER` and `MOCKAGENTS_API_KEY`.
 
 !!! warning "`rm` deletes the file on the server"
@@ -65,14 +65,14 @@ keeps added agents in memory only. The answer then says `"persisted":false`.
 
 ```bash
 # Read an agent as YAML
-curl -s http://localhost:8080/api/v1/agents/new-agent -H 'Accept: application/yaml'
+curl -s http://127.0.0.1:8080/api/v1/agents/new-agent -H 'Accept: application/yaml'
 
 # Create or replace it
-curl -s -X PUT http://localhost:8080/api/v1/agents/new-agent \
+curl -s -X PUT http://127.0.0.1:8080/api/v1/agents/new-agent \
   --data-binary @new-agent.yaml
 
 # Remove it
-curl -s -X DELETE 'http://localhost:8080/api/v1/agents/new-agent?keep_file=true'
+curl -s -X DELETE 'http://127.0.0.1:8080/api/v1/agents/new-agent?keep_file=true'
 ```
 
 ### Do not overwrite each other
@@ -82,10 +82,10 @@ server, send back the `ETag` you read. The server answers `412` if the agent has
 since:
 
 ```bash
-ETAG=$(curl -sI -X GET http://localhost:8080/api/v1/agents/new-agent \
+ETAG=$(curl -sI -X GET http://127.0.0.1:8080/api/v1/agents/new-agent \
   | awk 'tolower($1) == "etag:" { print $2 }' | tr -d '\r')
 curl -s -o /dev/null -w '%{http_code}\n' -X PUT \
-  http://localhost:8080/api/v1/agents/new-agent \
+  http://127.0.0.1:8080/api/v1/agents/new-agent \
   -H "If-Match: $ETAG" --data-binary @new-agent.yaml   # 200, or 412 if it changed
 ```
 
@@ -103,7 +103,7 @@ import pytest
 import requests
 import yaml
 
-SERVER = "http://localhost:8080"
+SERVER = "http://127.0.0.1:8080"
 
 
 @pytest.fixture

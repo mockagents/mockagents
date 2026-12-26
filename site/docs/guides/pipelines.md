@@ -80,7 +80,7 @@ Start the server with `mockagents start`. In another terminal, run the pipeline 
 uses [`jq`](https://jqlang.org/) to shorten the output):
 
 ```bash
-curl -s http://localhost:8080/api/v1/pipelines/support/run \
+curl -s http://127.0.0.1:8080/api/v1/pipelines/support/run \
   -d '{"input": "Where is my invoice?"}' | jq '{nodes: [.nodes[].node_id], answer: .nodes[-1].response.content}'
 ```
 

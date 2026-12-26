@@ -75,7 +75,7 @@ the secret in place, preserving its id, name, role and tenant, and returns
 the new plaintext once:
 
 ```bash
-curl -sX POST http://localhost:8080/api/v1/keys/me/rotate \
+curl -sX POST http://127.0.0.1:8080/api/v1/keys/me/rotate \
   -H "Authorization: Bearer $PLATFORM_KEY"
 ```
 

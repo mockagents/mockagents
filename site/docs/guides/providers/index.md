@@ -5,12 +5,12 @@ You point the official SDK at it and keep the rest of your code.
 
 | Provider | Point this at the server | Guide |
 |---|---|---|
-| OpenAI | `base_url="http://localhost:8080/v1"` | [OpenAI](openai.md) |
-| Azure OpenAI | `azure_endpoint="http://localhost:8080"` | [Azure OpenAI](azure-openai.md) |
-| Anthropic | `base_url="http://localhost:8080"` | [Anthropic](anthropic.md) |
-| Google Gemini | `http_options={"base_url": "http://localhost:8080"}` | [Gemini](gemini.md) |
-| Amazon Bedrock | `endpoint_url="http://localhost:8080"` | [Bedrock](bedrock.md) |
-| Ollama | `host="http://localhost:8080"` | [Ollama](ollama.md) |
+| OpenAI | `base_url="http://127.0.0.1:8080/v1"` | [OpenAI](openai.md) |
+| Azure OpenAI | `azure_endpoint="http://127.0.0.1:8080"` | [Azure OpenAI](azure-openai.md) |
+| Anthropic | `base_url="http://127.0.0.1:8080"` | [Anthropic](anthropic.md) |
+| Google Gemini | `http_options={"base_url": "http://127.0.0.1:8080"}` | [Gemini](gemini.md) |
+| Amazon Bedrock | `endpoint_url="http://127.0.0.1:8080"` | [Bedrock](bedrock.md) |
+| Ollama | `host="http://127.0.0.1:8080"` | [Ollama](ollama.md) |
 
 !!! tip "Mind the `/v1`"
     The OpenAI SDK needs `/v1` in its base URL. The Anthropic, Gemini, Bedrock,

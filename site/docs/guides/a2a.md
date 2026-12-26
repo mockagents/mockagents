@@ -62,13 +62,13 @@ from another host or from outside a container.
 Fetch the Agent Card:
 
 ```bash
-curl http://localhost:8083/.well-known/agent-card.json
+curl http://127.0.0.1:8083/.well-known/agent-card.json
 ```
 
 Send a message (JSON-RPC 2.0 on `POST /`):
 
 ```bash
-curl -X POST http://localhost:8083/ -H 'Content-Type: application/json' -d '{
+curl -X POST http://127.0.0.1:8083/ -H 'Content-Type: application/json' -d '{
   "jsonrpc": "2.0", "id": 1, "method": "message/send",
   "params": {"message": {"role": "user", "messageId": "m1",
     "parts": [{"kind": "text", "text": "what is the weather in Paris?"}]}}}'
@@ -80,11 +80,11 @@ because the `weather` response declares one), and a `history` of the user and
 agent messages. Read it back with the `result.id` from the send:
 
 ```bash
-curl -X POST http://localhost:8083/ -H 'Content-Type: application/json' \
+curl -X POST http://127.0.0.1:8083/ -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":2,"method":"tasks/get","params":{"id":"<result.id>"}}'
 ```
 
-Point your own A2A client at `http://localhost:8083` and it discovers the card
+Point your own A2A client at `http://127.0.0.1:8083` and it discovers the card
 from there.
 
 ## The Agent Card
@@ -139,7 +139,7 @@ Send the first message, then continue the same task by putting its id in
 `message.taskId`:
 
 ```bash
-curl -X POST http://localhost:8083/ -H 'Content-Type: application/json' -d '{
+curl -X POST http://127.0.0.1:8083/ -H 'Content-Type: application/json' -d '{
   "jsonrpc": "2.0", "id": 2, "method": "message/send",
   "params": {"message": {"role": "user", "messageId": "m2", "taskId": "<result.id>",
     "parts": [{"kind": "text", "text": "Paris"}]}}}'
@@ -155,7 +155,7 @@ are `-32602`. A task that is unknown or has expired is `-32001`.
 Cancel a task that is still open:
 
 ```bash
-curl -X POST http://localhost:8083/ -H 'Content-Type: application/json' \
+curl -X POST http://127.0.0.1:8083/ -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":3,"method":"tasks/cancel","params":{"id":"<result.id>"}}'
 ```
 
@@ -174,7 +174,7 @@ frame a JSON-RPC `result`:
    (`final: true`).
 
 ```bash
-curl -N -X POST http://localhost:8083/ -H 'Content-Type: application/json' -d '{
+curl -N -X POST http://127.0.0.1:8083/ -H 'Content-Type: application/json' -d '{
   "jsonrpc": "2.0", "id": 1, "method": "message/stream",
   "params": {"message": {"role": "user",
     "parts": [{"kind": "text", "text": "weather?"}]}}}'

@@ -50,7 +50,7 @@ Save it as `agents/realtime-voice-agent.yaml`, start the server and connect:
 
 ```bash
 mockagents start --agents-dir agents
-# WebSocket URL: ws://localhost:8080/v1/realtime
+# WebSocket URL: ws://127.0.0.1:8080/v1/realtime
 ```
 
 === "openai SDK (Python)"
@@ -61,7 +61,7 @@ mockagents start --agents-dir agents
 
     client = OpenAI(
         api_key="mock",
-        websocket_base_url="ws://localhost:8080/v1",
+        websocket_base_url="ws://127.0.0.1:8080/v1",
     )
     with client.realtime.connect(model="gpt-realtime") as conn:
         # A default GA session streams AUDIO output (audio deltas + an audio
@@ -82,7 +82,7 @@ mockagents start --agents-dir agents
 
 === "Raw WebSocket (any language)"
 
-    Connect to `ws://localhost:8080/v1/realtime?model=gpt-realtime` (offer the
+    Connect to `ws://127.0.0.1:8080/v1/realtime?model=gpt-realtime` (offer the
     `realtime` subprotocol). The server greets you, then you drive it with
     client events, one JSON object per text frame:
 
@@ -193,11 +193,15 @@ Give a scenario `tool_calls` and the realtime surface streams them as
 The response emits `response.function_call_arguments.delta` chunks, then
 `response.function_call_arguments.done` and the completed item (with `call_id`,
 `name`, `arguments`). Your client answers with a `function_call_output` item
-and asks for the follow-up:
+and asks for the follow-up. Send these as two separate WebSocket messages.
+Replace the example call ID with the ID received from the server.
 
 ```json
 {"type": "conversation.item.create", "item": {"type": "function_call_output",
- "call_id": "<call_id from the done event>", "output": "{\"temperature\": 72}"}}
+ "call_id": "call_123", "output": "{\"temperature\": 72}"}}
+```
+
+```json
 {"type": "response.create"}
 ```
 
@@ -218,12 +222,12 @@ short-lived ephemeral keys. The mock implements both generations:
 
 ```bash
 # GA endpoint: returns {"value": "ek_...", "expires_at": ..., "session": {...}}
-curl -X POST http://localhost:8080/v1/realtime/client_secrets \
+curl -X POST http://127.0.0.1:8080/v1/realtime/client_secrets \
   -H "Content-Type: application/json" \
   -d '{"session": {"type": "realtime", "audio": {"output": {"voice": "marin"}}}}'
 
 # Legacy beta endpoint: returns the session object with a nested client_secret
-curl -X POST http://localhost:8080/v1/realtime/sessions \
+curl -X POST http://127.0.0.1:8080/v1/realtime/sessions \
   -H "Content-Type: application/json" -d '{"model": "gpt-realtime"}'
 ```
 
@@ -260,7 +264,7 @@ transcription events:
 Or mint a client secret that already holds the model, and connect with that key:
 
 ```bash
-curl -X POST http://localhost:8080/v1/realtime/client_secrets \
+curl -X POST http://127.0.0.1:8080/v1/realtime/client_secrets \
   -H "Content-Type: application/json" \
   -d '{"session": {"type": "transcription", "audio": {"input": {"transcription": {"model": "gpt-4o-transcribe"}}}}}'
 ```

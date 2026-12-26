@@ -25,8 +25,8 @@ stored either; the request is.
 === "API"
 
     ```bash
-    curl -s 'http://localhost:8080/api/v1/logs?limit=5&fields=meta' | jq
-    curl -s http://localhost:8080/api/v1/logs/1 | jq
+    curl -s 'http://127.0.0.1:8080/api/v1/logs?limit=5&fields=meta' | jq
+    curl -s http://127.0.0.1:8080/api/v1/logs/1 | jq
     ```
 
     `fields=meta` leaves out the bodies. You can also filter with `agent`, `session_id`,
@@ -36,7 +36,7 @@ stored either; the request is.
 === "Live"
 
     ```bash
-    curl -N http://localhost:8080/api/v1/logs/stream
+    curl -N http://127.0.0.1:8080/api/v1/logs/stream
     ```
 
     A stream of server-sent events, one for each request.
@@ -67,7 +67,7 @@ import uuid
 
 from openai import OpenAI
 
-base = "http://localhost:8080"
+base = "http://127.0.0.1:8080"
 session = f"test-{uuid.uuid4().hex[:8]}"
 client = OpenAI(base_url=f"{base}/v1", api_key="mock")
 client.chat.completions.create(
@@ -101,7 +101,7 @@ no limit by default.
 ## Clear it
 
 ```bash
-curl -s -X DELETE http://localhost:8080/api/v1/logs
+curl -s -X DELETE http://127.0.0.1:8080/api/v1/logs
 ```
 
 ```json

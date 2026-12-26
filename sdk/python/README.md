@@ -5,20 +5,23 @@ MCP, and A2A APIs so application and agent tests do not call live providers.
 
 ## Install
 
-```bash
-pip install mockagents
-```
-
-The first version on PyPI is 0.6.0-rc.1. To install from the repository instead:
+Install from Git in an activated virtual environment. The version in this
+checkout is a release candidate. Check [installation options](https://mockagents.github.io/mockagents/getting-started/installation/)
+before trying a registry install.
 
 ```bash
 pip install "mockagents @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"
 ```
 
 Python 3.10 through 3.13 is supported. The package controls the MockAgents Go
-binary. Install it separately, set `MOCKAGENTS_BINARY=/absolute/path/mockagents`,
-download a verified copy with the `mockagents-install` command, or opt in to
-verified downloads on first use with `MOCKAGENTS_AUTO_DOWNLOAD=1`.
+binary. [Install the CLI](https://github.com/mockagents/mockagents/releases)
+separately and set `MOCKAGENTS_BINARY` to its absolute path. For example, on
+macOS or Linux run `export MOCKAGENTS_BINARY="$(command -v mockagents)"`.
+
+`mockagents-install` and `MOCKAGENTS_AUTO_DOWNLOAD=1` normally request the
+SDK's own version. They require matching release assets. Use an explicit path
+when the checkout is newer than the published CLI.
+
 Automatic discovery checks fixed system and Homebrew install roots and ignores
 `PATH`; select a repository-local or custom build explicitly with
 `binary_path=...` or `MOCKAGENTS_BINARY`. Downloaded binaries and their release
@@ -30,6 +33,8 @@ binaries remain available offline; verified cache reuse requires access to the
 release checksum. An explicit binary path always overrides the cache.
 
 ## Start a server
+
+Run `mockagents init my-project` and `cd my-project` to create `./agents` before running the example.
 
 ```python
 from mockagents import MockAgentServer
@@ -45,7 +50,7 @@ stderr, stops the child when startup fails, and reaps it on exit.
 
 ## pytest fixture
 
-The installed pytest plugin provides `mockagents_server`, `mockagents`, and
+Install pytest with `python -m pip install pytest`. The installed pytest plugin provides `mockagents_server`, `mockagents`, and
 `mockagents_client` fixtures. Configure definitions in `pytest.ini`:
 
 ```ini

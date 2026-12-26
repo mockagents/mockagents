@@ -1,5 +1,11 @@
 # MockAgents documentation
 
+Visit the [documentation website](https://mockagents.github.io/mockagents/) or open the
+[quickstart](../site/docs/getting-started/quickstart.md), [FAQ](../site/docs/faq.md)
+and [troubleshooting guide](../site/docs/guides/troubleshooting.md) on GitHub.
+Local API and demo addresses in the examples work after you launch the corresponding
+process on your machine.
+
 Start the [developer workshop](../demo/workshop/README.md) to practice with a live local server.
 [Trace the three clients](../demo/workshop/HOW_MOCKAGENTS_WORKS.md) or review the
 [sample application roadmap](design/sample-application-roadmap.md).

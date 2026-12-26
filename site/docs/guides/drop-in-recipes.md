@@ -1,16 +1,17 @@
 # Drop-in Recipes
 
-MockAgents speaks the OpenAI, Anthropic, and Gemini wire formats, so the only
-change to your app is the **base URL** — everything that talks these APIs over
-HTTP works unmodified. Start the mock, then pick your stack below.
+Start the [quickstart project](../getting-started/quickstart.md) in one terminal.
+Run the client examples in another terminal on the same machine. Use dummy
+credentials for the mock and check the [feature matrix](../reference/feature-matrix.md)
+for the operations you need.
 
 ```bash
-mockagents start            # http://localhost:8080
+mockagents start --agents-dir agents
 ```
 
-The server picks an agent by **model name**. With one agent loaded, any model
-name reaches it. With several, the name you send must match an agent's
-`spec.model`, or the request returns 404 with the list of available agents.
+Use the agent's `spec.model` in provider requests. Anonymous requests with a
+single visible agent can fall back to it even for an unknown model name.
+[Team servers](multi-tenancy.md) restrict visibility by tenant.
 
 ## Official SDKs
 
@@ -18,30 +19,30 @@ name reaches it. With several, the name you send must match an agent's
 
     ```python
     from openai import OpenAI
-    client = OpenAI(base_url="http://localhost:8080/v1", api_key="mock")
-    # or set OPENAI_BASE_URL=http://localhost:8080/v1 and construct OpenAI()
+    client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="mock")
+    # or set OPENAI_BASE_URL=http://127.0.0.1:8080/v1 and construct OpenAI()
     ```
 
 === "OpenAI (JS/TS)"
 
     ```ts
     import OpenAI from "openai";
-    const client = new OpenAI({ baseURL: "http://localhost:8080/v1", apiKey: "mock" });
+    const client = new OpenAI({ baseURL: "http://127.0.0.1:8080/v1", apiKey: "mock" });
     ```
 
 === "Anthropic (Python)"
 
     ```python
     from anthropic import Anthropic
-    client = Anthropic(base_url="http://localhost:8080", api_key="mock")
-    # or ANTHROPIC_BASE_URL=http://localhost:8080
+    client = Anthropic(base_url="http://127.0.0.1:8080", api_key="mock")
+    # or ANTHROPIC_BASE_URL=http://127.0.0.1:8080
     ```
 
 === "Anthropic (JS/TS)"
 
     ```ts
     import Anthropic from "@anthropic-ai/sdk";
-    const client = new Anthropic({ baseURL: "http://localhost:8080", apiKey: "mock" });
+    const client = new Anthropic({ baseURL: "http://127.0.0.1:8080", apiKey: "mock" });
     ```
 
 === "Gemini (google-genai)"
@@ -50,13 +51,13 @@ name reaches it. With several, the name you send must match an agent's
     from google import genai
     client = genai.Client(
         api_key="mock",
-        http_options={"base_url": "http://localhost:8080"},  # no /v1 or /v1beta
+        http_options={"base_url": "http://127.0.0.1:8080"},  # no /v1 or /v1beta
     )
-    # or set GOOGLE_GEMINI_BASE_URL=http://localhost:8080 and construct genai.Client()
+    # or set GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8080 and construct genai.Client()
     ```
 
-    > The **legacy** `google-generativeai` SDK has no base-URL env var — use
-    > `genai.configure(client_options={"api_endpoint": "localhost:8080"})`.
+    The older `google-generativeai` client ignores this base URL variable.
+    Use the [Google Gen AI SDK setup](providers/gemini.md) for these examples.
 
 === "Gemini (JS/TS)"
 
@@ -64,7 +65,7 @@ name reaches it. With several, the name you send must match an agent's
     import { GoogleGenAI } from "@google/genai";
     const client = new GoogleGenAI({
       apiKey: "mock",
-      httpOptions: { baseUrl: "http://localhost:8080" },
+      httpOptions: { baseUrl: "http://127.0.0.1:8080" },
     });
     ```
 
@@ -75,7 +76,7 @@ name reaches it. With several, the name you send must match an agent's
     ```ts
     import { generateText } from "ai";
     import { createOpenAI } from "@ai-sdk/openai";
-    const openai = createOpenAI({ baseURL: "http://localhost:8080/v1", apiKey: "mock" });
+    const openai = createOpenAI({ baseURL: "http://127.0.0.1:8080/v1", apiKey: "mock" });
     const { text } = await generateText({ model: openai("gpt-4o"), prompt: "hello" });
     ```
 
@@ -84,18 +85,18 @@ name reaches it. With several, the name you send must match an agent's
     ```ts
     import { createAnthropic } from "@ai-sdk/anthropic";
     import { createGoogleGenerativeAI } from "@ai-sdk/google";
-    const anthropic = createAnthropic({ baseURL: "http://localhost:8080/v1", apiKey: "mock" });
-    const google = createGoogleGenerativeAI({ baseURL: "http://localhost:8080/v1beta", apiKey: "mock" });
+    const anthropic = createAnthropic({ baseURL: "http://127.0.0.1:8080/v1", apiKey: "mock" });
+    const google = createGoogleGenerativeAI({ baseURL: "http://127.0.0.1:8080/v1beta", apiKey: "mock" });
     ```
 
 === "LangChain (Python)"
 
     ```python
     from langchain_openai import ChatOpenAI
-    llm = ChatOpenAI(model="gpt-4o", base_url="http://localhost:8080/v1", api_key="mock")
+    llm = ChatOpenAI(model="gpt-4o", base_url="http://127.0.0.1:8080/v1", api_key="mock")
 
     from langchain_anthropic import ChatAnthropic
-    claude = ChatAnthropic(model="claude-3-5-sonnet", base_url="http://localhost:8080", api_key="mock")
+    claude = ChatAnthropic(model="claude-3-5-sonnet", base_url="http://127.0.0.1:8080", api_key="mock")
     ```
 
     The Python SDK also ships zero-boilerplate adapters —
@@ -105,7 +106,7 @@ name reaches it. With several, the name you send must match an agent's
 
     ```python
     from llama_index.llms.openai import OpenAI
-    llm = OpenAI(model="gpt-4o", api_base="http://localhost:8080/v1", api_key="mock")
+    llm = OpenAI(model="gpt-4o", api_base="http://127.0.0.1:8080/v1", api_key="mock")
     ```
 
 ## In tests

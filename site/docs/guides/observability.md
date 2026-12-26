@@ -30,7 +30,7 @@ Readiness runs these checks:
 | `log_store` | The SQLite interaction log answers a ping | Only present when the log opened at startup (see below). |
 
 ```console
-$ curl -s localhost:8080/api/v1/ready
+$ curl -s http://127.0.0.1:8080/api/v1/ready
 {"status":"ready","checks":[{"name":"draining","status":"ok"},{"name":"fixtures","status":"ok"},{"name":"log_store","status":"ok"}]}
 ```
 
@@ -44,27 +44,27 @@ audit trail and the tenancy store are not part of readiness at all.
 `fixtures` check is not about a bad startup — it guards the states you can
 reach *while running*: agents removed through the write API
 (`DELETE /api/v1/agents/{name}`), and embedded use where a caller constructs a
-server around a registry it fills later. Delete the last agent and readiness
-flips immediately (`keep_file=true` unregisters it without deleting its YAML
-file):
+server around a registry it fills later.
+
+Use a disposable, single-user server with only the basic starter agent for this
+example. Run `mockagents init probe-demo`, then `cd probe-demo` and
+`mockagents start --agents-dir agents`. In a second terminal unregister the
+last agent. The `keep_file=true` option preserves the YAML file, so restarting
+the server restores the agent.
 
 ```console
-$ curl -s -X DELETE "localhost:8080/api/v1/agents/echo-agent?keep_file=true"
-{"status":"deleted","agent":"echo-agent","persisted":false}
+$ curl -s -X DELETE "http://127.0.0.1:8080/api/v1/agents/example-agent?keep_file=true"
+{"status":"deleted","agent":"example-agent","persisted":false}
 
-$ curl -s -w " %{http_code}
-" localhost:8080/api/v1/ready
+$ curl -s -w " %{http_code}\n" http://127.0.0.1:8080/api/v1/ready
 {"status":"not_ready","checks":[{"name":"draining","status":"ok"},{"name":"fixtures","status":"failed","error":"no agent fixtures loaded"},{"name":"log_store","status":"ok"}]} 503
 ```
 
-Note that the passing checks are still reported, so the body says *which*
-dependency broke rather than just that something did. Liveness is unchanged in
-that state — the process really is alive, and restarting it would not bring the
-agent back:
+The passing checks show which dependencies still work. The liveness probe
+continues to return 200 while the empty server is running.
 
 ```console
-$ curl -s -w " %{http_code}
-" localhost:8080/api/v1/health
+$ curl -s -w " %{http_code}\n" http://127.0.0.1:8080/api/v1/health
 {"status":"ok","version":"0.5.0","uptime":"11.3s","uptime_seconds":11,"agents_loaded":0} 200
 ```
 
@@ -136,7 +136,7 @@ Single-tenant mode (the default) serves `/metrics` unauthenticated:
 scrape_configs:
   - job_name: mockagents
     static_configs:
-      - targets: ["localhost:8080"]
+      - targets: ["127.0.0.1:8080"]
 ```
 
 In **multi-tenant mode** `/metrics` requires a platform API key, because
