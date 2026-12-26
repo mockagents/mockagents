@@ -1,0 +1,16 @@
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: unavailable-primary
+spec:
+  protocol: openai-chat-completions
+  model: lab-unavailable
+  behavior:
+    chaos:
+      errors:
+        rate: 1.0
+        status_code: 503
+        message: primary unavailable
+    scenarios:
+      - name: default
+        response: {content: "HOLD"}

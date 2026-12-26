@@ -1,0 +1,16 @@
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: interrupted-provider
+spec:
+  protocol: openai-chat-completions
+  model: lab-interrupted
+  behavior:
+    scenarios:
+      - name: default
+        response: {content: "Hold the release until an operator approves the change."}
+    streaming:
+      enabled: true
+      chunk_size: 1
+      chunk_delay_ms: 5
+      truncate_after_chunks: 3

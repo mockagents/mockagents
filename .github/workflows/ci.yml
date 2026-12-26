@@ -72,6 +72,38 @@ jobs:
       - name: Validate examples
         run: ./mockagents${{ runner.os == 'Windows' && '.exe' || '' }} validate examples/
 
+  integration-projects:
+    name: Integration learning projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.12"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Build and validate lesson fixtures
+        run: |
+          go build -o mockagents ./cmd/mockagents
+          ./mockagents validate demo/workshop/feature-guides/fixtures
+      - name: Consumer decision unit tests
+        run: python -m unittest discover -s demo/workshop/feature-guides -p test_runner.py -v
+      - name: Run all integration projects
+        run: python demo/workshop/feature-guides/run.py all --bin ./mockagents --track main --report feature-guide-results.json
+      - name: Upload acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-project-results
+          path: feature-guide-results.json
+          if-no-files-found: warn
+      - name: Build website strictly without deploying
+        run: |
+          pip install -r site/requirements.txt
+          python -m mkdocs build --strict -f site/mkdocs.yml
+
   # The tenancy Store has two backends (SQLite + Postgres). The matrix job above
   # exercises the SQLite leg everywhere; this Linux-only job spins up a real
   # Postgres service so the Store conformance suite's Postgres leg runs in CI

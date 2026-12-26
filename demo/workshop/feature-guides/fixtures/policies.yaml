@@ -1,0 +1,14 @@
+apiVersion: mockagents/v1
+kind: VectorCollection
+metadata:
+  name: policy-access
+spec:
+  dimension: 3
+  metric: cosine
+  points:
+    - id: public-return
+      vector: [0.8, 0.6, 0]
+      metadata: {audience: support, policy: "30 days"}
+    - id: private-refund
+      vector: [1, 0, 0]
+      metadata: {audience: finance, policy: "90 days"}

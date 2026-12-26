@@ -28,6 +28,9 @@ theme:
     - search.suggest
     - search.highlight
 
+extra_css:
+  - stylesheets/accessibility.css
+
 nav:
   - Home: index.md
   - FAQ: faq.md
@@ -72,6 +75,16 @@ nav:
       - Web console: getting-started/labs/console.md
       - Team access and budgets: getting-started/labs/teams.md
       - Restart and deployment: getting-started/labs/deployment.md
+  - Integration projects:
+    - Learning path and setup: getting-started/feature-guides/index.md
+    - MCP context lifecycle: getting-started/feature-guides/mcp.md
+    - A2A coordinator: getting-started/feature-guides/a2a.md
+    - Scoped RAG: getting-started/feature-guides/rag.md
+    - Provider boundaries: getting-started/feature-guides/providers.md
+    - Offline stream replay: getting-started/feature-guides/replay.md
+    - Resilient fallback: getting-started/feature-guides/chaos.md
+    - Consumer release gate: getting-started/feature-guides/contracts.md
+    - Tenant isolation: getting-started/feature-guides/tenants.md
   - Providers:
     - Overview: guides/providers/index.md
     - OpenAI: guides/providers/openai.md
