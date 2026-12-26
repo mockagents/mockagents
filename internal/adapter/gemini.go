@@ -289,6 +289,9 @@ func (h *GeminiHandler) HandleGenerate(w http.ResponseWriter, r *http.Request) {
 	// streamGenerateContent has two wire modes: with ?alt=sse it returns a
 	// text/event-stream; WITHOUT alt=sse the real API returns a streamed JSON
 	// array of GenerateContentResponse objects (application/json).
+	if stream {
+		engine.RequestMetaFromContext(r.Context()).SetStreamUsage(model, promptTokens, candidateTokens)
+	}
 	if stream && r.URL.Query().Get("alt") == "sse" {
 		tenantID := engine.TenantIDFromContext(r.Context())
 		agent := h.Engine.Registry.GetByModelForTenant(model, tenantID)

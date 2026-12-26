@@ -17,6 +17,9 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 ### Added
 
+- [OpenAPI coverage](docs/api-contracts.md) for all mounted HTTP routes, including
+  resource and vector APIs, MCP, A2A, Realtime, live logs and engine diagnostics.
+
 - Eight [integration projects](site/docs/getting-started/feature-guides/index.md) with loopback-only
   runnable acceptance checks, failure exercises, a release/main compatibility track and CI validation.
 
@@ -165,6 +168,10 @@ Fixes from the 2026-10-06 full-application quality review (see
   format silently.
 
 ### Fixed
+
+- Streamed generations now count once toward tenant spend, including responses
+  without a usage frame. New stream logs retain the model and token counts for
+  cost reports even with body logging disabled.
 
 - Integration-project acceptance checks now verify raw RAG retrieval scope and actual synthetic generation prompts, reject malformed text-provider stream sequences, and exercise additional MCP, A2A and tenant lifecycle boundaries.
 

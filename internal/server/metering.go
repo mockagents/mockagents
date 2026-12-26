@@ -25,16 +25,15 @@ import (
 
 // spendHook returns the function that accrues one provider response's cost
 // against its tenant's monthly spend, or nil when quotas or pricing are off.
-func (s *Server) spendHook() func(tenantID, path, respBody string) {
+func (s *Server) spendHook() func(tenantID string, usage pricingpkg.Usage) {
 	enf, prices := s.config.QuotaEnforcer, s.config.Prices
 	if enf == nil || prices == nil {
 		return nil
 	}
-	return func(tenantID, path, respBody string) {
-		if tenantID == "" || respBody == "" {
+	return func(tenantID string, usage pricingpkg.Usage) {
+		if tenantID == "" || usage.Total() == 0 {
 			return
 		}
-		usage := pricingpkg.ExtractUsageForPath([]byte(respBody), path)
 		s.warnUnpricedModel(usage.Model)
 		if cost := prices.Estimate(usage.Model, usage.PromptTokens, usage.CompletionTokens); cost > 0 {
 			enf.AddSpend(tenantID, cost)
@@ -84,12 +83,12 @@ func (s *Server) subrequestMeter() func(http.Handler) http.Handler {
 
 // chargeSpend tees the response body and accrues its cost once the handler
 // returns.
-func chargeSpend(charge func(tenantID, path, respBody string)) func(http.Handler) http.Handler {
+func chargeSpend(charge func(tenantID string, usage pricingpkg.Usage)) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			tee := &teeWriter{ResponseWriter: w}
 			next.ServeHTTP(tee, r)
-			charge(engine.TenantIDFromContext(r.Context()), r.URL.Path, tee.body.String())
+			charge(engine.TenantIDFromContext(r.Context()), pricingpkg.ExtractUsageForPath(tee.body.Bytes(), r.URL.Path))
 		})
 	}
 }

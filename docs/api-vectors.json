@@ -1,0 +1,455 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MockAgents vector data plane",
+  "description": "JSON contracts for the process-local Qdrant, Pinecone and Chroma adapters. Metadata, values and dimensions are checked against the live collection.",
+  "$defs": {
+    "EmptyObject": {"type":"object","maxProperties":0},
+    "DenseVector": {
+      "type": "array",
+      "items": {"type":"number"},
+      "minItems": 1,
+      "maxItems": 65536,
+      "description": "The vector length must match the collection dimension."
+    },
+    "PointID": {
+      "oneOf": [
+        {"type":"string","minLength":1},
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9223372036854775807,
+          "description": "The adapter decodes numeric IDs as float64. Use string IDs to avoid loss of precision beyond 2^53."
+        }
+      ]
+    },
+    "EqualityFilter": {
+      "type": "object",
+      "description": "All fields must match. Use a direct value or a single $eq condition. Logical operators are unsupported.",
+      "propertyNames": {"pattern":"^[^$]|^$"},
+      "additionalProperties": {
+        "oneOf": [
+          {"not":{"type":"object"}},
+          {
+            "type": "object",
+            "required": ["$eq"],
+            "properties": {"$eq":{}},
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "QdrantError": {
+      "type": "object",
+      "required": ["status","result","time"],
+      "properties": {
+        "status": {"type":"object","required":["error"],"properties":{"error":{"type":"string"}}},
+        "result": {"type":"null"},
+        "time": {"const":0}
+      }
+    },
+    "QdrantCreate": {
+      "type": "object",
+      "required": ["vectors"],
+      "properties": {
+        "vectors": {
+          "type": "object",
+          "required": ["size","distance"],
+          "properties": {
+            "size": {"type":"integer","minimum":1,"maximum":65536},
+            "distance": {
+              "type": "string",
+              "pattern": "^(?:[Cc][Oo][Ss][Ii][Nn][Ee]|[Dd][Oo][Tt]|[Ee][Uu][Cc][Ll][Ii][Dd](?:[Ee][Aa][Nn])?)$",
+              "description": "Cosine, Dot, Euclid or Euclidean, case-insensitive."
+            }
+          }
+        }
+      }
+    },
+    "QdrantCollectionChange": {
+      "type": "object",
+      "required": ["result","status","time"],
+      "properties": {"result":{"const":true},"status":{"const":"ok"},"time":{"const":0}}
+    },
+    "QdrantCollection": {
+      "type": "object",
+      "required": ["result","status","time"],
+      "properties": {
+        "result": {
+          "type": "object",
+          "required": ["status","points_count","vectors_count","config"],
+          "properties": {
+            "status": {"const":"green"},
+            "points_count": {"type":"integer","minimum":0},
+            "vectors_count": {"type":"integer","minimum":0},
+            "config": {
+              "type": "object",
+              "required": ["params"],
+              "properties": {
+                "params": {
+                  "type": "object",
+                  "required": ["vectors"],
+                  "properties": {
+                    "vectors": {
+                      "type": "object",
+                      "required": ["size","distance"],
+                      "properties": {
+                        "size": {"type":"integer","minimum":0},
+                        "distance": {"enum":["Cosine","Dot","Euclid"]}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "status": {"const":"ok"},
+        "time": {"const":0}
+      }
+    },
+    "QdrantPoint": {
+      "type": "object",
+      "required": ["id","vector"],
+      "properties": {
+        "id": {"$ref":"#/$defs/PointID"},
+        "vector": {"$ref":"#/$defs/DenseVector"},
+        "payload": {"type":["object","null"]}
+      }
+    },
+    "QdrantUpsert": {
+      "type": "object",
+      "properties": {"points":{"type":"array","items":{"$ref":"#/$defs/QdrantPoint"}}}
+    },
+    "QdrantSelection": {
+      "type": "object",
+      "properties": {"points":{"type":"array","items":{"$ref":"#/$defs/PointID"}}}
+    },
+    "QdrantWrite": {
+      "type": "object",
+      "required": ["result","status","time"],
+      "properties": {
+        "result": {
+          "type": "object",
+          "required": ["operation_id","status","affected"],
+          "properties": {
+            "operation_id": {"const":0},
+            "status": {"const":"completed"},
+            "affected": {"type":"integer","minimum":0}
+          }
+        },
+        "status": {"const":"ok"},
+        "time": {"const":0}
+      }
+    },
+    "QdrantFetched": {
+      "type": "object",
+      "required": ["result","status","time"],
+      "properties": {
+        "result": {"type":"array","items":{"$ref":"#/$defs/QdrantPoint"}},
+        "status": {"const":"ok"},
+        "time": {"const":0}
+      }
+    },
+    "QdrantSearch": {
+      "type": "object",
+      "required": ["vector","limit"],
+      "properties": {
+        "vector": {"$ref":"#/$defs/DenseVector"},
+        "limit": {"type":"integer","minimum":1,"maximum":1000},
+        "score_threshold": {
+          "type": "number",
+          "description": "Minimum score, or maximum nonnegative distance for Euclid."
+        },
+        "with_payload": {"type":"boolean","default":true},
+        "filter": {
+          "oneOf": [
+            {"type":"object","maxProperties":0},
+            {
+              "type": "object",
+              "required": ["must"],
+              "properties": {
+                "must": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["key","match"],
+                    "properties": {
+                      "key": {"type":"string","minLength":1},
+                      "match": {"type":"object","required":["value"],"properties":{"value":{}}}
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "QdrantMatches": {
+      "type": "object",
+      "required": ["result","status","time"],
+      "properties": {
+        "result": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id","score","version"],
+            "properties": {
+              "id": {"$ref":"#/$defs/PointID"},
+              "score": {"type":"number"},
+              "version": {"const":0},
+              "payload": {"type":["object","null"]}
+            }
+          }
+        },
+        "status": {"const":"ok"},
+        "time": {"const":0}
+      }
+    },
+    "PineconeError": {
+      "type": "object",
+      "required": ["code","message"],
+      "properties": {"code":{"enum":["INVALID_ARGUMENT","RESOURCE_EXHAUSTED"]},"message":{"type":"string"}}
+    },
+    "PineconeVector": {
+      "type": "object",
+      "required": ["id","values"],
+      "properties": {
+        "id": {"type":"string","pattern":"\\S"},
+        "values": {"$ref":"#/$defs/DenseVector"},
+        "metadata": {"type":["object","null"]}
+      }
+    },
+    "PineconeUpsert": {
+      "type": "object",
+      "required": ["vectors"],
+      "properties": {
+        "vectors": {"type":"array","items":{"$ref":"#/$defs/PineconeVector"},"minItems":1},
+        "namespace": {"type":"string"}
+      }
+    },
+    "PineconeUpserted": {
+      "type": "object",
+      "required": ["upsertedCount"],
+      "properties": {"upsertedCount":{"type":"integer","minimum":0}}
+    },
+    "PineconeQuery": {
+      "type": "object",
+      "required": ["vector","topK"],
+      "properties": {
+        "vector": {"$ref":"#/$defs/DenseVector"},
+        "topK": {"type":"integer","minimum":1,"maximum":1000},
+        "namespace": {"type":"string"},
+        "filter": {"$ref":"#/$defs/EqualityFilter"},
+        "includeValues": {"type":"boolean","default":false},
+        "includeMetadata": {"type":"boolean","default":false}
+      }
+    },
+    "PineconeMatches": {
+      "type": "object",
+      "required": ["matches","namespace","usage"],
+      "properties": {
+        "matches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id","score"],
+            "properties": {
+              "id": {"$ref":"#/$defs/PointID"},
+              "score": {"type":"number"},
+              "metadata": {"type":["object","null"]},
+              "values": {"$ref":"#/$defs/DenseVector"}
+            }
+          }
+        },
+        "namespace": {"type":"string"},
+        "usage": {"type":"object","required":["readUnits"],"properties":{"readUnits":{"const":1}}}
+      }
+    },
+    "PineconeFetched": {
+      "type": "object",
+      "required": ["vectors","namespace","usage"],
+      "properties": {
+        "vectors": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["id","values","metadata"],
+            "properties": {
+              "id": {"type":"string"},
+              "values": {"$ref":"#/$defs/DenseVector"},
+              "metadata": {"type":["object","null"]}
+            }
+          }
+        },
+        "namespace": {"type":"string"},
+        "usage": {"type":"object","required":["readUnits"],"properties":{"readUnits":{"const":1}}}
+      }
+    },
+    "PineconeDelete": {
+      "type": "object",
+      "properties": {
+        "ids": {"type":"array","items":{"type":"string"}},
+        "deleteAll": {"type":"boolean"},
+        "namespace": {"type":"string"}
+      }
+    },
+    "PineconeStats": {
+      "type": "object",
+      "required": ["dimension","indexFullness","totalVectorCount","metric","vectorType","namespaces"],
+      "properties": {
+        "dimension": {"type":"integer","minimum":0},
+        "indexFullness": {"const":0},
+        "totalVectorCount": {"type":"integer","minimum":0},
+        "metric": {"enum":["cosine","dot","euclidean"]},
+        "vectorType": {"const":"dense"},
+        "namespaces": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["vectorCount"],
+            "properties": {"vectorCount":{"type":"integer","minimum":0}}
+          }
+        }
+      }
+    },
+    "ChromaError": {
+      "type": "object",
+      "required": ["error","message"],
+      "properties": {"error":{"type":"string"},"message":{"type":"string"}}
+    },
+    "ChromaHeartbeat": {
+      "type": "object",
+      "required": ["nanosecond heartbeat"],
+      "properties": {"nanosecond heartbeat":{"const":0}}
+    },
+    "ChromaCreate": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {"type":"string","pattern":"\\S"},
+        "get_or_create": {"type":"boolean"},
+        "metadata": {"type":"object","properties":{"hnsw:space":{"type":"string"}}},
+        "configuration": {
+          "type": "object",
+          "properties": {"hnsw":{"type":"object","properties":{"space":{"type":"string"}}}}
+        }
+      }
+    },
+    "ChromaCollection": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "tenant",
+        "database",
+        "dimension",
+        "metadata",
+        "version",
+        "log_position",
+        "configuration_json"
+      ],
+      "properties": {
+        "id": {"type":"string"},
+        "name": {"type":"string"},
+        "tenant": {"type":"string"},
+        "database": {"type":"string"},
+        "dimension": {"type":"integer","minimum":0},
+        "metadata": {"type":"object","maxProperties":0},
+        "version": {"const":0},
+        "log_position": {"const":0},
+        "configuration_json": {
+          "type": "object",
+          "required": ["hnsw"],
+          "properties": {
+            "hnsw": {
+              "type": "object",
+              "required": ["space"],
+              "properties": {"space":{"enum":["l2","ip","cosine"]}}
+            }
+          }
+        }
+      }
+    },
+    "ChromaCollections": {"type":"array","items":{"$ref":"#/$defs/ChromaCollection"}},
+    "ChromaCount": {"type":"integer","minimum":0},
+    "ChromaWrite": {
+      "type": "object",
+      "required": ["ids","embeddings"],
+      "properties": {
+        "ids": {"type":"array","items":{"type":"string"},"minItems":1},
+        "embeddings": {"type":"array","items":{"$ref":"#/$defs/DenseVector"},"minItems":1},
+        "metadatas": {"type":"array","items":{"type":["object","null"]}},
+        "documents": {"type":"array","items":{"type":["string","null"]}},
+        "uris": {"type":"array","items":{"type":["string","null"]}}
+      }
+    },
+    "ChromaGet": {
+      "type": "object",
+      "properties": {
+        "ids": {"type":"array","items":{"type":"string"}},
+        "where": {"$ref":"#/$defs/EqualityFilter"},
+        "limit": {"type":"integer"},
+        "offset": {"type":"integer"},
+        "include": {"type":"array","items":{"type":"string"}}
+      }
+    },
+    "ChromaRows": {
+      "type": "object",
+      "required": ["ids","metadatas","embeddings","documents","uris","include"],
+      "properties": {
+        "ids": {"type":"array","items":{"type":"string"}},
+        "metadatas": {"type":"array","items":{"type":"object"}},
+        "embeddings": {"type":"array","items":{"$ref":"#/$defs/DenseVector"}},
+        "documents": {"type":"array","items":{"type":["string","null"]}},
+        "uris": {"type":"array","items":{"type":["string","null"]}},
+        "include": {"type":["array","null"],"items":{"type":"string"}}
+      }
+    },
+    "ChromaQuery": {
+      "type": "object",
+      "properties": {
+        "query_embeddings": {"type":"array","items":{"$ref":"#/$defs/DenseVector"}},
+        "n_results": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "default": 10,
+          "description": "Zero and omission both select 10."
+        },
+        "where": {"$ref":"#/$defs/EqualityFilter"},
+        "include": {
+          "type": "array",
+          "items": {"type":"string"},
+          "default": ["documents","metadatas","distances"]
+        }
+      }
+    },
+    "ChromaMatches": {
+      "type": "object",
+      "required": ["ids","distances","metadatas","embeddings","documents","uris","include"],
+      "properties": {
+        "ids": {"type":"array","items":{"type":"array","items":{"type":"string"}}},
+        "distances": {"type":["array","null"],"items":{"type":"array","items":{"type":"number"}}},
+        "metadatas": {"type":["array","null"],"items":{"type":"array","items":{"type":"object"}}},
+        "embeddings": {
+          "type": ["array","null"],
+          "items": {"type":"array","items":{"$ref":"#/$defs/DenseVector"}}
+        },
+        "documents": {"type":["array","null"],"items":{"type":"array","items":{"type":["string","null"]}}},
+        "uris": {"type":["array","null"],"items":{"type":"array","items":{"type":["string","null"]}}},
+        "include": {"type":"array","items":{"type":"string"}}
+      }
+    },
+    "ChromaDelete": {
+      "type": "object",
+      "required": ["ids"],
+      "properties": {"ids":{"type":"array","items":{"type":"string"},"minItems":1}}
+    },
+    "ChromaDeleted": {
+      "type": "object",
+      "required": ["deleted"],
+      "properties": {"deleted":{"type":"integer","minimum":0}}
+    }
+  }
+}

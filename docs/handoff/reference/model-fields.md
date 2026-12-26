@@ -3519,6 +3519,7 @@ Source: [internal/storage/models.go](../../../internal/storage/models.go).
 | `ChaosRate` | `*float64` | `chaos_rate,omitempty` | `` |  |
 | `Truncated` | `bool` | `truncated,omitempty` | `` | Truncated reports that the request and/or response body exceeded the capture cap and the stored body is clipped, so a consumer knows the persisted body is not the complete payload. |
 | `Source` | `string` | `source,omitempty` | `` | Source says what produced this interaction. Not every row is an HTTP request any more: a pipeline run drives the engine in process, and the results are real interactions that ought to be visible — but a reader who assumes an HTTP row would draw the wrong conclusions from an empty method, path and status. One of SourceHTTP or SourcePipeline. Rows written before this column existed read back as SourceHTTP, which is what they were. |
+| `StreamUsage` | `pricing.Usage` | `-` | `` | StreamUsage retains only the accounting fields for generated streams. The API exposes these through the same projection as JSON responses. |
 
 ## internal/streaming.anthropicMessageStart
 

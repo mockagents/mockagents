@@ -628,6 +628,7 @@ func (h *ResponsesHandler) HandleResponses(w http.ResponseWriter, r *http.Reques
 	setImageCountHeader(w, imageCount)
 
 	if req.Stream {
+		engine.RequestMetaFromContext(r.Context()).SetStreamUsage(out.Model, out.Usage.InputTokens, out.Usage.OutputTokens)
 		streamCfg := h.streamConfigFor(r, req.Model)
 		if err := streamResponses(r.Context(), w, out, resp, streamCfg); err != nil {
 			return // already mid-stream; cannot rewrite headers

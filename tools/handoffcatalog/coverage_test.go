@@ -46,3 +46,20 @@ func TestRuntimeProviderPatternsAreInventoried(t *testing.T) {
 		require.True(t, ok || excluded[r.pattern], r.pattern)
 	}
 }
+
+func TestStandaloneMountMethods(t *testing.T) {
+	mcp := func(pattern string) []string {
+		return mountOperations(route{file: "cmd/mockagents/mcp.go", pattern: pattern})
+	}
+	require.Equal(t, []string{"GET /mcp", "POST /mcp", "DELETE /mcp"}, mcp("/mcp"))
+	require.Equal(t, []string{"GET /mcp/events"}, mcp("/mcp/events"))
+	require.Equal(t, []string{"POST /mcp/rpc"}, mcp("/mcp/rpc"))
+	t.Chdir("../..")
+	for _, r := range []route{
+		{file: "cmd/mockagents/mcp.go", pattern: "/mcp/unknown"},
+		{file: "internal/server/server.go", pattern: "/mcp"},
+		{file: "cmd/mockagents/mcp.go", pattern: "PUT /mcp"},
+	} {
+		require.ErrorContains(t, checkCoverage([]route{r}), "missing from OpenAPI")
+	}
+}

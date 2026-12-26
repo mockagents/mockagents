@@ -1,0 +1,1048 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Standalone MCP, A2A, Realtime and engine HTTP contracts",
+  "$defs": {
+    "RpcRequest": {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1
+        },
+        "params": {}
+      },
+      "required": [
+        "jsonrpc",
+        "method"
+      ]
+    },
+    "RpcResponse": {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "result": {},
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "integer"
+            },
+            "message": {
+              "type": "string"
+            },
+            "data": {}
+          },
+          "required": [
+            "code",
+            "message"
+          ]
+        }
+      },
+      "required": [
+        "jsonrpc"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "result"
+          ]
+        },
+        {
+          "required": [
+            "error"
+          ]
+        }
+      ]
+    },
+    "Notification": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string",
+          "minLength": 1
+        },
+        "params": {
+          "type": "object"
+        },
+        "jsonrpc": {
+          "const": "2.0"
+        }
+      },
+      "required": [
+        "method"
+      ]
+    },
+    "RealtimeConfig": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "realtime",
+            "transcription"
+          ]
+        },
+        "model": {
+          "type": "string"
+        },
+        "voice": {
+          "type": "string"
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "output_modalities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tools": {},
+        "tool_choice": {},
+        "audio": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "turn_detection": {}
+              }
+            },
+            "output": {
+              "type": "object",
+              "properties": {
+                "voice": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "max_output_tokens": {}
+      }
+    },
+    "RealtimeMint": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "voice": {
+          "type": "string"
+        },
+        "expires_after": {
+          "type": "object",
+          "properties": {
+            "anchor": {
+              "type": "string"
+            },
+            "seconds": {
+              "type": "integer",
+              "description": "Positive seconds clamp to 10–7200. Nonpositive or absent values use 600."
+            }
+          }
+        },
+        "session": {
+          "$ref": "#/$defs/RealtimeConfig"
+        }
+      }
+    },
+    "Secret": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^ek_"
+        },
+        "expires_at": {
+          "type": "integer",
+          "description": "Unix seconds"
+        }
+      },
+      "required": [
+        "value",
+        "expires_at"
+      ]
+    },
+    "RealtimeSession": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_secret": {
+          "$ref": "#/$defs/Secret"
+        },
+        "object": {
+          "const": "realtime.session"
+        },
+        "type": {
+          "const": "realtime"
+        },
+        "model": {
+          "type": "string"
+        },
+        "output_modalities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "tools": {},
+        "tool_choice": {},
+        "max_output_tokens": {
+          "const": "inf"
+        },
+        "audio": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "format": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "audio/pcm"
+                    },
+                    "rate": {
+                      "const": 24000
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "rate"
+                  ]
+                },
+                "turn_detection": {},
+                "transcription": {
+                  "const": null
+                },
+                "noise_reduction": {
+                  "const": null
+                }
+              },
+              "required": [
+                "format",
+                "turn_detection",
+                "transcription",
+                "noise_reduction"
+              ]
+            },
+            "output": {
+              "type": "object",
+              "properties": {
+                "voice": {
+                  "type": "string"
+                },
+                "format": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "audio/pcm"
+                    },
+                    "rate": {
+                      "const": 24000
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "rate"
+                  ]
+                },
+                "speed": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "voice",
+                "format",
+                "speed"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "client_secret",
+        "object",
+        "type",
+        "model",
+        "output_modalities",
+        "instructions",
+        "tools",
+        "tool_choice",
+        "max_output_tokens",
+        "audio"
+      ]
+    },
+    "TranscriptionSession": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_secret": {
+          "$ref": "#/$defs/Secret"
+        },
+        "object": {
+          "const": "realtime.transcription_session"
+        },
+        "type": {
+          "const": "transcription"
+        },
+        "include": {
+          "const": null
+        },
+        "audio": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "format": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "audio/pcm"
+                    },
+                    "rate": {
+                      "const": 24000
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "rate"
+                  ]
+                },
+                "turn_detection": {},
+                "transcription": {
+                  "const": null
+                },
+                "noise_reduction": {
+                  "const": null
+                }
+              },
+              "required": [
+                "format",
+                "turn_detection",
+                "transcription",
+                "noise_reduction"
+              ]
+            }
+          },
+          "required": [
+            "input"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "client_secret",
+        "object",
+        "type",
+        "include",
+        "audio"
+      ]
+    },
+    "RealtimeSecret": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^ek_"
+        },
+        "expires_at": {
+          "type": "integer",
+          "description": "Unix seconds"
+        },
+        "session": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RealtimeSession"
+            },
+            {
+              "$ref": "#/$defs/TranscriptionSession"
+            }
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "expires_at",
+        "session"
+      ]
+    },
+    "LegacyMint": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "voice": {
+          "type": "string"
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "modalities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "input_audio_format": {
+          "type": "string"
+        },
+        "output_audio_format": {
+          "type": "string"
+        },
+        "input_audio_transcription": {},
+        "turn_detection": {},
+        "tools": {},
+        "tool_choice": {},
+        "temperature": {
+          "type": "number"
+        },
+        "max_response_output_tokens": {},
+        "session": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "voice": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "LegacySession": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "voice": {
+          "type": "string"
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "modalities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "input_audio_format": {
+          "type": "string"
+        },
+        "output_audio_format": {
+          "type": "string"
+        },
+        "input_audio_transcription": {},
+        "turn_detection": {},
+        "tools": {},
+        "tool_choice": {},
+        "temperature": {
+          "type": "number"
+        },
+        "max_response_output_tokens": {},
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_secret": {
+          "$ref": "#/$defs/Secret"
+        },
+        "object": {
+          "const": "realtime.session"
+        }
+      },
+      "required": [
+        "model",
+        "voice",
+        "instructions",
+        "modalities",
+        "input_audio_format",
+        "output_audio_format",
+        "input_audio_transcription",
+        "turn_detection",
+        "tools",
+        "tool_choice",
+        "temperature",
+        "max_response_output_tokens",
+        "id",
+        "client_secret",
+        "object"
+      ]
+    },
+    "SessionError": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "invalid_request_error"
+            },
+            "code": {
+              "const": "invalid_value"
+            },
+            "message": {
+              "type": "string"
+            },
+            "param": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "code",
+            "message",
+            "param"
+          ]
+        }
+      },
+      "required": [
+        "error"
+      ]
+    },
+    "AgentCard": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "protocolVersion": {
+          "type": "string"
+        },
+        "preferredTransport": {
+          "type": "string"
+        },
+        "defaultInputModes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "defaultOutputModes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "capabilities": {
+          "type": "object",
+          "properties": {
+            "streaming": {
+              "const": true
+            },
+            "pushNotifications": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "streaming",
+            "pushNotifications"
+          ]
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "examples": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "tags"
+            ]
+          }
+        }
+      },
+      "required": [
+        "name",
+        "protocolVersion",
+        "preferredTransport",
+        "capabilities",
+        "skills"
+      ]
+    },
+    "McpInput": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RpcRequest"
+        },
+        {
+          "$ref": "#/$defs/RpcResponse"
+        }
+      ],
+      "description": "Single call, notification or client reply. Batches are unsupported. Parameters and results follow the selected MCP method."
+    },
+    "EngineInput": {
+      "type": "object",
+      "properties": {
+        "agent_name": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "image_count": {
+                "type": "integer"
+              },
+              "is_tool_result": {
+                "type": "boolean"
+              },
+              "tool_calls": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "arguments": {
+                      "type": "object"
+                    },
+                    "raw_arguments": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                }
+              },
+              "tool_result_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "role",
+              "content"
+            ]
+          },
+          "minItems": 1
+        },
+        "stream": {
+          "type": "boolean"
+        },
+        "tool_choice": {
+          "type": "object",
+          "properties": {
+            "none": {
+              "type": "boolean"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "name": {
+              "type": "string"
+            },
+            "allowed_names": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "parallel_disabled": {
+              "type": "boolean"
+            }
+          }
+        },
+        "request_tool_names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "strict_functions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "parameters": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "index",
+              "name"
+            ]
+          }
+        },
+        "wire_protocol": {
+          "type": "string"
+        },
+        "prior_turns": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "messages"
+      ]
+    },
+    "A2APart": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "text",
+            "file",
+            "data"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "file": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "mimeType": {
+              "type": "string"
+            },
+            "bytes": {
+              "type": "string"
+            },
+            "uri": {
+              "type": "string"
+            }
+          }
+        },
+        "data": {}
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "A2AMessage": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "enum": [
+            "user",
+            "agent"
+          ]
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/A2APart"
+          }
+        },
+        "messageId": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "message"
+        },
+        "taskId": {
+          "type": "string"
+        },
+        "contextId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "parts"
+      ]
+    },
+    "A2ATask": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "contextId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string"
+            },
+            "message": {
+              "$ref": "#/$defs/A2AMessage"
+            },
+            "timestamp": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ]
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "artifactId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "parts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/A2APart"
+                }
+              }
+            },
+            "required": [
+              "artifactId",
+              "parts"
+            ]
+          }
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/A2AMessage"
+          }
+        },
+        "kind": {
+          "const": "task"
+        }
+      },
+      "required": [
+        "id",
+        "contextId",
+        "status",
+        "kind"
+      ]
+    },
+    "A2ARequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "jsonrpc": {
+              "const": "2.0"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "null"
+              ]
+            },
+            "method": {
+              "enum": [
+                "message/send",
+                "message/stream"
+              ]
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "$ref": "#/$defs/A2AMessage"
+                }
+              },
+              "required": [
+                "message"
+              ]
+            }
+          },
+          "required": [
+            "jsonrpc",
+            "method",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "jsonrpc": {
+              "const": "2.0"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "null"
+              ]
+            },
+            "method": {
+              "enum": [
+                "tasks/get",
+                "tasks/cancel"
+              ]
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id"
+              ]
+            }
+          },
+          "required": [
+            "jsonrpc",
+            "method",
+            "params"
+          ]
+        }
+      ]
+    },
+    "A2AResponse": {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "result": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/A2ATask"
+            },
+            {
+              "$ref": "#/$defs/A2AMessage"
+            }
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "integer"
+            },
+            "message": {
+              "type": "string"
+            },
+            "data": {}
+          },
+          "required": [
+            "code",
+            "message"
+          ]
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "result"
+          ]
+        },
+        {
+          "required": [
+            "error"
+          ]
+        }
+      ]
+    }
+  }
+}
