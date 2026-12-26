@@ -11,8 +11,24 @@ on:
       - "scripts/qualify-*"
       - "scripts/test_qualify_candidate.py"
       - "scripts/release-preflight.sh"
-      - "demo/workshop/feature-guides/**"
-      - "sdk/**"
+      - "sdk/*/package.json"
+      - "sdk/*/package-lock.json"
+      - "sdk/python/pyproject.toml"
+      - "sdk/python/mockagents/__init__.py"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/qualification.yml"
+      - ".github/workflows/prepare-artifacts.yml"
+      - ".github/workflows/qualify-artifacts.yml"
+      - ".github/workflows/release.yml"
+      - "scripts/qualify-*"
+      - "scripts/test_qualify_candidate.py"
+      - "scripts/release-preflight.sh"
+      - "sdk/*/package.json"
+      - "sdk/*/package-lock.json"
+      - "sdk/python/pyproject.toml"
+      - "sdk/python/mockagents/__init__.py"
 
 permissions:
   contents: read
