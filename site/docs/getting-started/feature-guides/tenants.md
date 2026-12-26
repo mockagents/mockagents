@@ -53,13 +53,16 @@ select `tenant-advice` on the Chat endpoint.
 | Each viewer GET identity | Actual tenant ID and viewer role |
 | Same model selector with two valid keys | SUPPORT ONLY vs FINANCE ONLY |
 | Other tenant's agent detail | 404 |
+| Each agent list and unfiltered log list | Own private definitions and log rows, no foreign private data |
+| Own log detail with body logging off | Request/response bodies absent |
+| Valid support key + claimed finance tenant header | Support response; claimed ID ignored |
 | Viewer attempts agent create | 403 |
 | Anonymous management listing | 401 |
 | Anonymous private model request | 404 or only shared HOLD |
 | Each own metadata log list; other tenant's log detail | Own tenant/agent only; 404 for cross-read |
 | Support admin reads agent.created audit | Support event only, finance absent |
 | Viewer reads audit | 403 |
-| Support viewer burns own key | 204; identity now 401; finance viewer remains functional |
+| Support viewer burns own key | 204; identity now 401; revoked key cannot retrieve private provider response; finance viewer remains functional |
 
 Log persistence is asynchronous; the check polls a bounded time before
 declaring a failure. Audit and interaction logs serve different purposes.

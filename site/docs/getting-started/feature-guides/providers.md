@@ -42,7 +42,12 @@ an internal completed/failed result only when the complete contract holds.
 
 The runner deliberately uses wire HTTP, avoiding an SDK version as a hidden
 dependency. It validates the stream sequence after reading it, not real-time
-incremental UX. The normal Gemini response is not a stream.
+incremental UX. The single-choice text Chat oracle requires a consistent
+chunk ID/model, choice index zero, an explicit successful finish, final `[DONE]`
+and complete SSE frames without trailing data. The Messages and Ollama oracles
+check typed event/block order and exactly one successful terminator. They reject
+unsupported tool deltas rather than treating them as text. These are deliberately
+narrow text-decision oracles, not general provider SDK parsers. The normal Gemini response is not a stream.
 
 ## Map this to existing SDK integrations
 

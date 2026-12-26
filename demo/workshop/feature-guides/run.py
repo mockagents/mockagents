@@ -55,34 +55,145 @@ def status(r, expected):
     return r.body
 
 
-def sse(body):
+def media_type(r):
+    return r.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+
+
+def sse_frames(body):
+    """Parse complete SSE frames, preserving event names and significant spaces.
+
+    EOF is not a delimiter. An unterminated tail must not be silently dropped,
+    even after a valid terminal event. Comment-only frames are harmless.
+    """
     require(isinstance(body, str), "expected SSE text")
+    body = body.replace("\r\n", "\n").replace("\r", "\n")
+    frames = body.split("\n\n")
+    require(not frames[-1].strip(), "incomplete trailing SSE frame")
     events = []
-    # Only complete SSE frames are events; EOF alone is not a delimiter.
-    for frame in body.replace("\r\n", "\n").split("\n\n")[:-1]:
-        lines = [line[5:].lstrip() for line in frame.splitlines() if line.startswith("data:")]
-        if lines:
-            events.append("\n".join(lines))
+    for frame in frames[:-1]:
+        name, data = None, []
+        for line in frame.splitlines():
+            if not line or line.startswith(":"):
+                continue
+            field, _, value = line.partition(":")
+            if value.startswith(" "):
+                value = value[1:]
+            if field == "data":
+                data.append(value)
+            elif field == "event":
+                name = value
+        if data:
+            events.append((name, "\n".join(data)))
     return events
 
 
-def complete_chat_stream(r):
-    """Never commit partial output (even when HTTP status is 200)."""
-    if r.status != 200:
-        return None
-    events = sse(r.body)
-    if not events or events[-1] != "[DONE]":
-        return None
-    text, finished = [], False
-    try:
-        for event in events[:-1]:
-            for choice in json.loads(event)["choices"]:
-                text.append(choice.get("delta", {}).get("content") or "")
-                finished |= choice.get("finish_reason") == "stop"
-    except (KeyError, TypeError, ValueError):
-        return None
-    return "".join(text) if finished else None
+def stream_frames(r):
+    require(r.status == 200 and media_type(r) == "text/event-stream", "expected successful SSE response")
+    return sse_frames(r.body)
 
+
+def complete_chat_stream(r):
+    """Single-choice text-only Chat oracle, not a general SDK parser."""
+    try:
+        events = stream_frames(r)
+        require(events and events[-1] == (None, "[DONE]"), "missing final DONE")
+        text, finished, usage_seen, identity = [], False, False, None
+        for name, event in events[:-1]:
+            require(name is None, "unexpected named Chat event")
+            chunk = json.loads(event)
+            require(isinstance(chunk, dict) and chunk.get("object") == "chat.completion.chunk", "invalid Chat chunk")
+            current = (chunk["id"], chunk["model"])
+            require(all(isinstance(v, str) and v for v in current), "invalid Chat identity")
+            identity = identity or current
+            require(current == identity, "Chat identity changed")
+            choices = chunk["choices"]
+            if choices == []:  # Optional usage-only frame after the last choice.
+                require(finished and not usage_seen and isinstance(chunk.get("usage"), dict), "unexpected empty choices")
+                usage_seen = True
+                continue
+            require(not finished and isinstance(choices, list) and len(choices) == 1, "choice after stop or unsupported choice count")
+            choice = choices[0]
+            require(type(choice["index"]) is int and choice["index"] == 0, "wrong choice index")
+            delta = choice["delta"]
+            require(isinstance(delta, dict) and not (set(delta) - {"role", "content"}), "not a text delta")
+            require(delta.get("role", "assistant") == "assistant", "wrong role")
+            content = delta.get("content")
+            require(content is None or isinstance(content, str), "invalid text")
+            text.append(content or "")
+            reason = choice["finish_reason"]
+            require(reason is None or reason == "stop", "non-success finish")
+            finished = reason == "stop"
+        require(finished, "missing stop")
+        return "".join(text)
+    except (AssertionError, KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
+def complete_anthropic_stream(r):
+    """One Messages text response, with native typed event order."""
+    try:
+        events = stream_frames(r)
+        state, text, index = "start", [], 0
+        for name, data in events:
+            event = json.loads(data)
+            kind = event["type"]
+            require(name == kind and state != "done", "invalid or post-terminal Messages event")
+            if kind == "ping":
+                continue
+            if kind == "message_start":
+                require(state == "start" and event["message"]["role"] == "assistant" and
+                        isinstance(event["message"]["id"], str) and event["message"]["id"] and
+                        event["message"]["stop_reason"] is None, "invalid message start")
+                state = "between"
+            elif kind == "content_block_start":
+                require(state == "between" and type(event["index"]) is int and event["index"] == index and
+                        event["content_block"]["type"] == "text" and isinstance(event["content_block"]["text"], str), "invalid text block")
+                text.append(event["content_block"]["text"])
+                state = "block"
+            elif kind == "content_block_delta":
+                require(state == "block" and type(event["index"]) is int and event["index"] == index and
+                        event["delta"]["type"] == "text_delta" and isinstance(event["delta"]["text"], str), "invalid text delta")
+                text.append(event["delta"]["text"])
+            elif kind == "content_block_stop":
+                require(state == "block" and type(event["index"]) is int and event["index"] == index, "invalid block stop")
+                state, index = "between", index + 1
+            elif kind == "message_delta":
+                require(state == "between" and index > 0 and event["delta"]["stop_reason"] == "end_turn", "non-success message finish")
+                state = "finish"
+            elif kind == "message_stop":
+                require(state == "finish", "premature message stop")
+                state = "done"
+            else:
+                raise ValueError("unsupported Messages event")
+        require(state == "done", "missing message stop")
+        return "".join(text)
+    except (AssertionError, KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
+def complete_ollama_stream(r):
+    """Native text chat NDJSON must end in exactly one done:true stop."""
+    try:
+        require(r.status == 200 and media_type(r) == "application/x-ndjson" and isinstance(r.body, str), "expected NDJSON")
+        require(r.body.endswith("\n"), "incomplete final NDJSON line")
+        text, finished, model = [], False, None
+        for line in r.body.splitlines():
+            require(line.strip() and not finished, "empty line or chunk after done")
+            chunk = json.loads(line)
+            require(isinstance(chunk["model"], str) and chunk["model"], "missing model")
+            model = model or chunk["model"]
+            require(chunk["model"] == model and "error" not in chunk and type(chunk["done"]) is bool, "invalid NDJSON chunk")
+            message = chunk["message"]
+            require(message["role"] == "assistant" and not (set(message) - {"role", "content"}) and
+                    isinstance(message["content"], str), "not a text message")
+            text.append(message["content"])
+            finished = chunk["done"]
+            if finished:
+                require(chunk["done_reason"] == "stop", "non-success NDJSON finish")
+        require(finished, "missing done")
+        return "".join(text)
+    except (AssertionError, KeyError, TypeError, ValueError, AttributeError):
+        return None
 
 def payload(model, prompt, **kwargs):
     return {"model": model, "messages": [{"role": "user", "content": prompt}], **kwargs}
@@ -181,6 +292,7 @@ def mcp(lab):
     with lab.server("mcp", "--bind", "127.0.0.1", "--agents-dir", folder,
                     readiness="/healthz") as (port, _):
         hdr = {"Accept": "application/json"}
+        status(rpc(port, 99, "tools/list", path="/mcp", headers=hdr), 400)
         def call(n, method, params=None):
             return rpc(port, n, method, params, path="/mcp", headers=hdr)
         start = call(1, "initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
@@ -223,54 +335,95 @@ def a2a(lab):
             return rpc(port, n, method, {"message": msg})
         draft = rpc_result(send(1, "reserve"), 1)
         require(draft["status"]["state"] == "input-required", "premature commitment")
+        wrong = status(rpc(port, 91, "message/send", {"message": {"role": "user", "messageId": "wrong-context",
+                       "taskId": draft["id"], "contextId": "not-the-context", "parts": [{"kind": "text", "text": "Paris"}]}}), 200)
+        require(wrong["id"] == 91 and wrong["error"]["code"] == -32602, "wrong context accepted")
+        after = rpc_result(rpc(port, 92, "tasks/get", {"id": draft["id"]}), 92)
+        require(after["status"]["state"] == "input-required" and after.get("history") == draft.get("history"),
+                "failed continuation mutated task")
         result = rpc_result(send(2, "Paris", draft["id"]), 2)
-        require(result["id"] == draft["id"] and result["status"]["state"] == "completed", "lost task")
+        require(result["id"] == draft["id"] and result["contextId"] == draft["contextId"] and
+                result["status"]["state"] == "completed", "lost task")
         parts = result["artifacts"][-1]["parts"]
         require(any(p.get("data", {}).get("confirmation") == "draft" for p in parts), "missing structured draft")
         bad = status(send(3, "Paris", draft["id"]), 200)
-        require(bad["error"]["code"] == -32602, "terminal task must reject continuation")
+        require(bad["id"] == 3 and bad["error"]["code"] == -32602, "terminal task must reject continuation")
         open_task = rpc_result(send(4, "reserve"), 4)
         canceled = rpc_result(rpc(port, 5, "tasks/cancel", {"id": open_task["id"]}), 5)
         require(canceled["status"]["state"] == "canceled", "cancel failed")
         bare = rpc_result(send(6, "ping"), 6)
         require(bare["kind"] == "message" and "status" not in bare, "bare Message is not a Task")
-        events = [json.loads(e)["result"] for e in sse(status(send(7, "Paris", method="message/stream"), 200))]
+        envelopes = [json.loads(e) for _, e in stream_frames(send(7, "Paris", method="message/stream"))]
+        require(all(e.get("jsonrpc") == "2.0" and e.get("id") == 7 and "error" not in e for e in envelopes), "stream RPC identity changed")
+        events = [e["result"] for e in envelopes]
         require([e["kind"] for e in events] == ["task", "status-update", "artifact-update", "status-update"]
-                and events[-1]["final"] and events[-1]["status"]["state"] == "completed", "unfinished stream")
+                and events[-1]["final"] is True and events[-1]["status"]["state"] == "completed", "unfinished stream")
+        require(all(e["taskId"] == events[0]["id"] and e["contextId"] == events[0]["contextId"] for e in events[1:]),
+                "stream task/context identity changed")
+        require(events[1]["final"] is False and events[2]["lastChunk"] is True and
+                any(p.get("data", {}).get("confirmation") == "draft" for p in events[2]["artifact"]["parts"]),
+                "stream draft or terminal state invalid")
         print("A2A: input-required → completed; terminal rejects -32602; canceled; bare message; 4 SSE events")
 
 
 def select_authorized(hits, audience):
-    return [hit for hit in hits if hit.get("payload", {}).get("audience") == audience]
+    return [hit for hit in hits if isinstance(hit, dict) and isinstance(hit.get("payload"), dict)
+            and hit["payload"].get("audience") == audience and isinstance(hit["payload"].get("policy"), str)
+            and hit["payload"]["policy"]]
+
+
+def require_raw_support(hits):
+    """Assert server retrieval before applying the independent client guard."""
+    require(isinstance(hits, list) and [h["id"] for h in hits] == ["public-return"] and
+            all(h["payload"]["audience"] == "support" for h in hits), "raw retrieval scope failure")
 
 
 def rag(lab):
     folder = lab.fixtures("rag", FIX / "policies.yaml", FIX / "decision.yaml")
+    # Full body capture applies only to this synthetic, disposable process.
     with lab.server("start", "--host", "127.0.0.1", "--agents-dir", folder,
-                    readiness="/api/v1/ready") as (port, _):
+                    env={"MOCKAGENTS_LOG_BODIES": "full"}, readiness="/api/v1/ready") as (port, _):
         path = "/collections/policy-access/points/search"
         def search(audience=None):
             q = {"vector": [1, 0, 0], "limit": 2}
             if audience:
                 q["filter"] = {"must": [{"key": "audience", "match": {"value": audience}}]}
             return status(request(port, path, q), 200)["result"]
-        require(search()[0]["id"] == "private-refund", "test requires unauthorized top match")
-        allowed = select_authorized(search("support"), "support")
-        require([h["id"] for h in allowed] == ["public-return"], "retrieval scope failure")
-        require(select_authorized(search("unknown"), "unknown") == [], "empty scope must abstain")
-        calls = 0
+        unfiltered = search()
+        require(unfiltered[0]["id"] == "private-refund", "test requires unauthorized top match")
+        raw_support = search("support")
+        require_raw_support(raw_support)
+        require(search("unknown") == [], "raw unknown scope returned hits")
+        allowed = select_authorized(raw_support, "support")
+        require([h["id"] for h in allowed] == ["public-return"], "application scope failure")
+        sent = []
         def decide(hits, prompt):
-            nonlocal calls
             docs = select_authorized(hits, "support")
             if not docs:
                 return "ABSTAIN"
-            calls += 1
             policies = [h["payload"]["policy"] for h in docs]
-            output = answer(chat(port, "lab-policy", prompt + "\n" + "\n".join(policies)))
+            body = payload("lab-policy", prompt + "\n" + "\n".join(policies))
+            sent.append(body)
+            output = answer(request(port, "/v1/chat/completions", body))
             return output if output in policies else "REVIEW"
-        require(decide(allowed, "refund") == "30 days", "valid claim rejected")
+        require(decide(unfiltered, "refund") == "30 days", "mixed scope or valid claim rejected")
         require(decide(allowed, "simulate wrong claim") == "REVIEW", "unsupported claim leaked")
-        require(decide([search()[0]], "refund") == "ABSTAIN" and calls == 2, "unauthorized evidence used")
+        require(decide([unfiltered[0]], "refund") == "ABSTAIN" and decide([], "refund") == "ABSTAIN",
+                "unauthorized evidence used")
+        expected = [payload("lab-policy", "refund\n30 days"), payload("lab-policy", "simulate wrong claim\n30 days")]
+        require(sent == expected, "generation requests were not precisely scoped")
+        deadline = time.monotonic() + 5
+        while True:
+            rows = status(request(port, "/api/v1/logs?agent=policy-decider"), 200)
+            if len(rows) >= len(expected):
+                break
+            require(time.monotonic() < deadline, "generation logs did not arrive")
+            time.sleep(.05)
+        require(len(rows) == len(expected) and all(r["request_path"] == "/v1/chat/completions" for r in rows),
+                "unexpected generation calls")
+        # Use row IDs, not timestamp order; two calls may share a timestamp.
+        require([json.loads(r["request_body"]) for r in sorted(rows, key=lambda r: r["id"])] == expected,
+                "observed generation prompts differ from allowed evidence")
         print("RAG: private top hit excluded; 30 days / REVIEW / ABSTAIN; no generation on denied evidence")
 
 
@@ -286,14 +439,9 @@ def providers(lab):
         require(complete_chat_stream(o) == "HOLD", "OpenAI stream incomplete")
         astr = request(port, "/v1/messages", {"model": "lab-advice", "messages": messages, "max_tokens": 8, "stream": True},
                        headers={"x-api-key": "mock", "anthropic-version": "2023-06-01"})
-        aevents = [json.loads(e) for e in sse(status(astr, 200))]
-        require(aevents[-1]["type"] == "message_stop" and
-                "".join(e["delta"].get("text", "") for e in aevents if e["type"] == "content_block_delta") == "HOLD",
-                "Anthropic stream missing stop or text")
-        ollama = status(request(port, "/api/chat", {"model": "lab-advice", "messages": messages, "stream": True}), 200)
-        lines = [json.loads(line) for line in ollama.splitlines() if line.strip()]
-        require(lines[-1]["done"] and "".join(line["message"]["content"] for line in lines) == "HOLD",
-                "Ollama NDJSON missing done or text")
+        require(complete_anthropic_stream(astr) == "HOLD", "Anthropic stream missing stop or text")
+        ollama = request(port, "/api/chat", {"model": "lab-advice", "messages": messages, "stream": True})
+        require(complete_ollama_stream(ollama) == "HOLD", "Ollama NDJSON missing done or text")
         g = {"contents": [{"role": "user", "parts": [{"text": "review"}]}]}
         for version in ["v1beta"] + (["v1"] if lab.track == "main" else []):
             r = request(port, f"/{version}/models/lab-advice:generateContent", g)
@@ -420,6 +568,19 @@ def tenants(lab):
         require(all(r["tenant_id"] == aid and r["agent_name"] == "private-a" for r in arows), "bad support log scope")
         require(all(r["tenant_id"] == bid and r["agent_name"] == "private-b" for r in brows), "bad finance log scope")
         status(api(f"logs/{brows[0]['id']}", av), 404)
+        status(api(f"logs/{arows[0]['id']}", bv), 404)
+        for key, tid, own, other, row in [(av, aid, "private-a", "private-b", arows[0]),
+                                           (bv, bid, "private-b", "private-a", brows[0])]:
+            names = {x["name"] for x in status(api("agents", key), 200)}
+            require(own in names and other not in names, "agent list leaked")
+            rows = status(api("logs?fields=meta", key), 200)
+            require(rows and all(r["tenant_id"] == tid and r["agent_name"] != other for r in rows), "unfiltered log scope leaked")
+            detail = status(api(f"logs/{row['id']}", key), 200)
+            require(detail["tenant_id"] == tid and not detail.get("request_body") and not detail.get("response_body"),
+                    "body capture remained enabled")
+        forged = request(port, "/v1/chat/completions", payload("tenant-advice", "review"),
+                         headers={**headers(av), "X-Mockagents-Tenant": bid})
+        require(answer(forged) == "SUPPORT ONLY", "claimed tenant header selected wrong tenant")
         admin = status(api(f"tenants/{aid}/keys", bootstrap, {"name": "audit", "role": "admin"}), 201)["plaintext"]
         audit = status(api("audit?kind=agent.created", admin), 200)
         require(any(e["target"] == "private-a" for e in audit) and
@@ -428,6 +589,9 @@ def tenants(lab):
         status(api("audit", av), 403)
         status(api("keys/me/burn", av, method="POST"), 204)
         status(api("identity", av), 401)
+        revoked = request(port, "/v1/chat/completions", payload("tenant-advice", "review"), headers=headers(av))
+        require(revoked.status == 404 or (revoked.status == 200 and answer(revoked) == "HOLD"),
+                "revoked key retained private data")
         require(answer(request(port, "/v1/chat/completions", payload("tenant-advice", "review"),
                                headers=headers(bv))) == "FINANCE ONLY", "revocation crossed tenant boundary")
         print(f"Tenants: anonymous private selector HTTP {anon.status}; cross-agent/log 404; viewer 403; scoped audit; revoked key 401")

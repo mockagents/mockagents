@@ -22,7 +22,7 @@ process, including a negative path that must be detected.
 
 ## Availability
 
-The guide files, scenario definitions and runner are proposed additions to the
+The guide files, scenario definitions and runner are part of the
 main-source learning experience, not part of the **v0.5.0** binary release.
 Most exercises also run with the published v0.5.0 binary, using this source
 checkout solely for fixtures. The [release page](https://github.com/mockagents/mockagents/releases/tag/v0.5.0)
@@ -96,8 +96,8 @@ python -m unittest discover -s demo/workshop/feature-guides -p test_runner.py -v
 python demo/workshop/feature-guides/run.py all --bin ./mockagents --track main --report feature-guide-results.json
 ```
 
-The seven unit checks cover incomplete and malformed stream frames, terminal markers,
-non-success HTTP and fail-closed document filtering. The JSON report includes the binary version and SHA-256, outcome and duration
+The unit checks cover incomplete and malformed stream frames, terminal markers,
+non-success HTTP, raw retrieval evidence and fail-closed document filtering. The JSON report includes the binary version and SHA-256, outcome and duration
 for every project (or a documented skip reason). There are no API keys, cassettes,
 database files or prompts in it. A nonzero exit fails CI. Do not use the release
 results as evidence for the main track. See [test suites](../../guides/test-suites.md)
