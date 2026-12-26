@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import qualification
@@ -601,6 +602,11 @@ CASES = {f.__name__: f for f in (mcp, a2a, rag, providers, replay, chaos, contra
 
 
 def main():
+    # A redirected Windows console may use a legacy code page. Escape only
+    # unencodable diagnostics so printing cannot turn a passing case into a
+    # failure (or hide a real failure). The UTF-8 JSON report is unchanged.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("case", choices=["all", *CASES])
     p.add_argument("--bin", required=True, type=Path, help="explicit trusted MockAgents binary")

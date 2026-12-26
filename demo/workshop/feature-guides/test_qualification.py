@@ -1,4 +1,10 @@
 import copy
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 import qualification as q
 
@@ -47,3 +53,58 @@ class CandidateEvidenceTests(unittest.TestCase):
                          (self.identity[0], "bad", self.identity[2]), (*self.identity[:2], "")):
             with self.subTest(identity=identity), self.assertRaises(ValueError):
                 q.validate_identity(*identity)
+
+
+class ConsoleEncodingTests(unittest.TestCase):
+    def test_candidate_console_encoding_does_not_change_results(self):
+        # A redirected Windows console can use cp1252 with strict errors.
+        # Exercise main and its report oracle without needing a native binary.
+        script = r'''
+import sys
+from types import SimpleNamespace
+from unittest.mock import patch
+import run
+
+failure = sys.argv.pop(1) == "fail"
+
+def case(name):
+    def check(lab):
+        print(name + ": input-required \u2192 completed")
+        if failure and name == "a2a":
+            raise AssertionError("genuine failure \u2192 rejected")
+    return check
+
+run.CASES = {name: case(name) for name in run.CASES}
+with patch.object(run.subprocess, "run", return_value=SimpleNamespace(
+        stdout="mockagents version 0.6.0-rc.2\n")):
+    raise SystemExit(run.main())
+'''
+        for encoding in ("cp1252", "utf-8"):
+            for failure in (False, True):
+                with self.subTest(encoding=encoding, failure=failure), tempfile.TemporaryDirectory() as tmp:
+                    binary = Path(tmp) / "mockagents"
+                    binary.write_bytes(b"synthetic binary for runner test")
+                    report = Path(tmp) / "report.json"
+                    binary_sha = q.digest(binary)
+                    source_sha = "b" * 40
+                    result = subprocess.run(
+                        [sys.executable, "-c", script, "fail" if failure else "pass", "all",
+                         "--bin", str(binary), "--track", "candidate",
+                         "--expected-version", "0.6.0-rc.2", "--expected-sha256", binary_sha,
+                         "--source-sha", source_sha, "--report", str(report)],
+                        cwd=Path(__file__).resolve().parent,
+                        env={**os.environ, "PYTHONIOENCODING": encoding + ":strict"},
+                        capture_output=True, text=True, encoding=encoding, timeout=30,
+                    )
+                    self.assertEqual(result.returncode, int(failure), result.stdout + result.stderr)
+                    self.assertNotIn("UnicodeEncodeError", result.stdout + result.stderr)
+                    arrow = "\u2192" if encoding == "utf-8" else r"\u2192"
+                    self.assertIn("input-required " + arrow + " completed", result.stdout)
+                    evidence = json.loads(report.read_text(encoding="utf-8"))
+                    if failure:
+                        self.assertIn("genuine failure " + arrow + " rejected", result.stdout)
+                        self.assertEqual([r["case"] for r in evidence["results"] if r["result"] != "PASS"], ["a2a"])
+                        with self.assertRaises(ValueError):
+                            q.validate_report(evidence, "0.6.0-rc.2", binary_sha, source_sha)
+                    else:
+                        q.validate_report(evidence, "0.6.0-rc.2", binary_sha, source_sha)
