@@ -1,0 +1,24 @@
+apiVersion: mockagents/v1
+kind: A2AServer
+metadata:
+  name: booking-peer
+spec:
+  card:
+    name: Booking peer
+    skills:
+      - id: booking
+        name: Book a room
+        tags: [booking]
+  responses:
+    - match: reserve
+      text: Which city?
+      state: input-required
+    - match: Paris
+      text: Reservation draft ready.
+      data: {city: Paris, confirmation: draft}
+    - match: ping
+      text: pong
+      as_message: true
+    - default: true
+      text: Unsupported request.
+      state: rejected

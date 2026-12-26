@@ -73,6 +73,7 @@ print(reply.choices[0].message.content)
 | Understand how it works | [Core concepts](getting-started/core-concepts.md) |
 | Practice with 12 guided exercises and a live server | [Developer workshop](getting-started/workshop.md) |
 | Practice a feature locally and verify the result | [Hands-on labs](getting-started/labs/index.md) |
+| Verify complete integrations and failure handling | [Integration projects](getting-started/feature-guides/index.md) |
 | Find answers about setup, testing and common errors | [Frequently asked questions](faq.md) |
 | Find the right setup for your stack | [Choose your path](getting-started/choose-your-path.md) |
 

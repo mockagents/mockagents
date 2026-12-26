@@ -1,0 +1,19 @@
+/* Distinguish prose links without relying on color alone. */
+.md-typeset :is(p, li, td, dd) a:not(.headerlink):not(.md-button) {
+  text-decoration: underline;
+  text-underline-offset: 0.13em;
+}
+
+/* Keep the attribution legible against Material's footer background. */
+.md-copyright {
+  color: var(--md-footer-fg-color);
+}
+
+/* Let narrow screens read long commands without a separate scroll region.
+   The text and the copy button retain the original command. */
+@media screen and (max-width: 600px) {
+  .md-typeset pre > code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
