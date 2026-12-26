@@ -53,84 +53,22 @@ jobs:
           }
 
   prepare-artifacts:
-    name: Prepare and inspect all artifacts
     needs: preflight
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "22"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          version: "v2.15.4"
-          args: release --clean --skip=publish
-      - run: python -m pip install --disable-pip-version-check build twine
-      - run: |
-          mkdir -p candidate/binaries candidate/python candidate/npm candidate/images
-          cp dist/*.tar.gz dist/*.zip dist/checksums.txt candidate/binaries/
-          python -m build --outdir candidate/python sdk/python
-          python -m twine check candidate/python/*
-      - working-directory: sdk/typescript
-        run: npm ci --no-audit --no-fund && npm run build && npm pack --pack-destination ../../candidate/npm
-      - working-directory: sdk/vitest
-        run: npm ci --no-audit --no-fund && npm run build && npm pack --pack-destination ../../candidate/npm
-      - working-directory: sdk/npx
-        run: npm ci --no-audit --no-fund && npm test && npm pack --pack-destination ../../candidate/npm
-      - name: Build reusable platform images
-        # VERSION stamps the binary (--version) and the image's OCI version
-        # label; without it the published image reported "docker" (review O-06).
-        env:
-          VERSION: ${{ needs.preflight.outputs.version }}
-        run: |
-          docker buildx build --platform linux/amd64 --build-arg VERSION="$VERSION" --tag mockagents-candidate:${GITHUB_SHA}-amd64 --output type=docker,dest=candidate/images/linux-amd64.tar .
-          docker buildx build --platform linux/arm64 --build-arg VERSION="$VERSION" --tag mockagents-candidate:${GITHUB_SHA}-arm64 --output type=docker,dest=candidate/images/linux-arm64.tar .
-      - name: Record and scan exact candidate artifacts
-        run: |
-          set -euo pipefail
-          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
-          mkdir candidate/inspect
-          tar -xzf "candidate/binaries/mockagents_${{ needs.preflight.outputs.version }}_linux_amd64.tar.gz" -C candidate/inspect
-          # Published versions are immutable: a wrong stamp must stop here.
-          observed=$(candidate/inspect/mockagents --version)
-          [[ "$observed" == "mockagents version ${{ needs.preflight.outputs.version }}" ]] || {
-            echo "::error::the candidate binary reports '$observed'"; exit 1
-          }
-          go version -m candidate/inspect/mockagents > candidate/binary-toolchain.txt
-          govulncheck -mode=binary candidate/inspect/mockagents > candidate/binary-govulncheck.txt
-          rm -rf candidate/inspect
-          find candidate -type f ! -name SHA256SUMS ! -name candidate-manifest.txt -print0 \
-            | sort -z | xargs -0 sha256sum > candidate/SHA256SUMS
-          {
-            echo "tag=${{ needs.preflight.outputs.tag }}"
-            echo "version=${{ needs.preflight.outputs.version }}"
-            echo "commit=${GITHUB_SHA}"
-            echo "go_toolchain=$(sed -n 's/^toolchain //p' go.mod)"
-            echo "goreleaser=v2.15.4"
-            echo "govulncheck=v1.1.4"
-          } > candidate/candidate-manifest.txt
-          sha256sum candidate/SHA256SUMS candidate/candidate-manifest.txt >> candidate/SHA256SUMS.root
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-candidate-${{ github.sha }}
-          path: candidate/
-          if-no-files-found: error
-          retention-days: 7
+    uses: ./.github/workflows/prepare-artifacts.yml
+    with:
+      tag: ${{ needs.preflight.outputs.tag }}
+      version: ${{ needs.preflight.outputs.version }}
+
+  qualify-artifacts:
+    needs: [preflight, prepare-artifacts]
+    uses: ./.github/workflows/qualify-artifacts.yml
+    with:
+      tag: ${{ needs.preflight.outputs.tag }}
+      version: ${{ needs.preflight.outputs.version }}
 
   publish-preflight:
     name: Verify publication configuration
-    needs: [preflight, prepare-artifacts]
+    needs: [preflight, prepare-artifacts, qualify-artifacts]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Resolving this protected environment before the first mutation proves

@@ -2,7 +2,6 @@
 import argparse
 from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
-import hashlib
 import http.client
 import json
 import os
@@ -10,8 +9,10 @@ from pathlib import Path
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
+import qualification
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -601,17 +602,42 @@ CASES = {f.__name__: f for f in (mcp, a2a, rag, providers, replay, chaos, contra
 
 
 def main():
+    # A redirected Windows console may use a legacy code page. Escape only
+    # unencodable diagnostics so printing cannot turn a passing case into a
+    # failure (or hide a real failure). The UTF-8 JSON report is unchanged.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("case", choices=["all", *CASES])
     p.add_argument("--bin", required=True, type=Path, help="explicit trusted MockAgents binary")
-    p.add_argument("--track", choices=["release", "main"], required=True)
+    p.add_argument("--track", choices=["release", "main", "candidate"], required=True)
     p.add_argument("--report", type=Path, help="optional JSON result file (no secrets/bodies)")
+    p.add_argument("--expected-version")
+    p.add_argument("--expected-sha256")
+    p.add_argument("--source-sha")
     args = p.parse_args()
     binary = args.bin.resolve(strict=True)
+    binary_hash = qualification.digest(binary)
+    if args.track == "candidate":
+        try:
+            qualification.validate_identity(args.expected_version, args.expected_sha256, args.source_sha)
+        except ValueError as e:
+            p.error(str(e))
+        if args.case != "all" or not args.report:
+            p.error("candidate qualification requires all cases and --report")
+        if binary_hash != args.expected_sha256:
+            p.error("candidate binary SHA-256 differs before execution")
+    elif any((args.expected_version, args.expected_sha256, args.source_sha)):
+        p.error("candidate identity arguments require --track candidate")
     version = subprocess.run([str(binary), "--version"], text=True, capture_output=True, check=True, timeout=10).stdout.strip()
     print(version)
-    if (args.track == "release") != (version == "mockagents version 0.5.0"):
-        p.error("The release track is pinned to v0.5.0; main requires a source-built binary.")
+    expected = {"release": "0.5.0", "main": "dev", "candidate": args.expected_version}
+    source_version = version.removeprefix("mockagents version ")
+    if (args.track == "main" and not (version.startswith("mockagents version ") and
+                                      qualification.is_source_version(source_version))) or (
+        args.track != "main" and version != f"mockagents version {expected[args.track]}"
+    ):
+        p.error("binary version does not match the selected track")
     results = []
     for name in CASES if args.case == "all" else [args.case]:
         if name == "a2a" and args.track == "release":
@@ -622,7 +648,7 @@ def main():
         start = time.monotonic()
         try:
             with tempfile.TemporaryDirectory(prefix="mockagents-feature-") as tmp:
-                CASES[name](Lab(binary, tmp, args.track))
+                CASES[name](Lab(binary, tmp, "main" if args.track == "candidate" else args.track))
             outcome = "PASS"
         except Exception as e:
             outcome = "FAIL"
@@ -634,12 +660,21 @@ def main():
             if entry["case"] == "contracts" and entry["result"] == "PASS":
                 entry["limitations"] = ["additionalProperties false was not flagged (exit 0)"]
     report = {"track": args.track, "version": version,
-              "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "results": results}
+              "binary_sha256": binary_hash, "results": results}
+    if args.track == "candidate":
+        report.update(schema_version=2, source_sha=args.source_sha,
+                      fixture_sha256=qualification.fixture_digest())
     if args.report:
         args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"{sum(r['result']=='PASS' for r in results)}/{len(results)} passed")
     if any(r["result"] == "SKIP" for r in results):
         print("Release-only skip is not a passing check.")
+    if args.track == "candidate":
+        try:
+            qualification.validate_report(report, args.expected_version, args.expected_sha256, args.source_sha)
+        except ValueError as e:
+            print(f"Candidate evidence rejected: {e}")
+            return 1
     return int(any(r["result"] == "FAIL" for r in results) or (args.case != "all" and any(r["result"] == "SKIP" for r in results)))
 
 
