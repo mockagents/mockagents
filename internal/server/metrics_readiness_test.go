@@ -48,7 +48,12 @@ func obsTestServer(t *testing.T, mutate func(*Config), agents ...*types.AgentDef
 
 	srv := New(eng, cfg, logger)
 	ts := httptest.NewServer(srv.httpServer.Handler)
-	t.Cleanup(ts.Close)
+	t.Cleanup(func() {
+		// Finish HTTP handlers before draining their log writes. The caller's
+		// earlier cleanup can then close SQLite and remove its directory.
+		ts.Close()
+		assert.NoError(t, srv.Shutdown())
+	})
 	return ts, reg
 }
 
@@ -75,6 +80,28 @@ func chat(t *testing.T, ts *httptest.Server, model, message string) int {
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, resp.Body)
 	return resp.StatusCode
+}
+
+// Keep the store open across the subtest so we can inspect it as soon as the
+// server's cleanup returns, before the owner's cleanup closes SQLite.
+func TestObsTestServerDrainsLogs(t *testing.T) {
+	store := newWorkerStore(t)
+	var reg *metrics.Registry
+	t.Run("serve", func(t *testing.T) {
+		ts, r := obsTestServer(t, func(c *Config) { c.LogStore = store }, testFullAgent("obs-drain", "gpt-drain"))
+		reg = r
+		require.Contains(t, reg.Render(), "mockagents_ready 1")
+		require.Equal(t, http.StatusOK, chat(t, ts, "gpt-drain", "hello"))
+	})
+	if reg == nil {
+		return // The subtest was filtered out.
+	}
+
+	// Readiness detects a missing shutdown even if the write finished early.
+	assert.Contains(t, reg.Render(), "mockagents_ready 0")
+	n, err := store.Count(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), n)
 }
 
 func TestMetricsEndpointServesPrometheusText(t *testing.T) {
