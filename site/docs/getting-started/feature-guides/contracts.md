@@ -38,12 +38,14 @@ check is not proof of full compatibility.
 The CLI extracts a baseline to temporary JSON and tests independent candidate
 files, never overwriting the original. Open `contracts()` in the runner.
 
-| Candidate | Contract CLI | Behavior suite | Decision |
-| --- | --- | --- | --- |
-| Add additionalProperties:false | Main 1; release 0 (known gap) | Not run on candidate | Review as breaking |
-| Add required region | 1 | Not needed | Reject consumer-breaking change |
-| Remove build from required list | 0 | Not run on candidate | Compatible interface, behavior still needs tests |
-| Change canned response to Approved. | 0 | 1 | Reject behavior regression |
+- **Add `additionalProperties: false`:** contract CLI exits 1 on main and 0 on
+  the release (known gap); behavior suite not run on candidate. Review as breaking.
+- **Add required region:** contract CLI exits 1; behavior suite is not needed
+  to detect this break. Reject the consumer-breaking change.
+- **Remove build from required list:** contract CLI exits 0; behavior suite
+  not run on candidate. The interface is compatible, but behavior still needs tests.
+- **Change canned response to Approved.:** contract CLI exits 0; behavior suite
+  exits 1. Reject the behavior regression.
 
 The baseline suite passes before the behavior mutation. Contract diff
 checks a structural snapshot, not matching logic or application meaning.
