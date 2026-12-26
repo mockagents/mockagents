@@ -10,6 +10,7 @@ matches what you are doing and start there.
 |---|---|---|
 | Practice a specific feature and check the result | [Hands-on labs](labs/index.md) | [First request](labs/setup.md) |
 | Run sample applications locally | [Developer workshop](workshop.md) | [Examples and demos](../guides/examples-and-demos.md) |
+| Build application-level acceptance checks | [Integration projects](feature-guides/index.md) | [Test in CI](ci.md) |
 | Try it once and see a response | [Quickstart](quickstart.md) | [Core concepts](core-concepts.md) |
 | Understand how a request picks a response | [Core concepts](core-concepts.md) | [YAML schema](../guides/yaml-schema.md) |
 | Write my own mock agent from scratch | [Build your first agent](first-agent.md) | [Tool calling](../guides/tool-calling.md) |

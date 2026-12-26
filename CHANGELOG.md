@@ -17,6 +17,9 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 ### Added
 
+- Eight [integration projects](site/docs/getting-started/feature-guides/index.md) with loopback-only
+  runnable acceptance checks, failure exercises, a release/main compatibility track and CI validation.
+
 - [MockAgents FAQ](site/docs/faq.md) with a runnable customer support example and
   answers about SDKs, scenario matching, CI, replay and shared servers.
 - [Hands-on getting started guides](site/docs/getting-started/labs/index.md) with

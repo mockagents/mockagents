@@ -7,7 +7,8 @@ model replies are synthetic. You can run the exercises without a provider accoun
 [Browse the workshop on GitHub](https://github.com/mockagents/mockagents/tree/main/demo/workshop)
 
 Want to change a rule or try another protocol? The [hands-on labs](labs/index.md)
-use a separate practice server. Continue from [Invoice desk](labs/batch.md),
+use a separate practice server. For application-level acceptance checks beyond the workshop,
+try the [integration projects](feature-guides/index.md). Continue from [Invoice desk](labs/batch.md),
 [Stock dispatch](labs/tools.md) or [Incident desk](labs/pipelines.md).
 
 ## Start the workshop

@@ -3,6 +3,7 @@
 Start with [one parcel lookup](setup.md). In about ten minutes you'll send a real request to MockAgents, see which YAML rule answered it, then change the input and check the log. Choose from 24 guides. Each one includes a result you can verify yourself.
 
 Prefer a guided UI? [Start the developer workshop](../workshop.md) for 12 scenarios in three working applications. The guides below use a separate copy of the fixtures so you can edit rules without disturbing a workshop in progress.
+Once you know the basic endpoints, continue to the [integration projects](../feature-guides/index.md) for automated application acceptance checks.
 
 ## Pick a route
 

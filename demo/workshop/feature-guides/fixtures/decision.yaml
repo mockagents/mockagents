@@ -1,0 +1,14 @@
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: policy-decider
+spec:
+  protocol: openai-chat-completions
+  model: lab-policy
+  behavior:
+    scenarios:
+      - name: unsupported
+        match: {content_contains: "simulate wrong claim"}
+        response: {content: "90 days"}
+      - name: default
+        response: {content: "30 days"}

@@ -1,0 +1,19 @@
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: release-gate
+spec:
+  protocol: openai-chat-completions
+  model: lab-gate
+  tools:
+    - name: review_release
+      description: Review release readiness.
+      parameters:
+        type: object
+        properties:
+          build: {type: string}
+        required: [build]
+  behavior:
+    scenarios:
+      - name: default
+        response: {content: "Manual approval required."}

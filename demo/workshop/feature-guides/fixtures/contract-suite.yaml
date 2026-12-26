@@ -1,0 +1,11 @@
+apiVersion: mockagents/v1
+kind: TestSuite
+metadata:
+  name: gate-behavior
+spec:
+  target: {agent: release-gate}
+  cases:
+    - name: require-manual-approval
+      steps: [{role: user, content: "Can I release?"}]
+      assertions:
+        - {type: response_contains, value: "Manual approval required."}

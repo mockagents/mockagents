@@ -1,0 +1,15 @@
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: release-advice
+spec:
+  protocol: openai-chat-completions
+  model: lab-advice
+  behavior:
+    scenarios:
+      - name: default
+        response: {content: "HOLD"}
+    streaming:
+      enabled: true
+      chunk_size: 1
+      chunk_delay_ms: 0
