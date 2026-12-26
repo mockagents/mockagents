@@ -1,12 +1,14 @@
 # How the workshop uses MockAgents
 
-**The browser talks to the Python workshop on port 7071. The three applications talk to a real MockAgents process on a second port.** Starting the workshop loads nine agents and one pipeline from the sample YAML. Each click runs a language-specific client against the same server. Open **Live server** to see the address, loaded fixtures and recent interactions.
+[Read the workshop guide online](https://mockagents.github.io/mockagents/getting-started/workshop/) or follow the stock check below. The table shows what happens at each step, even if you haven't started the workshop.
+
+To run the exercises, start the Python workshop on your computer. It serves the browser UI on port `7071` by default and starts MockAgents on a second port with nine agents and one pipeline. Each exercise runs a client against that same server. Open **Live server** to see the API address, loaded fixtures and recent interactions.
 
 The easiest way to see the difference is to give the model a valid stock result with the wrong tool call ID. You can see exactly who made the mistake, who detected it and why the exercise passed.
 
 ## See a platform decision in the browser
 
-1. Open [the workshop](http://127.0.0.1:7071/) and select **Stock dispatch → A mismatched ID**. The classroom startup command is in the [workshop guide](README.md).
+1. [Start the workshop](README.md#start-here) or use the [classroom instructions](README.md#deploy-on-a-classroom-machine). Open the URL after `Workshop ready at` in your terminal, usually `http://127.0.0.1:7071/`. Select **Stock dispatch → A mismatched ID**.
 2. Open **Fixture**. In [stock.yaml](dispatch/fixtures/stock.yaml), find `metadata.name: stock-desk`, `model: workshop-stock` and `strict_tools: { level: strict }`. The first identifies the agent in the management API. The second selects it in a Chat Completions request. The third tells MockAgents to reject a broken tool exchange.
 3. Return to **Exercise**, select **Run scenario**, then expand the three entries under **Run trace**.
 
