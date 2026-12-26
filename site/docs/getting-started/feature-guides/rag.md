@@ -50,8 +50,9 @@ The Qdrant-compatible HTTP subset receives:
 ```
 
 The runner first proves the fixture is adversarial by checking the unfiltered
-top hit. It queries again with `audience=support` and validates returned
-payloads client-side. The application's test identity is a constant, not a
+top hit. It queries again with `audience=support` and checks the raw returned IDs and
+audiences **before** applying the client-side guard. This detects a broken server
+filter even if the client would independently remove private results. The application's test identity is a constant, not a
 user-selected filter. Generation only receives permitted policy values.
 
 | Evidence and model outcome | Decision |
@@ -61,8 +62,12 @@ user-selected filter. Generation only receives permitted policy values.
 | Finance-only result sent to application | ABSTAIN before generation |
 | Query for unknown audience | Empty results |
 
-The assertion on the generation invocation counter checks that the final
-denied-evidence branch did not make a model call. Exact value comparison is
+The runner independently checks mixed-scope evidence, denied-only evidence and
+empty results. It compares the two permitted outbound request payloads with
+actual interaction logs from the disposable mock (full body capture is enabled
+**only for this synthetic exercise**). No private policy text is sent to
+generation, and the denied/empty branches do not make model calls. The scratch
+logs are destroyed, and no prompt bodies are included in the JSON report. Exact value comparison is
 appropriate for this deliberately tiny policy domain; it is not general factual
 verification.
 
@@ -70,7 +75,10 @@ verification.
 
 In a disposable copy of `run.py`, replace `select_authorized` with
 `return hits`. The final test must fail: untrusted retrieval entered the
-generation stage. Restore the predicate. Then alter the permitted document
+generation stage. Restore the predicate. In a disposable runner copy, disable
+the `q["filter"]` assignment in `search()`; the raw retrieval assertion must
+fail even though client-side filtering would exclude the private result. Restore
+the assignment. Then alter the permitted document
 audience to finance in the fixture; verify an empty support retrieval fails
 the expected-answer check. Restore the document and rerun.
 
