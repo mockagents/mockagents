@@ -166,6 +166,8 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 ### Fixed
 
+- Integration-project acceptance checks now verify raw RAG retrieval scope and actual synthetic generation prompts, reject malformed text-provider stream sequences, and exercise additional MCP, A2A and tenant lifecycle boundaries.
+
 - Corrected the website and README setup, SDK installation and CI examples.
   Local client examples now use the server's IPv4 bind address. The generated
   file inventory links to filenames containing spaces.
