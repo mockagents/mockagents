@@ -17,6 +17,8 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 ### Added
 
+- [MockAgents FAQ](site/docs/faq.md) with a runnable customer support example and
+  answers about SDKs, scenario matching, CI, replay and shared servers.
 - [Hands-on getting started guides](site/docs/getting-started/labs/index.md) with
   isolated practice fixtures and local checks for model APIs, agent protocols,
   retrieval, failure handling, CI and running a team server.
