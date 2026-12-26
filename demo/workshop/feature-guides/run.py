@@ -626,7 +626,11 @@ def main():
     version = subprocess.run([str(binary), "--version"], text=True, capture_output=True, check=True, timeout=10).stdout.strip()
     print(version)
     expected = {"release": "0.5.0", "main": "dev", "candidate": args.expected_version}
-    if version != f"mockagents version {expected[args.track]}":
+    source_version = version.removeprefix("mockagents version ")
+    if (args.track == "main" and not (version.startswith("mockagents version ") and
+                                      qualification.is_source_version(source_version))) or (
+        args.track != "main" and version != f"mockagents version {expected[args.track]}"
+    ):
         p.error("binary version does not match the selected track")
     results = []
     for name in CASES if args.case == "all" else [args.case]:

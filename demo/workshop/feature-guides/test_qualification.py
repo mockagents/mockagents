@@ -31,6 +31,17 @@ class CandidateEvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             q.validate_report({**self.report, "results": self.report["results"][:-1]}, *self.identity)
 
+    def test_source_versions(self):
+        for version in ("dev", "0.0.0-20261226064436-2aceba6ec49d",
+                        "0.6.0-rc.2.0.20261226064436-2aceba6ec49d",
+                        "0.6.1-0.20261226064436-2aceba6ec49d",
+                        "0.0.0-20261226064436-2aceba6ec49d+dirty"):
+            with self.subTest(version=version):
+                self.assertTrue(q.is_source_version(version))
+        for version in ("0.5.0", "0.6.0-rc.2", "unverified", "0.0.0-20261226064436-nohash"):
+            with self.subTest(version=version):
+                self.assertFalse(q.is_source_version(version))
+
     def test_invalid_identity(self):
         for identity in (("dev", *self.identity[1:]), ("0.6.0-rc.02", *self.identity[1:]),
                          (self.identity[0], "bad", self.identity[2]), (*self.identity[:2], "")):

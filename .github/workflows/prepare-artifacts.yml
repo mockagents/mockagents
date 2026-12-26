@@ -58,6 +58,7 @@ jobs:
       - run: |
           mkdir -p candidate/binaries candidate/python candidate/npm candidate/images
           cp dist/*.tar.gz dist/*.zip dist/checksums.txt candidate/binaries/
+          (cd candidate/binaries && sha256sum -c checksums.txt)
           python -m build --outdir candidate/python sdk/python
           python -m twine check candidate/python/*
       - working-directory: sdk/typescript

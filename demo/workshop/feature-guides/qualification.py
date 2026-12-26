@@ -27,6 +27,15 @@ def fixture_digest():
     return hashlib.sha256(json.dumps(manifest, separators=(",", ":")).encode()).hexdigest()
 
 
+
+def is_source_version(version):
+    """Go builds may report dev or a VCS-derived pseudo-version, never a tag."""
+    return version == "dev" or bool(re.fullmatch(
+        r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-"
+        r"(?:[0-9A-Za-z.-]+\.0\.|0\.)?[0-9]{14}-[0-9a-f]{12}(?:\+dirty)?",
+        version,
+    ))
+
 def validate_identity(version, sha256, source_sha):
     if not re.fullmatch(VERSION, version or "") or (
         "-" in version and any(x.isdigit() and len(x) > 1 and x.startswith("0")
