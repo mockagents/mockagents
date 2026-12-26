@@ -24,15 +24,21 @@ Put MockAgents in front of the real API and run your app through the flow you
 want to freeze:
 
 ```bash
+mkdir -p fixtures
 # Start recording against a real upstream
 mockagents record \
   --upstream https://api.openai.com \
   --cassette fixtures/checkout-flow.jsonl \
   --api-key "$OPENAI_API_KEY" \
   --redact
+```
 
-# In another terminal, point your app at the recorder and run it once:
-export OPENAI_BASE_URL=http://localhost:8080/v1
+In a second terminal, point your OpenAI client at the recorder. Use a dummy
+client key and replace the final command with your application's entry point.
+
+```bash
+export OPENAI_BASE_URL=http://127.0.0.1:8080/v1
+export OPENAI_API_KEY=mock
 python run_checkout_flow.py
 ```
 
@@ -93,7 +99,8 @@ Serve the cassette with no upstream, no key, and no network:
 mockagents replay --cassette fixtures/checkout-flow.jsonl
 ```
 
-Point your tests at `http://localhost:8080`, as you did when recording.
+Keep the same client settings for replay. OpenAI clients use
+`http://127.0.0.1:8080/v1` and Anthropic clients use `http://127.0.0.1:8080`.
 
 - Key order and whitespace in the request JSON don't matter. Everything else in
   the body has to match, unless you [ignore a field](#ignore-fields-that-vary).

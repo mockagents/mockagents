@@ -1,17 +1,25 @@
 # Document kinds
 
-Every MockAgents file has the same frame. `kind` decides what belongs in `spec`:
+Each definition has the same top-level fields. `kind` determines what goes in
+`spec`. Here is a complete example you can save as `agents/my-agent.yaml`.
 
 ```yaml
 apiVersion: mockagents/v1
 kind: Agent
 metadata:
-  name: my-agent          # required; lower case letters, digits, and hyphens
-  description: Optional
-  tags: [optional]
-  tenant_id: ten_...      # optional; the owner, in multi-tenant mode
-spec: {}                  # depends on kind
+  name: my-agent
+spec:
+  protocol: openai-chat-completions
+  model: demo
+  behavior:
+    scenarios:
+      - name: default
+        response: { content: "Hello from the demo." }
 ```
+
+Run `mockagents validate agents/my-agent.yaml`. You can add `description` and
+`tags` under `metadata`. On a [team server](../guides/multi-tenancy.md),
+set `metadata.tenant_id` in file-based fixtures that belong to one tenant.
 
 Put each definition in its own file. A second document after `---` is an error. Unknown
 fields are errors too, so `mockagents validate` finds typos. Fields marked **\*** are

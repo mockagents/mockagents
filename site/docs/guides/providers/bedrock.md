@@ -49,7 +49,7 @@ import boto3
 
 client = boto3.client(
     "bedrock-runtime",
-    endpoint_url="http://localhost:8080",
+    endpoint_url="http://127.0.0.1:8080",
     region_name="us-east-1",
     aws_access_key_id="mock",
     aws_secret_access_key="mock",

@@ -207,7 +207,7 @@ for every kind, not just agents.
 `--format json` writes exactly one JSON document to stdout and nothing else:
 
 ```json
-{"valid": false, "files": 3, "errors": [...], "load_errors": ["..."], "warnings": [...]}
+{"valid": true, "files": 1, "errors": [], "load_errors": [], "warnings": []}
 ```
 
 **Examples:**
@@ -361,12 +361,16 @@ Matches run in sorted filename order; an unmatched pattern is an error
 
 ## `mockagents record` / `mockagents replay`
 
+Run one mode at a time. Stop it with Ctrl+C before reusing the port. Recording
+contacts a real upstream and can incur charges. See [record and replay](record-replay.md) for safe cassette handling.
+
 Capture real upstream traffic once, then serve it offline.
 
 ```bash
-# Proxy a real upstream and capture to a JSON-lines cassette
+# Use synthetic inputs and inspect the redacted file before sharing.
+mkdir -p fixtures
 mockagents record --upstream https://api.openai.com \
-  --cassette fixtures/gpt4o.jsonl --api-key "$OPENAI_API_KEY"
+  --cassette fixtures/gpt4o.jsonl --api-key "$OPENAI_API_KEY" --redact
 
 # Replay the cassette over the mock endpoints (no upstream, no keys)
 mockagents replay --cassette fixtures/gpt4o.jsonl
@@ -583,6 +587,7 @@ Serves the Agent Card at `/.well-known/agent-card.json` (and the legacy
 Extract an agent's consumer-visible contract or diff two contracts in CI.
 
 ```bash
+mkdir -p contracts
 mockagents contract extract agents/support.yaml -o contracts/support.json
 mockagents contract diff contracts/support.json agents/support.yaml
 ```

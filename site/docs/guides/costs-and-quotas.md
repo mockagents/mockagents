@@ -9,7 +9,7 @@ run, and to rehearse what happens when a budget runs out.
 ## See the estimate
 
 ```bash
-curl -s http://localhost:8080/api/v1/costs | jq '{total_cost_usd, by_model}'
+curl -s http://127.0.0.1:8080/api/v1/costs | jq '{total_cost_usd, by_model}'
 ```
 
 In multi-tenant mode, add a key: `-H "Authorization: Bearer $TEAM_KEY"`. The answer then
@@ -65,7 +65,7 @@ Quotas need [multi-tenant mode](multi-tenancy.md) and apply to requests with a t
 key.
 
 ```bash
-curl -s -X PUT "http://localhost:8080/api/v1/tenants/$TENANT/quota" \
+curl -s -X PUT "http://127.0.0.1:8080/api/v1/tenants/$TENANT/quota" \
   -H "Authorization: Bearer $PLATFORM_KEY" \
   -d '{"rate_per_sec": 5, "rate_burst": 10, "monthly_spend_usd": 25}'
 ```
@@ -87,7 +87,7 @@ all three. Only the platform key can set a quota.
 A tenant sees its own limits and usage with any key:
 
 ```bash
-curl -s http://localhost:8080/api/v1/quota -H "Authorization: Bearer $TEAM_KEY"
+curl -s http://127.0.0.1:8080/api/v1/quota -H "Authorization: Bearer $TEAM_KEY"
 ```
 
 To give every tenant a default, set `MOCKAGENTS_DEFAULT_RATE_PER_SEC`,

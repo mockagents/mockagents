@@ -48,7 +48,7 @@ mockagents start --agents-dir agents
 Query the collection through the Qdrant-style route:
 
 ```bash
-curl -X POST http://localhost:8080/collections/support-docs/points/search \
+curl -X POST http://127.0.0.1:8080/collections/support-docs/points/search \
   -H "Content-Type: application/json" \
   -d '{
     "vector":[1,0,0],
@@ -67,9 +67,9 @@ application already speaks:
 
 | Your code uses | Base URL for the mock |
 |---|---|
-| Qdrant | `http://localhost:8080` |
-| Pinecone | `http://localhost:8080/pinecone/{index}` |
-| Chroma v2 | `http://localhost:8080/api/v2/tenants/default_tenant/databases/default_database` |
+| Qdrant | `http://127.0.0.1:8080` |
+| Pinecone | `http://127.0.0.1:8080/pinecone/{index}` |
+| Chroma v2 | `http://127.0.0.1:8080/api/v2/tenants/default_tenant/databases/default_database` |
 
 ## Declare fixtures
 
@@ -103,11 +103,11 @@ Use the provider's own write calls when changing data is part of what you test.
 For Qdrant:
 
 ```bash
-curl -X PUT http://localhost:8080/collections/docs \
+curl -X PUT http://127.0.0.1:8080/collections/docs \
   -H "Content-Type: application/json" \
   -d '{"vectors":{"size":3,"distance":"Cosine"}}'
 
-curl -X PUT 'http://localhost:8080/collections/docs/points?wait=true' \
+curl -X PUT 'http://127.0.0.1:8080/collections/docs/points?wait=true' \
   -H "Content-Type: application/json" \
   -d '{"points":[
     {"id":"refund","vector":[1,0,0],"payload":{"team":"support"}},
@@ -173,7 +173,7 @@ serves every index on one port, so `/pinecone/{index}` stands in for that host:
 ```python
 from pinecone import Pinecone
 
-index = Pinecone(api_key="mock").Index(host="http://localhost:8080/pinecone/support-docs")
+index = Pinecone(api_key="mock").Index(host="http://127.0.0.1:8080/pinecone/support-docs")
 index.query(vector=[1, 0, 0], top_k=2, include_metadata=True)
 ```
 

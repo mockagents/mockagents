@@ -33,7 +33,7 @@ docker run --rm --name mockagents -p 127.0.0.1:8080:8080 \
 In another terminal:
 
 ```bash
-curl -s http://localhost:8080/api/v1/ready
+curl -s http://127.0.0.1:8080/api/v1/ready
 ```
 
 A server that can answer requests returns `200` and lists its checks as `ok`. Press
@@ -124,7 +124,7 @@ services:
     volumes:
       - ./agents:/agents:ro
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/v1/ready"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/v1/ready"]
       interval: 5s
       retries: 10
   app:

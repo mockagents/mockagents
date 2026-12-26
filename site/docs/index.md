@@ -2,18 +2,22 @@
 
 **Test AI agents without calling a real model.**
 
-MockAgents is a local server that speaks the same APIs as OpenAI, Anthropic, Google Gemini,
-Amazon Bedrock, and Ollama. You decide in a YAML file what it answers. Your code keeps its
-normal SDK; only the base URL changes.
+MockAgents runs on your computer and simulates provider APIs. Define a reply in YAML,
+send a request through your usual SDK and check how your application responds.
 
-- **Free and offline.** No provider account, no tokens, no network.
-- **The same every time.** Tests stop failing because a model changed its wording.
-- **Failures on request.** Rate limits, timeouts, broken streams, and made-up answers, whenever
-  your test needs them.
+- **Work offline** with local fixtures and dummy credentials after setup.
+- **Repeat a scenario** to check that a code change preserves the behavior you expect.
+- **Trigger failures** such as rate limits, timeouts, broken streams and incorrect answers.
 
-It is one binary, open source, under Apache-2.0.
+MockAgents is a single Go binary released under Apache-2.0. These guides follow
+[the main branch](https://github.com/mockagents/mockagents). See
+[installation](getting-started/installation.md) for the current release and build options.
 
 ## A first look
+
+In a new project folder, create an `agents` directory. Save the following as
+`agents/support.yaml`. Use a separate directory for this example so that the
+server loads only this agent.
 
 ```yaml title="agents/support.yaml"
 apiVersion: mockagents/v1
@@ -38,15 +42,20 @@ spec:
 With the [binary installed](getting-started/installation.md), start the server:
 
 ```bash
-mockagents start
+mockagents validate agents
+mockagents start --agents-dir agents
 ```
 
-Then call it from another terminal, after `pip install openai`:
+Keep the server running. In a second terminal on the same machine, install the
+OpenAI client with `python -m pip install openai` in a virtual environment.
+Save the example as `hello.py` and run `python hello.py`. You can also use the
+[quickstart](getting-started/quickstart.md#4-send-your-first-request) to try the CLI
+with its own starter agent.
 
 ```python title="hello.py"
 from openai import OpenAI
 
-client = OpenAI(base_url="http://localhost:8080/v1", api_key="mock")
+client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="mock")
 reply = client.chat.completions.create(
     model="support-bot",
     messages=[{"role": "user", "content": "hello"}],

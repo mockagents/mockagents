@@ -123,7 +123,7 @@ Set your client's model to `spec.model`, such as `gpt-4o` in the starter. Use `m
 
 ### Why did a misspelled model still get a response?
 
-An agent name can also resolve a request. An anonymous request can fall back to the only visible agent. Give each fixture a distinct name and model, check the logged agent and use multiple visible agents when testing unknown-model errors. On a [shared server](guides/multi-tenancy.md), check which agents your key can see.
+An anonymous provider request can fall back to the only visible agent, even when the model name is wrong. Requests bound to a tenant skip that fallback. Give each fixture a distinct name and model, check the logged agent and use multiple visible agents when testing unknown-model errors. On a [shared server](guides/multi-tenancy.md), check which agents your key can see.
 
 ### How can I tell whether my application bypassed the mock?
 

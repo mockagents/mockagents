@@ -5,12 +5,9 @@ Auto-spawn [MockAgents](https://github.com/mockagents/mockagents) in your
 at it — so your existing application code runs against a deterministic mock,
 with no token spend and no code changes.
 
-```bash
-npm install -D @mockagents/sdk @mockagents/vitest vitest
-```
-
-The first version on npm is 0.6.0-rc.1. To use builds from a checkout instead,
-pack both, the SDK first, and install the tarballs in your project:
+Build both packages outside your project. Build the SDK first because the helper depends on it.
+See the [installation guide](https://mockagents.github.io/mockagents/getting-started/installation/)
+for registry availability.
 
 ```bash
 git clone https://github.com/mockagents/mockagents.git
@@ -19,17 +16,24 @@ git clone https://github.com/mockagents/mockagents.git
 
 # in your project
 npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-*.tgz \
-  /path/to/mockagents/sdk/vitest/mockagents-vitest-*.tgz vitest
+  /path/to/mockagents/sdk/vitest/mockagents-vitest-*.tgz vitest openai
 ```
 
-Requires Node.js **18+**. The `mockagents` Go binary must be installed in a
+On Windows, if `npm ci` fails to link the local SDK, follow the
+[installation fallback](https://mockagents.github.io/mockagents/sdk/typescript-sdk/#install)
+to install a local copy. Use a Node.js version supported by your Vitest release.
+
+The helper requires Node.js **18+**. The `mockagents` Go binary must be installed in a
 standard system or Homebrew root, or pointed to by `binaryPath`,
 `MOCKAGENTS_BINARY`, or `MOCKAGENTS_BIN`. `PATH`, repository-local builds, and
 custom install roots are never selected implicitly. Install it with `go install
 github.com/mockagents/mockagents/cmd/mockagents@latest` or build it from the
 repo with `make build`, then set `binaryPath` or `MOCKAGENTS_BINARY`.
 
-## Quick start (Vitest) — green in 5 lines
+## Quick start with Vitest
+
+Start in a project with a valid `agents/` directory, such as one created by
+`mockagents init`. Save the example as `agent.test.ts` and run `npx vitest run agent.test.ts`.
 
 ```ts
 import { setupMockAgents } from "@mockagents/vitest";

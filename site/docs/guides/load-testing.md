@@ -49,7 +49,7 @@ mockagents start --agents-dir examples
 
 ```bash
 k6 run examples/loadtest/k6.js
-# tune: VUS=50 DURATION=1m BASE=http://localhost:8080 k6 run examples/loadtest/k6.js
+# tune: VUS=50 DURATION=1m BASE=http://127.0.0.1:8080 k6 run examples/loadtest/k6.js
 ```
 
 The [script](https://github.com/mockagents/mockagents/blob/main/examples/loadtest/k6.js)
@@ -66,9 +66,9 @@ the run if the error rate exceeds 1% or p95 total latency exceeds 8s.
 ### Locust
 
 ```bash
-locust -f examples/loadtest/locustfile.py --host http://localhost:8080
+locust -f examples/loadtest/locustfile.py --host http://127.0.0.1:8080
 # headless:
-locust -f examples/loadtest/locustfile.py --host http://localhost:8080 \
+locust -f examples/loadtest/locustfile.py --host http://127.0.0.1:8080 \
        --headless -u 20 -r 5 -t 30s
 ```
 

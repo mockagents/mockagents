@@ -92,7 +92,7 @@ metadata:
 is an id from the list:
 
 ```bash
-API=http://localhost:8080/api/v1
+API=http://127.0.0.1:8080/api/v1
 AUTH="Authorization: Bearer $ADMIN_KEY"
 
 curl -s "$API/tenants/$TENANT/keys" -H "$AUTH"                        # list

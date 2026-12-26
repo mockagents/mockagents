@@ -41,7 +41,7 @@ mockagents start --watch
 Leave it running and use a second terminal for the requests:
 
 ```bash
-curl -s http://localhost:8080/v1/chat/completions \
+curl -s http://127.0.0.1:8080/v1/chat/completions \
   -d '{"model":"travel-bot","messages":[{"role":"user","content":"hi"}]}'
 ```
 
@@ -68,7 +68,7 @@ Replace the `scenarios` list. The new scenarios go **above** the default:
 prints it. Save the file and try it:
 
 ```bash
-curl -s http://localhost:8080/v1/chat/completions \
+curl -s http://127.0.0.1:8080/v1/chat/completions \
   -d '{"model":"travel-bot","messages":[{"role":"user","content":"Hi, my name is ada"}]}'
 ```
 
@@ -122,7 +122,7 @@ spec:
 ```
 
 ```bash
-curl -s http://localhost:8080/v1/chat/completions \
+curl -s http://127.0.0.1:8080/v1/chat/completions \
   -d '{"model":"travel-bot","messages":[{"role":"user","content":"weather in Paris?"}]}'
 ```
 
@@ -156,7 +156,7 @@ Turns are counted per session, so send a session id:
 
 ```bash
 for i in 1 2; do
-  curl -s http://localhost:8080/v1/chat/completions \
+  curl -s http://127.0.0.1:8080/v1/chat/completions \
     -H 'X-Session-Id: trip-1' \
     -d '{"model":"travel-bot","messages":[{"role":"user","content":"book a flight"}]}'
   echo
@@ -179,7 +179,7 @@ Add a `streaming` block under `behavior`, next to `scenarios`:
 ```
 
 ```bash
-curl -sN http://localhost:8080/v1/chat/completions \
+curl -sN http://127.0.0.1:8080/v1/chat/completions \
   -d '{"model":"travel-bot","stream":true,"messages":[{"role":"user","content":"hi"}]}'
 ```
 
@@ -202,7 +202,7 @@ under `behavior`:
 
 ```bash
 for i in 1 2; do
-  curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/v1/chat/completions \
+  curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/v1/chat/completions \
     -d '{"model":"travel-bot","messages":[{"role":"user","content":"hi"}]}'
 done
 ```
@@ -217,7 +217,9 @@ section stays active.
 
 ## 7. Write down what you expect
 
-Put the checks in a test suite next to the agent:
+Keep the two booking scenarios from step 4 in `agents/travel.yaml`. If you copied
+the complete file from step 3, add those rules before testing. Save the suite
+below as `agents/travel-suite.yaml`. Run the test from the `travel` folder.
 
 ```yaml title="agents/travel-suite.yaml"
 apiVersion: mockagents/v1
