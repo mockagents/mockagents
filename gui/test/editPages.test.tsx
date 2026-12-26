@@ -187,7 +187,11 @@ describe("config editor page", () => {
     await renderPage(EditorPage());
     await userEvent.click(screen.getByRole("button", { name: "Validate" }));
     expect(await screen.findByText("Valid.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    // The result panel can render while the async React transition is still
+    // settling. Wait for the actionable control, not just the result text.
+    const save = await screen.findByRole("button", { name: "Save" });
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
     expect(await screen.findByText("Created.")).toBeInTheDocument();
     expect(calls.map((c) => c.headers.Authorization)).toEqual(Array(2).fill("Bearer ma_abc1_verysecret"));
   });
@@ -198,7 +202,11 @@ describe("config editor page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Validate" }));
     expect(await screen.findByText("1 error.")).toBeInTheDocument();
     expect(screen.getByText(/Server unreachable/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    // The result panel can render while the async React transition is still
+    // settling. Wait for the actionable control, not just the result text.
+    const save = await screen.findByRole("button", { name: "Save" });
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
     expect(await screen.findByText("Save failed.")).toBeInTheDocument();
   });
 });

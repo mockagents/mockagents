@@ -1,0 +1,93 @@
+name: Qualify exact candidate artifacts
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  guides:
+    name: Candidate guide qualification (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-latest, platform: linux_amd64}
+          - {runner: ubuntu-24.04-arm, platform: linux_arm64}
+          - {runner: macos-15-intel, platform: darwin_amd64}
+          - {runner: macos-15, platform: darwin_arm64}
+          - {runner: windows-latest, platform: windows_amd64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.0
+        with:
+          name: release-candidate-${{ github.sha }}
+          path: candidate
+      - name: Validate report oracle and exact binary
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ inputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s demo/workshop/feature-guides -p 'test_*.py' -v
+          for attempt in 1 2 3; do
+            python scripts/qualify-candidate.py --tag "$TAG" --version "$VERSION" --commit "$GITHUB_SHA" --platform "$PLATFORM" --report "guide-results-$attempt.json"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: candidate-guides-${{ matrix.platform }}-${{ github.sha }}
+          path: guide-results-*.json
+          if-no-files-found: error
+
+  packages-and-images:
+    name: Candidate packages and images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.0
+        with:
+          name: release-candidate-${{ github.sha }}
+          path: candidate
+      - name: Verify exact package and image bytes
+        env:
+          EXPECTED_CANDIDATE_COMMIT: ${{ github.sha }}
+          EXPECTED_CANDIDATE_TAG: ${{ inputs.tag }}
+          EXPECTED_CANDIDATE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          bash scripts/verify-candidate-artifacts.sh candidate
+          bash scripts/qualify-packages.sh candidate "$EXPECTED_CANDIDATE_VERSION"
+          for arch in amd64 arm64; do
+            docker load --input "candidate/images/linux-$arch.tar"
+            image="mockagents-candidate:${GITHUB_SHA}-$arch"
+            test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$arch"
+            test "$(docker run --platform "linux/$arch" --rm "$image" --version)" = "mockagents version $EXPECTED_CANDIDATE_VERSION"
+            bash scripts/smoke-start.sh docker run --platform "linux/$arch" --rm -p 127.0.0.1:8080:8080 "$image"
+          done

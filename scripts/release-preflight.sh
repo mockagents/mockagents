@@ -36,6 +36,17 @@ if [[ "${RELEASE_PREFLIGHT_CLASSIFY_ONLY:-false}" != true ]]; then
   for package in sdk/npx sdk/typescript sdk/vitest; do
     actual=$(node -p "require('./$package/package.json').version")
     [[ "$actual" == "$version" ]] || { echo "release-preflight: $package version $actual != $version" >&2; exit 1; }
+    node -e '
+      const [directory, version] = process.argv.slice(1);
+      const lock = require("./" + directory + "/package-lock.json");
+      if (lock.version !== version || lock.packages?.[""]?.version !== version ||
+          (directory === "sdk/vitest" &&
+           (lock.packages?.[""]?.peerDependencies?.["@mockagents/sdk"] !== "^" + version ||
+            lock.packages?.["../typescript"]?.version !== version))) {
+        console.error("release-preflight: stale lockfile identity: " + directory);
+        process.exit(1);
+      }
+    ' "$package" "$version"
   done
 
   sdk_peer=$(node -p "require('./sdk/vitest/package.json').peerDependencies['@mockagents/sdk']")
