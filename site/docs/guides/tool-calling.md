@@ -85,7 +85,7 @@ import json
 
 from openai import OpenAI
 
-client = OpenAI(base_url="http://localhost:8080/v1", api_key="mock")
+client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="mock")
 
 
 def run_agent(question, session):
@@ -178,7 +178,7 @@ them. You see them in two places:
 - `tool_error` and `handles_tool_error` assertions in a [test suite](test-suites.md).
 
 ```bash
-curl -s -o /dev/null -D - http://localhost:8080/v1/chat/completions \
+curl -s -o /dev/null -D - http://127.0.0.1:8080/v1/chat/completions \
   -d '{"model":"orders","messages":[{"role":"user","content":"I lost it"}]}' \
   | grep -i tool-errors
 ```

@@ -6,6 +6,7 @@ match on the user's message and return text, a refusal, or tool calls. Fixtures
 that use other matchers are listed and left out, so you can port them by hand.
 
 ```bash
+mkdir -p agents
 mockagents convert aimock fixtures/support.json \
   --name support \
   --model gpt-4o \

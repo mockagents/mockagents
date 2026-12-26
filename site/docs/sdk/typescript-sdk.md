@@ -11,11 +11,19 @@ git clone https://github.com/mockagents/mockagents.git
 (cd mockagents/sdk/vitest && npm ci && npm run build && npm pack)
 ```
 
+If Windows reports `EPERM` while linking `@mockagents/sdk` during the
+second install, run the following from the parent of the checkout.
+It installs the local SDK as a copy and leaves the package manifest unchanged.
+
+```bash
+(cd mockagents/sdk/vitest && npm install --install-links --no-save && npm run build && npm pack)
+```
+
 Then, in your own project (`"type": "module"` in its `package.json`):
 
 ```bash
 npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-*.tgz \
-  /path/to/mockagents/sdk/vitest/mockagents-vitest-*.tgz vitest
+  /path/to/mockagents/sdk/vitest/mockagents-vitest-*.tgz vitest openai
 ```
 
 Keep the checkout outside your project, or Vitest will collect its tests too.
@@ -29,6 +37,9 @@ not search `PATH`, so after `go install` set
 `MOCKAGENTS_BINARY="$(go env GOPATH)/bin/mockagents"`.
 
 ## Start here: one line of setup
+
+Use the basic `agents/` directory from `mockagents init` for this greeting.
+Save the test as `agent.test.ts` and run `npx vitest run agent.test.ts`.
 
 `@mockagents/vitest` registers the `beforeAll`/`afterAll` for you: one server
 per test file on a free port, provider env vars patched and restored. Works in
@@ -64,12 +75,16 @@ keys are set for the file and restored afterwards. The handle exposes
 
 ### Assert the trajectory
 
+Save this test separately as `routing.test.ts`. Create `routing-agent/` in your project
+and put only [tool-routing-agent.yaml](https://github.com/mockagents/mockagents/blob/main/examples/tool-routing-agent.yaml)
+there. Run `npx vitest run routing.test.ts`.
+
 ```ts
 import { Scenario, expect as expectAgent, runScenario } from "@mockagents/sdk";
 import { setupMockAgents } from "@mockagents/vitest";
 import { test } from "vitest";
 
-const mock = setupMockAgents({ agentsDir: "./agents" });
+const mock = setupMockAgents({ agentsDir: "./routing-agent" });
 
 test("support flow", async () => {
   const result = await runScenario(mock.client, new Scenario({
@@ -144,7 +159,7 @@ protocols.
 ```ts
 import { MockAgentClient } from "@mockagents/sdk";
 
-const client = new MockAgentClient({ baseUrl: "http://localhost:8080" });
+const client = new MockAgentClient({ baseUrl: "http://127.0.0.1:8080" });
 
 const response = await client.chat(
   [{ role: "user", content: "hello" }],

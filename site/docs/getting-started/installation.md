@@ -30,24 +30,36 @@ VERSION=0.5.0
 BASE="https://github.com/mockagents/mockagents/releases/download/v${VERSION}"
 curl -fsSLO "$BASE/mockagents_${VERSION}_linux_amd64.tar.gz"
 curl -fsSLO "$BASE/checksums.txt"
-sha256sum --check --ignore-missing checksums.txt   # macOS: shasum -a 256 --check --ignore-missing
+sha256sum --check --ignore-missing checksums.txt || exit 1
 tar xzf "mockagents_${VERSION}_linux_amd64.tar.gz" mockagents
 sudo mv mockagents /usr/local/bin/
 ```
+
+On macOS use the appropriate Darwin archive. Compare the hash from
+`shasum -a 256 <archive>` against its entry in `checksums.txt` before extraction.
+On Windows, compare `(Get-FileHash .\mockagents_0.5.0_windows_amd64.zip -Algorithm SHA256).Hash`
+to the ZIP entry in the same release's checksum file. Extract the ZIP only if the hashes
+match. Add the directory that contains `mockagents.exe` to `PATH` and open a new terminal.
 
 `/usr/local/bin` is a good place for it: the SDKs look there by themselves (see
 [How the SDKs find the binary](#how-the-sdks-find-the-binary)).
 
 ## Go Install
 
+Choose one version. For the released CLI, run the following.
+
 ```bash
-go install github.com/mockagents/mockagents/cmd/mockagents@latest   # last release
-go install github.com/mockagents/mockagents/cmd/mockagents@main     # current development version
+go install github.com/mockagents/mockagents/cmd/mockagents@latest
 ```
 
-Requires Go 1.26+. The binary goes to `$(go env GOPATH)/bin`, which must be on
-your `PATH`. Version 0.5.0 installed this way reports `mockagents version dev`;
-the release binary reports `0.5.0`.
+For features listed under **Unreleased**, use
+`go install github.com/mockagents/mockagents/cmd/mockagents@main` instead.
+The [module file](https://github.com/mockagents/mockagents/blob/main/go.mod)
+specifies the minimum Go version and preferred toolchain.
+Add the directory printed by `go env GOBIN` to your `PATH`. When that setting is
+empty, use the `bin` folder under `go env GOPATH`.
+A Go installation can report `mockagents version dev`. Check the module revision
+with `go version -m` followed by the path to the installed executable.
 
 ## Docker
 
@@ -60,12 +72,14 @@ the release binary reports `0.5.0`.
     docker build -t mockagents/mockagents mockagents
     ```
 
-```bash
-# Run with mounted agents
-docker run -p 127.0.0.1:8080:8080 -v "$PWD/agents:/agents:ro" mockagents/mockagents
+Run one of the following commands. The first uses the example included in the
+image. The second needs an existing `agents` directory with a valid agent.
 
-# Persist interaction/audit logs across restarts (the image runs from /data)
-docker run -p 127.0.0.1:8080:8080 -v "$PWD/agents:/agents:ro" -v mockagents-data:/data mockagents/mockagents
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 mockagents/mockagents
+
+# Alternatively, use your own fixtures and keep the logs in a named volume.
+docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/agents:/agents:ro" -v mockagents-data:/data mockagents/mockagents
 ```
 
 `127.0.0.1:` keeps the server private to your machine. With `-p 8080:8080` anyone on
@@ -105,22 +119,32 @@ manager, scenarios, assertions and streaming helpers; the
 
 ### How the SDKs find the binary
 
-The SDKs start the `mockagents` binary for you, but they do not install it and
-they do not search `PATH`. Each one checks, in order:
+The SDK server helpers can start the CLI for you. They ignore `PATH` during
+automatic discovery and look in these locations first.
 
 1. the path you pass in code (`binary_path`, `binaryPath`, `BinaryPath`);
 2. `MOCKAGENTS_BINARY`, then `MOCKAGENTS_BIN`;
 3. the standard system and Homebrew directories, such as `/usr/local/bin`.
 
-A binary from `go install` is in none of those directories, so point to it:
+If the CLI already runs in your shell, set the path in the same terminal as your tests.
 
-```bash
-export MOCKAGENTS_BINARY="$(go env GOPATH)/bin/mockagents"
-```
+=== "macOS or Linux"
 
-The Python SDK can also download a checksum-verified binary: run
-`mockagents-install` once, or set `MOCKAGENTS_AUTO_DOWNLOAD=1`. The Go SDK's
-`NewInProcessClient` runs the engine inside your test and needs no binary.
+    ```bash
+    export MOCKAGENTS_BINARY="$(command -v mockagents)"
+    ```
+
+=== "Windows PowerShell"
+
+    ```powershell
+    $env:MOCKAGENTS_BINARY = (Get-Command mockagents.exe).Source
+    ```
+
+The Python SDK and the Node launcher can download a binary for their package
+version. A development checkout can be ahead of the [published binaries](https://github.com/mockagents/mockagents/releases).
+In that case, use the explicit path above. Python also contacts GitHub to verify
+cached downloads. Use an installed binary for offline runs.
+The Go SDK's `NewInProcessClient` needs no binary.
 
 ## Not available yet
 

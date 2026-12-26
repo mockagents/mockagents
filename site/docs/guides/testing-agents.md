@@ -370,7 +370,7 @@ $ printf '%s\n' \
 ```
 
 Over HTTP, the `/mcp` endpoint speaks the current MCP **Streamable HTTP**
-transport: `POST` your JSON-RPC bodies to `http://localhost:8081/mcp` (the
+transport: `POST` your JSON-RPC bodies to `http://127.0.0.1:8081/mcp` (the
 server returns `application/json`, or an SSE stream when you send
 `Accept: application/json, text/event-stream`), open a `GET` on the same URL for
 the resumable server→client event stream (`Last-Event-ID` replays missed

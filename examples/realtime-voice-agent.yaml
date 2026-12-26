@@ -3,7 +3,8 @@
 # The Realtime default model is gpt-realtime — this agent makes the
 # docs-faithful first connect (no ?model= query override) work out of the
 # box: connect, stream audio (server VAD is on by default), get answers.
-# Run: mockagents start examples/  then  ws://localhost:8080/v1/realtime
+# Run: mockagents start --agents-dir examples
+# Connect from the same machine to ws://127.0.0.1:8080/v1/realtime
 apiVersion: mockagents/v1
 kind: Agent
 metadata:

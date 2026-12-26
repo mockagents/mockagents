@@ -107,7 +107,7 @@ there the result's text is what gets matched. See
 A mock has no memory between HTTP requests unless you give it a session id:
 
 ```bash
-curl -s http://localhost:8080/v1/chat/completions \
+curl -s http://127.0.0.1:8080/v1/chat/completions \
   -H 'X-Session-Id: demo-1' \
   -d '{"model":"support-bot","messages":[{"role":"user","content":"I want a refund"}]}'
 ```

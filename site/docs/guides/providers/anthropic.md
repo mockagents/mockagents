@@ -8,7 +8,7 @@ token counting, and Message Batches.
 === "Environment"
 
     ```bash
-    export ANTHROPIC_BASE_URL=http://localhost:8080
+    export ANTHROPIC_BASE_URL=http://127.0.0.1:8080
     export ANTHROPIC_API_KEY=mock
     ```
 
@@ -16,14 +16,14 @@ token counting, and Message Batches.
 
     ```python
     from anthropic import Anthropic
-    client = Anthropic(base_url="http://localhost:8080", api_key="mock")
+    client = Anthropic(base_url="http://127.0.0.1:8080", api_key="mock")
     ```
 
 === "TypeScript"
 
     ```typescript
     import Anthropic from "@anthropic-ai/sdk";
-    const client = new Anthropic({ baseURL: "http://localhost:8080", apiKey: "mock" });
+    const client = new Anthropic({ baseURL: "http://127.0.0.1:8080", apiKey: "mock" });
     ```
 
 Do not add `/v1` to the base URL.
@@ -33,7 +33,7 @@ without `x-api-key` or `Authorization` gets `401 authentication_error`. Remember
 that when you test with `curl`:
 
 ```bash
-curl -s http://localhost:8080/v1/messages -H 'x-api-key: mock' \
+curl -s http://127.0.0.1:8080/v1/messages -H 'x-api-key: mock' \
   -d '{"model":"claude-shop","max_tokens":100,"messages":[{"role":"user","content":"hi"}]}'
 ```
 
@@ -80,7 +80,7 @@ spec:
 ```python title="messages.py"
 from anthropic import Anthropic
 
-client = Anthropic(base_url="http://localhost:8080", api_key="mock")
+client = Anthropic(base_url="http://127.0.0.1:8080", api_key="mock")
 
 
 def ask(messages, **kwargs):
@@ -144,7 +144,7 @@ blocks correctly. Only `"type": "enabled"` does this; `adaptive` returns no bloc
 ```python title="thinking.py"
 from anthropic import Anthropic
 
-client = Anthropic(base_url="http://localhost:8080", api_key="mock")
+client = Anthropic(base_url="http://127.0.0.1:8080", api_key="mock")
 reply = client.messages.create(
     model="claude-shop",
     max_tokens=4096,
@@ -165,7 +165,7 @@ import uuid
 
 from anthropic import Anthropic
 
-client = Anthropic(base_url="http://localhost:8080", api_key="mock")
+client = Anthropic(base_url="http://127.0.0.1:8080", api_key="mock")
 
 
 def ask(system):
@@ -193,7 +193,7 @@ Real minimum cache sizes and expiry times are not enforced.
 ```python title="count.py"
 from anthropic import Anthropic
 
-client = Anthropic(base_url="http://localhost:8080", api_key="mock")
+client = Anthropic(base_url="http://127.0.0.1:8080", api_key="mock")
 count = client.messages.count_tokens(
     model="claude-shop", messages=[{"role": "user", "content": "How long is this?"}]
 )
@@ -207,7 +207,7 @@ The number is an estimate from the word count, not a real tokenizer.
 ```python title="batches.py"
 from anthropic import Anthropic
 
-client = Anthropic(base_url="http://localhost:8080", api_key="mock")
+client = Anthropic(base_url="http://127.0.0.1:8080", api_key="mock")
 batch = client.messages.batches.create(requests=[{
     "custom_id": "job-1",
     "params": {

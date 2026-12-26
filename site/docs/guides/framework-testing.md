@@ -37,8 +37,8 @@ the same:
 | Vercel AI SDK | `createOpenAI({ baseURL })` ([recipe](drop-in-recipes.md#frameworks)) | `/v1/responses` (default) or `/v1/chat/completions` | [`examples/frameworks`](https://github.com/mockagents/mockagents/tree/main/examples/frameworks) |
 
 > **A note on the `/v1` suffix.** OpenAI-compatible clients want the base URL
-> *with* `/v1` (`http://localhost:8080/v1`); the Anthropic and Gemini clients
-> want the server **root** (`http://localhost:8080`) and append their own path.
+> *with* `/v1` (`http://127.0.0.1:8080/v1`); the Anthropic and Gemini clients
+> want the server **root** (`http://127.0.0.1:8080`) and append their own path.
 > The table and recipes below get this right per framework — it's the single
 > most common setup mistake.
 
@@ -62,7 +62,7 @@ from agents import (
 
 def configure_mockagents() -> AsyncOpenAI:
     client = AsyncOpenAI(
-        base_url=os.environ.get("MOCKAGENTS_BASE_URL", "http://localhost:8080/v1"),
+        base_url=os.environ.get("MOCKAGENTS_BASE_URL", "http://127.0.0.1:8080/v1"),
         api_key="mock-key",          # any non-empty value in single-tenant mode
         max_retries=5,               # so injected 503s exercise your retry path
     )
@@ -86,7 +86,7 @@ the final answer is turn 1's text. Install a client that sends one:
 import uuid
 session_id = f"conv-{uuid.uuid4()}"
 client = AsyncOpenAI(
-    base_url="http://localhost:8080/v1",
+    base_url="http://127.0.0.1:8080/v1",
     api_key="mock-key",
     default_headers={"X-Session-Id": session_id},
 )
@@ -132,7 +132,7 @@ options = ClaudeAgentOptions(
     permission_mode="bypassPermissions",             # keep the run non-interactive
     setting_sources=[],                              # ignore this machine's settings
     env={
-        "ANTHROPIC_BASE_URL": "http://localhost:8080",   # ROOT, not /v1
+        "ANTHROPIC_BASE_URL": "http://127.0.0.1:8080",   # ROOT, not /v1
         "ANTHROPIC_API_KEY": "mock-key",
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", # suppress telemetry/title calls
     },
@@ -184,7 +184,7 @@ import os
 def configure_gemini_env() -> None:
     os.environ["GOOGLE_GENAI_USE_VERTEXAI"] = "0"          # Gemini API, not Vertex
     os.environ["GOOGLE_API_KEY"] = "mock-key"
-    os.environ["GOOGLE_GEMINI_BASE_URL"] = "http://localhost:8080"   # ROOT, not /v1
+    os.environ["GOOGLE_GEMINI_BASE_URL"] = "http://127.0.0.1:8080"   # ROOT, not /v1
 ```
 
 ADK then talks to MockAgents' native Gemini endpoint
@@ -205,7 +205,7 @@ from google.adk.models.lite_llm import LiteLlm
 
 model = LiteLlm(
     model="openai/gpt-4o",                       # openai/ prefix forces the OpenAI route
-    api_base="http://localhost:8080/v1",         # WITH /v1
+    api_base="http://127.0.0.1:8080/v1",         # WITH /v1
     api_key="mock-key",
 )
 ```
@@ -233,7 +233,7 @@ from mockagents.adapters import crewai_mock_llm
 from crewai import Agent
 
 # Pass a base URL string or a MockAgentServer instance:
-llm = crewai_mock_llm("http://localhost:8080", model="gpt-4o")
+llm = crewai_mock_llm("http://127.0.0.1:8080", model="gpt-4o")
 
 agent = Agent(
     role="Support Triage",
@@ -250,7 +250,7 @@ older versions go through LiteLLM. To do it by hand without the adapter:
 
 ```python
 from crewai import LLM
-llm = LLM(model="openai/gpt-4o", base_url="http://localhost:8080/v1", api_key="mock-key")
+llm = LLM(model="openai/gpt-4o", base_url="http://127.0.0.1:8080/v1", api_key="mock-key")
 ```
 
 ---
@@ -263,16 +263,16 @@ adapters so you can pass a `MockAgentServer` (or URL) and skip the boilerplate:
 ```python
 from mockagents.adapters import chat_openai, chat_anthropic
 
-llm = chat_openai("http://localhost:8080", model="gpt-4o")
+llm = chat_openai("http://127.0.0.1:8080", model="gpt-4o")
 # or the Anthropic surface:
-claude = chat_anthropic("http://localhost:8080", model="claude-3-5-sonnet-latest")
+claude = chat_anthropic("http://127.0.0.1:8080", model="claude-3-5-sonnet-latest")
 ```
 
 Equivalently, by hand:
 
 ```python
 from langchain_openai import ChatOpenAI
-llm = ChatOpenAI(model="gpt-4o", base_url="http://localhost:8080/v1", api_key="mock-key")
+llm = ChatOpenAI(model="gpt-4o", base_url="http://127.0.0.1:8080/v1", api_key="mock-key")
 ```
 
 ### Prebuilt agents
@@ -286,7 +286,7 @@ restores them on exit:
 from langchain.agents import create_agent
 from mockagents.adapters import patched_env
 
-with patched_env("http://localhost:8080"):     # patches OPENAI_BASE_URL + ANTHROPIC_BASE_URL
+with patched_env("http://127.0.0.1:8080"):     # patches OPENAI_BASE_URL + ANTHROPIC_BASE_URL
     agent = create_agent("openai:gpt-4o", tools=[...])
     result = agent.invoke({"messages": [("user", "where is my order?")]})
 ```
@@ -301,7 +301,7 @@ with patched_env("http://localhost:8080"):     # patches OPENAI_BASE_URL + ANTHR
     When you need distinct turns, pass a model **instance**:
 
     ```python
-    llm = ChatOpenAI(model="gpt-4o", base_url="http://localhost:8080/v1",
+    llm = ChatOpenAI(model="gpt-4o", base_url="http://127.0.0.1:8080/v1",
                      api_key="mock-key",
                      default_headers={"X-Session-Id": f"conv-{uuid.uuid4()}"})
     agent = create_agent(llm, tools=[...])
@@ -357,7 +357,7 @@ on the outcome. Three options, smallest-footprint first:
 3. **The interaction log** — for ad-hoc inspection, every request is recorded:
 
    ```bash
-   curl -s "http://localhost:8080/api/v1/logs?limit=10"   # scenario + agent per call
+   curl -s "http://127.0.0.1:8080/api/v1/logs?limit=10"   # scenario + agent per call
    ```
 
 ---

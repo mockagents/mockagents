@@ -8,7 +8,7 @@ Covers `generateContent`, `streamGenerateContent`, and `countTokens`, under both
 === "Environment"
 
     ```bash
-    export GOOGLE_GEMINI_BASE_URL=http://localhost:8080
+    export GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8080
     export GEMINI_API_KEY=mock
     ```
 
@@ -18,7 +18,7 @@ Covers `generateContent`, `streamGenerateContent`, and `countTokens`, under both
     from google import genai
     client = genai.Client(
         api_key="mock",
-        http_options={"base_url": "http://localhost:8080"},
+        http_options={"base_url": "http://127.0.0.1:8080"},
     )
     ```
 
@@ -28,14 +28,14 @@ Covers `generateContent`, `streamGenerateContent`, and `countTokens`, under both
     import { GoogleGenAI } from "@google/genai";
     const client = new GoogleGenAI({
       apiKey: "mock",
-      httpOptions: { baseUrl: "http://localhost:8080" },
+      httpOptions: { baseUrl: "http://127.0.0.1:8080" },
     });
     ```
 
 === "curl"
 
     ```bash
-    curl -s "http://localhost:8080/v1/models/gemini-shop:generateContent" \
+    curl -s "http://127.0.0.1:8080/v1/models/gemini-shop:generateContent" \
       -d '{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}'
     ```
 
@@ -89,7 +89,7 @@ from google import genai
 
 client = genai.Client(
     api_key="mock",
-    http_options={"base_url": "http://localhost:8080"},
+    http_options={"base_url": "http://127.0.0.1:8080"},
 )
 model = "gemini-shop"
 

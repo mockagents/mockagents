@@ -163,6 +163,9 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 ### Fixed
 
+- Corrected the website and README setup, SDK installation and CI examples.
+  Local client examples now use the server's IPv4 bind address. The generated
+  file inventory links to filenames containing spaces.
 - Link to the [MockAgents website](https://mockagents.github.io/mockagents/) from the README.
   Workshop and console guides now explain when to open a local address.
 - **TestSuite `tool_call_count` honours `tool`.** The field was accepted but

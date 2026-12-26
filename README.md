@@ -11,10 +11,10 @@
 
 MockAgents is a single pure-Go binary that stands in for the services your agent
 talks to — the OpenAI, Anthropic, Google Gemini, Amazon Bedrock, and Ollama HTTP
-APIs, MCP servers, A2A agents, and vector databases. Point your app's base URL at it and your existing SDK code just
-works, returning **deterministic** responses, simulated tool calls, and real SSE
-streams with **no real LLM calls**. Your tests stop costing a dollar a run, stop
-flaking on model updates, and run fully offline.
+APIs, MCP servers, A2A agents, and vector databases. Point your app's base URL
+at the mock to exercise the [supported operations](site/docs/reference/feature-matrix.md)
+with scripted responses, simulated tool calls and real SSE streams. With local
+fixtures and dependencies installed, you can run tests offline.
 
 That much is table stakes. The reason to reach for MockAgents is the other half:
 it produces the failures a real model **won't produce on demand** — a
@@ -24,70 +24,73 @@ under load. Those are the paths your guardrails and retry logic exist for, and
 the paths that are otherwise nearly impossible to cover in CI. You can't ask
 GPT-4o to hallucinate on cue. You can ask MockAgents.
 
-<!-- TODO(RR-03): embed a 12-second GIF of `mockagents start` + the web console streaming SSE. -->
-
 ## 60-second start
 
+Use a [release binary](https://github.com/mockagents/mockagents/releases) or
+install with Go. Check that `mockagents --version` works in your shell.
+Run the following in a new directory, skipping the first line if the CLI is already installed.
+
 ```bash
-go install github.com/mockagents/mockagents/cmd/mockagents@latest   # needs Go 1.26+
-mockagents start                                       # 1. run the mock
-export OPENAI_BASE_URL=http://localhost:8080/v1        # 2. the ONLY change to your app
-export OPENAI_API_KEY=mock
-python my_existing_app.py                              # 3. it works — free, offline, deterministic
+go install github.com/mockagents/mockagents/cmd/mockagents@latest
+mockagents init my-project
+cd my-project
+mockagents validate agents
+mockagents test --agents-dir agents tests
+mockagents start --agents-dir agents
 ```
 
-No Go toolchain? Grab a prebuilt binary from
-[Releases](https://github.com/mockagents/mockagents/releases) — macOS and Linux
-on amd64 and arm64, Windows on amd64 — then skip to step 1. Asset names carry
-the version (`mockagents_0.5.0_linux_amd64.tar.gz`), so there is no
-version-independent download URL.
+Expect three passing cases. Leave the server running. **In a second terminal**
+on the same computer, send a request to the local API.
 
-That's the whole idea: **swap the base URL, change nothing else.** Works with
-the official OpenAI / Anthropic / Google SDKs, LangChain, LlamaIndex, the Vercel
-AI SDK — anything that talks these APIs over HTTP.
+```bash
+curl -fsS http://127.0.0.1:8080/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"gpt-4o","messages":[{"role":"user","content":"hello"}]}'
+```
+
+Look for `How can I help?` in the reply. See the
+[quickstart](site/docs/getting-started/quickstart.md) for PowerShell and SDK examples.
+For an OpenAI client that reads environment variables, set these **before** launching the app.
+
+```bash
+export OPENAI_BASE_URL=http://127.0.0.1:8080/v1
+export OPENAI_API_KEY=mock
+```
 
 ### Install
 
-| Method | Command | |
-|---|---|---|
-| Go | `go install github.com/mockagents/mockagents/cmd/mockagents@latest` | ✅ |
-| Binary | [GitHub Releases](https://github.com/mockagents/mockagents/releases) | ✅ |
-| npx | `npx mockagents start` | ⏳ |
-| pipx | `pipx run mockagents start` | ⏳ |
-| Homebrew | `brew install mockagents/tap/mockagents` | ⏳ |
-| Docker | `docker run -p 8080:8080 mockagents/mockagents` | ⏳ |
+| What you need | Working installation path |
+| --- | --- |
+| CLI for Windows, macOS or Linux | [Release downloads and checksums](site/docs/getting-started/installation.md#binary-download) |
+| CLI from Go | `go install github.com/mockagents/mockagents/cmd/mockagents@latest` |
+| Container | [Build the image from a checkout](site/docs/getting-started/docker.md) |
+| Python and pytest | [Install from Git](site/docs/sdk/python-sdk.md#install) |
+| TypeScript and Vitest | [Build and install both local packages](site/docs/sdk/typescript-sdk.md#install) |
+| Go SDK | `go get github.com/mockagents/mockagents/sdk/go/mockagents` |
 
-⏳ **Not yet published.** These packages are built and versioned in-tree, but
-the registry publish jobs need account setup that has not been done yet (see
-[RELEASING.md](docs/RELEASING.md)), so they will 404 until a release completes
-those steps. The v0.4.0 run published binaries and failed on Docker Hub, npm and
-PyPI for exactly this reason. Use Go or a prebuilt
-binary in the meantime. The
-[install-paths workflow](https://github.com/mockagents/mockagents/actions/workflows/install-paths.yml)
-checks every row on this table daily and is the source of truth for this column.
-
-**SDKs** (client libraries, not the server) — the Go SDK works today via
-`go get github.com/mockagents/mockagents/sdk/go/mockagents`. The Python
-(`mockagents`) and TypeScript (`@mockagents/sdk`) packages are ⏳ pending the same
-release.
-
-**Test-runner helpers** (auto-spawn the server + redirect the provider SDKs):
-`@mockagents/vitest` for [Vitest/Jest](sdk/vitest/README.md), and the bundled
-`pytest` plugin in the Python SDK — both ⏳ pending publication.
-
-```bash
-mockagents init my-project && cd my-project   # scaffold an example agent
-# ...or start from a curated pack:
-mockagents init my-bot --template customer-support   # see `--list-templates`
-mockagents start                              # prints your base URL + a ready-to-paste snippet
-```
+The website covers `main`, including [unreleased changes](CHANGELOG.md#unreleased).
+See [installation options](site/docs/getting-started/installation.md) and the
+[install checks](https://github.com/mockagents/mockagents/actions/workflows/install-paths.yml)
+for package availability. For a different starter, run `mockagents init --list-templates`
+and create a separate project, for example `mockagents init my-bot --template customer-support`.
 
 ## Then write the test
 
-Nothing to import and no fixture to wire up. The Python SDK registers a pytest
-plugin, so the `mockagents` fixture exists in any test session: it starts one
-server for the session against `./agents` and points the OpenAI / Anthropic /
-Gemini SDKs at it. Your application code runs unchanged.
+The starter above provides `get_info`. These tests need a different fixture with
+`get_weather` and `search_orders`. From a checkout of this repository, use a
+separate directory so the two agents cannot compete for `gpt-4o`.
+In an activated Python virtual environment, run the following.
+
+```bash
+mkdir -p routing-agent
+cp examples/tool-routing-agent.yaml routing-agent/
+python -m pip install -e sdk/python pytest openai
+export MOCKAGENTS_BINARY="$(command -v mockagents)"
+```
+
+Save both Python snippets below in `test_routing.py`. The bundled pytest plugin
+starts its own server. The `mockagents` fixture redirects clients created inside
+the test, and `mockagents_client` lets you call that server directly.
 
 ```python
 def test_router_picks_the_weather_tool(mockagents):
@@ -118,16 +121,17 @@ def test_support_flow(mockagents_client):
     expect(result).to_have_tool_call("get_weather", {"city": "London"})
 ```
 
-Wrong tool, wrong order, one call too many: the three bugs a text assertion
-cannot see. The same checks in TypeScript, where `setupMockAgents()` does the
-spawn-and-redirect for Vitest or Jest:
+Run `python -m pytest -q --mockagents-agents-dir routing-agent test_routing.py`.
+Expect both tests to pass. To run the same check with Vitest, install the
+[TypeScript packages](site/docs/sdk/typescript-sdk.md#install) in your test project
+and copy the same `routing-agent` folder there.
 
 ```ts
 import { Scenario, expect as expectAgent, runScenario } from "@mockagents/sdk";
 import { setupMockAgents } from "@mockagents/vitest";
 import { test } from "vitest";
 
-const mock = setupMockAgents({ agentsDir: "./agents" });
+const mock = setupMockAgents({ agentsDir: "./routing-agent" });
 
 test("support flow", async () => {
   const result = await runScenario(mock.client, new Scenario({
@@ -149,14 +153,9 @@ equality — an unexpected extra call fails it — which is exactly what the
 `tool_call_sequence` assertion in `kind: TestSuite` YAML does. A check written
 in your test file transfers to `mockagents test` unchanged, and back.
 
-The agent behind both samples is
-[`examples/tool-routing-agent.yaml`](examples/tool-routing-agent.yaml). Put it
-in `./agents` **by itself** and the tests above pass as written — over the
-provider HTTP surfaces an agent is picked by `spec.model`, so two agents sharing
-`gpt-4o` in one directory would make the routing ambiguous (the server warns and
-picks the first name alphabetically). Both SDK packages are ⏳ pending
-publication (see the table above); until then, install from the repo with
-`pip install -e sdk/python`.
+The [routing fixture](examples/tool-routing-agent.yaml) uses the same model name
+as the starter. Loading both in one directory can select the wrong agent.
+See [how routing works](site/docs/getting-started/core-concepts.md#how-a-request-finds-its-agent).
 
 → **[Testing AI Agents guide](site/docs/guides/testing-agents.md)** · **[Python SDK](site/docs/sdk/python-sdk.md)** · **[@mockagents/vitest](sdk/vitest/README.md)**
 
@@ -347,16 +346,20 @@ spec:
 
 ## Run it in CI
 
-The [`setup-mockagents` GitHub Action](deploy/actions/setup-mockagents) starts
-the server and exports the base URLs for the rest of the job, so the tests from
-[Then write the test](#then-write-the-test) run in CI with no extra wiring:
+To run the starter project's YAML suite in GitHub Actions, check in both
+`agents/` and `tests/`. Add this step after checkout.
 
 ```yaml
-- uses: mockagents/mockagents/deploy/actions/setup-mockagents@main
+- uses: mockagents/mockagents/deploy/actions/mockagents-test@main
   with:
+    version: v0.5.0
     agents-dir: ./agents
-- run: pytest              # OPENAI_BASE_URL etc. already point at the mock
+    suites: ./tests
 ```
+
+For application tests or tests using the pytest fixture, see
+[testing in CI](site/docs/getting-started/ci.md). Pin the action to a reviewed
+commit when using it in your own workflows.
 
 → **[Testing AI Agents guide](site/docs/guides/testing-agents.md)** — runnable
 cookbooks for asserting agent **tool-calls** (right tool, right arguments) and
@@ -448,7 +451,13 @@ mockagents test [path] [--format text|json|junit]   # Run TestSuite YAML
 mockagents record              # Proxy a real upstream LLM API and record to a cassette
 mockagents replay              # Serve a recorded cassette over the mock endpoints
 mockagents mcp                 # Serve a kind:MCPServer definition over HTTP or stdio
-mockagents contract            # extract or diff agent contracts (CI-friendly)
+mockagents a2a                 # Serve an Agent2Agent peer
+mockagents contract extract <file>  # Export a contract for comparison
+mockagents contract diff <old> <new>
+mockagents drift --help        # Compare SDK, provider and mock captures
+mockagents convert aimock <file>    # Convert an AIMock fixture
+mockagents import --help       # Import recordings into a cassette
+mockagents completion --help   # Generate shell completions
 ```
 
 `mockagents start` binds to `127.0.0.1` by default. Container and remote
@@ -548,7 +557,7 @@ drive the outbound side directly via `POST /mcp/sample` or `POST /mcp/roots`. Se
 ### Conformance-validated
 
 The Streamable-HTTP server is exercised in CI by the official
-[MCP conformance suite](https://www.npmjs.com/package/@modelcontextprotocol/conformance)
+[MCP conformance suite](https://github.com/modelcontextprotocol/conformance)
 (`mcp-conformance` workflow): it serves the `conformance/server/` fixture and
 runs `@modelcontextprotocol/conformance server` against `/mcp`, gated by
 `conformance/expected-failures.yml`. All static-content scenarios pass —
@@ -607,25 +616,27 @@ moment a tool call is involved.
 
 ## Record and Playback
 
-**The fastest on-ramp** — don't hand-write YAML, record your real provider
-traffic once and replay it forever. Reach for hand-authored agents only for the
-cases you can't record (synthetic edge cases, faults). Cassettes are JSON-lines
-files — safe to diff, check in, and grep.
+Recording sends requests to a real provider and can incur charges. Use synthetic
+inputs, keep credentials out of source control and inspect the cassette before
+sharing it. Redaction covers selected patterns and can miss personal data.
 
 ```bash
-# 1. Record against a real upstream (keys stay on your machine, never in the cassette)
-mockagents record --upstream https://api.openai.com --cassette fixtures/gpt4o.jsonl --api-key "$OPENAI_API_KEY"
-
-# ...point your SDK at http://localhost:8080 and run your flow...
-
-# 2. Replay offline, deterministically
-mockagents replay --cassette fixtures/gpt4o.jsonl
+mkdir -p fixtures
+mockagents record --upstream https://api.openai.com \
+  --cassette fixtures/gpt4o.jsonl --api-key "$OPENAI_API_KEY" --redact
 ```
 
-Request matching canonicalizes JSON (sorted keys) so SDK reorderings still hit
-the cassette. Streaming (SSE) responses are captured and replayed faithfully
-(v0.2+). Unknown requests during replay return 404 with the SHA-256 prefix of
-the miss so you can diff.
+In another terminal, configure your OpenAI client with
+`OPENAI_BASE_URL=http://127.0.0.1:8080/v1` and a dummy client key. Run your
+flow, then stop the recorder with Ctrl+C. Start replay in the first terminal.
+
+```bash
+mockagents replay --cassette fixtures/gpt4o.jsonl --strict
+```
+
+Repeat the same request against the local endpoint. A strict replay miss returns
+503. The default replay mode returns 404 on a miss. Disable live fallbacks in
+your application when testing offline.
 
 → **[Record & Replay guide](site/docs/guides/record-replay.md)** — the full
 record → replay → graduate-to-YAML workflow.
@@ -663,13 +674,13 @@ TestSuite`) declare cases with assertions (`tool_call`, `response_contains`,
 execute under `mockagents test`. See `examples/research-pipeline.yaml` and
 `examples/research-suite.yaml`.
 
-Applications can execute a loaded pipeline through the management API and
-inspect the exact node trajectory:
+From a repository checkout, run `mockagents start --agents-dir examples`.
+In another terminal, run the pipeline and inspect the node sequence.
 
 ```bash
 curl -H "Content-Type: application/json" \
   -d '{"input":"Research deterministic agent testing","session_id":"demo-1"}' \
-  http://localhost:8080/api/v1/pipelines/research-pipeline/run
+  http://127.0.0.1:8080/api/v1/pipelines/research-pipeline/run
 ```
 
 The response includes `pipeline_name`, `topology`, ordered `nodes`, and the
@@ -709,7 +720,7 @@ process-wide agents and scenarios; configure the Helm ServiceMonitor with a
 dedicated platform credential as described in the observability guide.
 
 ```console
-$ curl -s localhost:8080/metrics | grep chaos_injections
+$ curl -s http://127.0.0.1:8080/metrics | grep chaos_injections
 mockagents_chaos_injections_total{agent="flaky-agent",kind="error"} 3
 mockagents_chaos_injections_total{agent="flaky-agent",kind="latency"} 17
 mockagents_chaos_injections_total{agent="flaky-agent",kind="rate_limit"} 5

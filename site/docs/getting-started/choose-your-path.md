@@ -21,19 +21,23 @@ matches what you are doing and start there.
 
 ## Which client do you use?
 
-Change the base URL and keep the rest of your code.
+These are **local API addresses**. The documentation website hosts the guides.
+To send requests, [start a server](quickstart.md#3-start-the-mock-server) on the
+same machine as your client. Use the base URL below, substitute your port if you
+changed it and supply dummy credentials for local tests. See the
+[Docker networking guide](docker.md) for clients in containers.
 
 | Client | Base URL | Guide |
 |---|---|---|
-| OpenAI SDK | `http://localhost:8080/v1` | [OpenAI](../guides/providers/openai.md) |
-| Azure OpenAI SDK | `http://localhost:8080` (as `azure_endpoint`) | [Azure OpenAI](../guides/providers/azure-openai.md) |
-| Anthropic SDK | `http://localhost:8080` | [Anthropic](../guides/providers/anthropic.md) |
-| Google Gen AI SDK | `http://localhost:8080` | [Gemini](../guides/providers/gemini.md) |
-| AWS SDK (Bedrock Runtime) | `http://localhost:8080` (as `endpoint_url`) | [Amazon Bedrock](../guides/providers/bedrock.md) |
-| Ollama client | `http://localhost:8080` (as `host`) | [Ollama](../guides/providers/ollama.md) |
-| OpenAI Realtime (WebSocket) | `ws://localhost:8080/v1/realtime` | [Realtime API](../guides/realtime.md) |
-| MCP client | `http://localhost:8081/mcp` or stdio | [MCP servers](../guides/mcp.md) |
-| A2A client | `http://localhost:8083` | [A2A agents](../guides/a2a.md) |
+| OpenAI SDK | `http://127.0.0.1:8080/v1` | [OpenAI](../guides/providers/openai.md) |
+| Azure OpenAI SDK | `http://127.0.0.1:8080` (as `azure_endpoint`) | [Azure OpenAI](../guides/providers/azure-openai.md) |
+| Anthropic SDK | `http://127.0.0.1:8080` | [Anthropic](../guides/providers/anthropic.md) |
+| Google Gen AI SDK | `http://127.0.0.1:8080` | [Gemini](../guides/providers/gemini.md) |
+| AWS SDK (Bedrock Runtime) | `http://127.0.0.1:8080` (as `endpoint_url`) | [Amazon Bedrock](../guides/providers/bedrock.md) |
+| Ollama client | `http://127.0.0.1:8080` (as `host`) | [Ollama](../guides/providers/ollama.md) |
+| OpenAI Realtime (WebSocket) | `ws://127.0.0.1:8080/v1/realtime` | [Realtime API](../guides/realtime.md) |
+| MCP client | `http://127.0.0.1:8081/mcp` or stdio | [MCP servers](../guides/mcp.md) |
+| A2A client | `http://127.0.0.1:8083` | [A2A agents](../guides/a2a.md) |
 | Qdrant, Pinecone, Chroma | see guide | [VectorMock](../guides/vector-mock.md) |
 | Tavily, Cohere Rerank | see guide | [Search and rerank](../guides/search-rerank.md) |
 

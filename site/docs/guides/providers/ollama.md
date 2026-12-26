@@ -37,7 +37,7 @@ spec:
 ```python title="local.py"
 from ollama import Client
 
-client = Client(host="http://localhost:8080")
+client = Client(host="http://127.0.0.1:8080")
 
 
 def user(text):
@@ -57,7 +57,7 @@ chunks = client.chat(model="llama-shop", messages=user("hi"), stream=True)
 assert "".join(chunk.message.content for chunk in chunks) == "Hello from the mock shop."
 ```
 
-You can also set `OLLAMA_HOST=http://localhost:8080` and leave your code alone.
+You can also set `OLLAMA_HOST=http://127.0.0.1:8080` and leave your code alone.
 
 ## Details
 
@@ -71,6 +71,6 @@ You can also set `OLLAMA_HOST=http://localhost:8080` and leave your code alone.
 
 `/api/generate`, `/api/embed`, `/api/tags`, and model management are not mocked.
 Ollama's OpenAI-compatible endpoint is: use the [OpenAI guide](openai.md) with
-`base_url="http://localhost:8080/v1"`.
+`base_url="http://127.0.0.1:8080/v1"`.
 
 The `format` option (structured output) is accepted and ignored.

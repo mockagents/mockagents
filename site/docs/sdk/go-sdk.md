@@ -122,7 +122,7 @@ repository-local or custom installation.
 
 ```go
 client := mockagents.NewClient(mockagents.ClientOptions{
-    BaseURL: "http://localhost:8080",   // default; Timeout defaults to 30s
+    BaseURL: "http://127.0.0.1:8080",   // default; Timeout defaults to 30s
     APIKey:  os.Getenv("MOCKAGENTS_API_KEY"), // multi-tenant servers only
 })
 

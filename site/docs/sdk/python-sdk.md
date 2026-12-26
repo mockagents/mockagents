@@ -6,13 +6,16 @@ The package is not on PyPI yet, so `pip install mockagents` fails. Install it fr
 the repository, in a virtual environment:
 
 ```bash
-pip install "mockagents @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"
+python -m pip install pytest openai "mockagents @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"
 ```
 
-Python 3.10 or later. The SDK starts the `mockagents` server binary for you, but
-does not include it. Either [install the binary](../getting-started/installation.md)
-in `/usr/local/bin`, set `MOCKAGENTS_BINARY` to its absolute path, or run
-`mockagents-install` to download a checksum-verified copy.
+Use Python 3.10 or later. The example uses pytest and the OpenAI client.
+[Install the CLI and set its path](../getting-started/installation.md#how-the-sdks-find-the-binary)
+in the same shell. Automatic downloads require release assets that match the
+SDK version. A source checkout can be newer than the published binaries.
+
+Run `mockagents init my-project` in an empty workspace and `cd my-project`
+to use the basic starter's greeting in the first test.
 
 ## Start here: pytest, zero config
 
