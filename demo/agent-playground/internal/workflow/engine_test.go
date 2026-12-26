@@ -211,6 +211,10 @@ func TestStateFileRecoveryFailsInterruptedRuns(t *testing.T) {
 		fn{"ok", func(context.Context, *Exec) (any, error) { return "done", nil }})
 	okRun, _ := e1.Start("ok", nil, RunOptions{}, StartOptions{})
 	wait(t, e1, okRun.ID)
+	// Wait observes the terminal state before the worker's final persist.
+	// Drain that worker before starting the interrupted run so no old snapshot
+	// can replace the crash fixture or race with the recovering engine's read.
+	e1.wg.Wait()
 	hung, _ := e1.Start("hang", nil, RunOptions{}, StartOptions{})
 	// The run executes on its own goroutine; persisting before it records its
 	// first span left no trace to restore, so this flaked.
