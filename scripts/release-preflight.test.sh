@@ -31,5 +31,22 @@ run leading-zero v00.5.0 1 malformed
 run prerelease-leading-zero v0.5.0-rc.01 1 malformed true
 run arbitrary-prefix release-0.5.0 1 malformed
 
+# Mutate a disposable lockfile copy; never change the checkout under test.
+mkdir -p "$tmp/checkout"
+for package in sdk/npx sdk/typescript sdk/vitest; do
+  mkdir -p "$tmp/checkout/$package"
+  cp "$package/package.json" "$package/package-lock.json" "$tmp/checkout/$package/"
+done
+mkdir -p "$tmp/checkout/sdk/python/mockagents"
+cp sdk/python/pyproject.toml "$tmp/checkout/sdk/python/"
+cp sdk/python/mockagents/__init__.py "$tmp/checkout/sdk/python/mockagents/"
+node -e 'let fs=require("node:fs"), p=process.argv[1], x=JSON.parse(fs.readFileSync(p)); x.packages[""].version="0.0.1"; fs.writeFileSync(p,JSON.stringify(x));' "$tmp/checkout/sdk/npx/package-lock.json"
+script_path="$PWD/$script"
+if (cd "$tmp/checkout" && bash "$script_path" "v$current") >"$tmp/log" 2>&1 || ! grep -q 'stale lockfile identity' "$tmp/log"; then
+  echo "not ok - stale lockfile"; cat "$tmp/log"; fail=$((fail + 1))
+else
+  echo "ok - stale lockfile"; pass=$((pass + 1))
+fi
+
 echo "$pass passed, $fail failed"
 [[ "$fail" == 0 ]]

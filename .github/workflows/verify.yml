@@ -11,6 +11,10 @@ on:
     paths:
       - ".github/workflows/verify.yml"
       - ".github/workflows/release.yml"
+      - ".github/workflows/prepare-artifacts.yml"
+      - ".github/workflows/qualify-artifacts.yml"
+      - ".github/workflows/qualification.yml"
+      - "demo/workshop/feature-guides/**"
       - ".goreleaser.yml"
       - "Dockerfile"
       - "scripts/**"
@@ -138,6 +142,9 @@ jobs:
       - run: bash scripts/release-preflight.test.sh
       - run: bash scripts/release-workflow.test.sh
       - run: bash scripts/candidate-artifacts.test.sh
+      - run: python -m unittest discover -s demo/workshop/feature-guides -p "test_*.py" -v
+      - run: python -m unittest discover -s scripts -p "test_qualify_candidate.py" -v
+      - run: python demo/workshop/feature-guides/run.py all --bin ./mockagents --track main --report source-guide-results.json
       - run: bash homelabsetup/tests/platform-key.test.sh
       - run: bash homelabsetup/tests/storage-class.test.sh
 

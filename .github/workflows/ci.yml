@@ -89,7 +89,7 @@ jobs:
           go build -o mockagents ./cmd/mockagents
           ./mockagents validate demo/workshop/feature-guides/fixtures
       - name: Consumer decision unit tests
-        run: python -m unittest discover -s demo/workshop/feature-guides -p test_runner.py -v
+        run: python -m unittest discover -s demo/workshop/feature-guides -p "test_*.py" -v
       - name: Run all integration projects
         run: python demo/workshop/feature-guides/run.py all --bin ./mockagents --track main --report feature-guide-results.json
       - name: Upload acceptance evidence
@@ -98,7 +98,7 @@ jobs:
         with:
           name: integration-project-results
           path: feature-guide-results.json
-          if-no-files-found: warn
+          if-no-files-found: error
       - name: Build website strictly without deploying
         run: |
           pip install -r site/requirements.txt

@@ -1,0 +1,52 @@
+name: Read-only release qualification
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/qualification.yml"
+      - ".github/workflows/prepare-artifacts.yml"
+      - ".github/workflows/qualify-artifacts.yml"
+      - ".github/workflows/release.yml"
+      - "scripts/qualify-*"
+      - "scripts/test_qualify_candidate.py"
+      - "scripts/release-preflight.sh"
+      - "demo/workshop/feature-guides/**"
+      - "sdk/**"
+
+permissions:
+  contents: read
+
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Validate proposed release version
+        id: version
+        run: bash scripts/release-preflight.sh "v$(node -p "require('./sdk/npx/package.json').version")"
+
+  verify:
+    uses: ./.github/workflows/verify.yml
+
+  prepare:
+    needs: [identity, verify]
+    uses: ./.github/workflows/prepare-artifacts.yml
+    with:
+      tag: ${{ needs.identity.outputs.tag }}
+      version: ${{ needs.identity.outputs.version }}
+
+  qualify:
+    needs: [identity, prepare]
+    uses: ./.github/workflows/qualify-artifacts.yml
+    with:
+      tag: ${{ needs.identity.outputs.tag }}
+      version: ${{ needs.identity.outputs.version }}
