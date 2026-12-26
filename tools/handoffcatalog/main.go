@@ -34,6 +34,15 @@ func main() {
 	}
 }
 
+// CommonMark requires angle brackets around link destinations containing spaces.
+func inventoryTarget(file string) string {
+	target := "../../../" + file
+	if strings.Contains(file, " ") {
+		return "<" + target + ">"
+	}
+	return target
+}
+
 func run(outDir string, check bool) error {
 	filesRaw, err := exec.Command("git", "ls-files", "-z").Output()
 	if err != nil {
@@ -61,7 +70,7 @@ func run(outDir string, check bool) error {
 		if strings.Contains(file, "lock") {
 			category = "dependency lock"
 		}
-		fmt.Fprintf(&inventory, "| [%s](../../../%s) | %s |\n", file, file, category)
+		fmt.Fprintf(&inventory, "| [%s](%s) | %s |\n", file, inventoryTarget(file), category)
 		if !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
 			continue
 		}

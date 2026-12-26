@@ -34,7 +34,7 @@ import time
 
 from openai import OpenAI
 
-client = OpenAI(base_url="http://localhost:8080/v1", api_key="mock")
+client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="mock")
 start = time.monotonic()
 first, text = None, ""
 for chunk in client.chat.completions.create(
@@ -104,7 +104,7 @@ spec:
 ```python title="broken.py"
 from openai import OpenAI
 
-client = OpenAI(base_url="http://localhost:8080/v1", api_key="mock")
+client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="mock")
 text, finished = "", False
 for chunk in client.chat.completions.create(
     model="truncated", messages=[{"role": "user", "content": "hi"}], stream=True

@@ -36,7 +36,7 @@ In a second terminal, load it into a variable and check that it works:
 
 ```bash
 export PLATFORM_KEY=$(cat data/bootstrap-admin.key)
-curl -s http://localhost:8080/api/v1/identity \
+curl -s http://127.0.0.1:8080/api/v1/identity \
   -H "Authorization: Bearer $PLATFORM_KEY" | jq '{mode, role}'
 ```
 
@@ -50,7 +50,7 @@ so it cannot show you the key again.
 ## 2. Create a tenant for a team
 
 ```bash
-TENANT=$(curl -s http://localhost:8080/api/v1/tenants \
+TENANT=$(curl -s http://127.0.0.1:8080/api/v1/tenants \
   -H "Authorization: Bearer $PLATFORM_KEY" \
   -d '{"name":"payments"}' | jq -r .id)
 echo "$TENANT"
@@ -59,7 +59,7 @@ echo "$TENANT"
 ## 3. Give the team a key
 
 ```bash
-TEAM_KEY=$(curl -s "http://localhost:8080/api/v1/tenants/$TENANT/keys" \
+TEAM_KEY=$(curl -s "http://127.0.0.1:8080/api/v1/tenants/$TENANT/keys" \
   -H "Authorization: Bearer $PLATFORM_KEY" \
   -d '{"name":"payments-ci","role":"editor"}' | jq -r .plaintext)
 ```
@@ -94,7 +94,7 @@ spec:
 ```
 
 ```bash
-mockagents add payments-bot.yaml --server http://localhost:8080 --api-key "$TEAM_KEY"
+mockagents add payments-bot.yaml --server http://127.0.0.1:8080 --api-key "$TEAM_KEY"
 ```
 
 The agent belongs to the `payments` tenant. Other tenants cannot see it.
@@ -106,7 +106,7 @@ key decides **which agents a request can see**. Use the team key as the SDK's AP
 key:
 
 ```bash
-curl -s http://localhost:8080/v1/chat/completions \
+curl -s http://127.0.0.1:8080/v1/chat/completions \
   -H "Authorization: Bearer $TEAM_KEY" \
   -d '{"model":"payments-bot","messages":[{"role":"user","content":"hi"}]}' \
   | jq -r '.choices[0].message.content'
@@ -125,7 +125,7 @@ answers for any model name.
 Only the platform key can set a tenant's quota:
 
 ```bash
-curl -s -X PUT "http://localhost:8080/api/v1/tenants/$TENANT/quota" \
+curl -s -X PUT "http://127.0.0.1:8080/api/v1/tenants/$TENANT/quota" \
   -H "Authorization: Bearer $PLATFORM_KEY" \
   -d '{"rate_per_sec":20,"rate_burst":40,"monthly_spend_usd":50}'
 ```
@@ -140,7 +140,7 @@ nothing until you [set a price for it](../guides/costs-and-quotas.md#set-your-ow
 ## 7. See who did what
 
 ```bash
-curl -s "http://localhost:8080/api/v1/audit?limit=5" \
+curl -s "http://127.0.0.1:8080/api/v1/audit?limit=5" \
   -H "Authorization: Bearer $PLATFORM_KEY" | jq -r '.[] | "\(.kind)\t\(.actor.role)\t\(.target)"'
 ```
 

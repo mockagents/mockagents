@@ -8,7 +8,13 @@ hallucination fixtures.
 ```bash
 mkdir -p agents && cp examples/support-flow-agent.yaml agents/
 mockagents start --agents-dir agents
-export OPENAI_BASE_URL=http://localhost:8080/v1
+```
+
+In another terminal, configure the OpenAI client before starting your application.
+
+```bash
+export OPENAI_BASE_URL=http://127.0.0.1:8080/v1
+export OPENAI_API_KEY=mock
 ```
 
 !!! warning "Load one pack at a time"
@@ -29,8 +35,8 @@ mockagents init --list-templates                 # see what's available
 mockagents init my-bot --template customer-support
 cd my-bot
 mockagents validate agents
-mockagents start --agents-dir agents             # serve it
-mockagents test --agents-dir agents tests/support-suite.yaml   # assert it
+mockagents test --agents-dir agents tests/support-suite.yaml
+mockagents start --agents-dir agents
 ```
 
 | `--template` | Scaffolds |
@@ -55,7 +61,7 @@ point you edit toward your own assertions. The suites live in `tests/`, so a bar
 | [`tool-routing-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/tool-routing-agent.yaml) + [`-suite.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/tool-routing-suite.yaml) | **Tool-call routing** — assert the right tool with the right args ([guide](testing-agents.md)) |
 | [`rag-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/rag-agent.yaml) | **RAG** Q&A agent |
 | [`code-assistant.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/code-assistant.yaml) | **Coding agent** |
-| [`research-pipeline.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/research-pipeline.yaml) + [`research-suite.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/research-suite.yaml) | **Multi-agent pipeline** (researcher and summarizer) with a TestSuite; run it with `mockagents test`, not over a provider endpoint |
+| [`research-pipeline.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/research-pipeline.yaml) + [`research-suite.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/research-suite.yaml) | **Multi-agent pipeline** (researcher and summarizer) with a TestSuite; run `mockagents test --agents-dir examples examples/research-suite.yaml` or use the [pipeline API](pipelines.md) |
 | [`hallucination-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/hallucination-agent.yaml) | **Hallucination fixtures** — `model: gpt-4o-halluc` ([guide](hallucination-testing.md)) |
 | [`chaos-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/chaos-agent.yaml) | **Failure injection** — latency, 5xx/429 errors, rate limits; `model: gpt-4o-flaky` ([guide](chaos.md)) |
 | [`flaky-then-healthy-agent.yaml`](https://github.com/mockagents/mockagents/blob/main/examples/flaky-then-healthy-agent.yaml) | **Retry/backoff fixture** — `fail_first` fails the first N calls (503), then recovers |

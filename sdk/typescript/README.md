@@ -7,12 +7,9 @@ real LLM tokens.
 
 ## Install
 
-```bash
-npm install -D @mockagents/sdk
-```
-
-The first version on npm is 0.6.0-rc.1. To use a build from a checkout
-instead, pack it and install the tarball in your project:
+Build the SDK from a checkout outside your project and install the resulting tarball.
+See the [installation guide](https://mockagents.github.io/mockagents/getting-started/installation/)
+for registry availability.
 
 ```bash
 git clone https://github.com/mockagents/mockagents.git

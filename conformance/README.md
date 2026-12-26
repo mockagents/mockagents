@@ -2,7 +2,7 @@
 
 This directory holds the assets that prove the MockAgents Streamable-HTTP MCP
 server speaks the protocol correctly, using the official
-[`@modelcontextprotocol/conformance`](https://www.npmjs.com/package/@modelcontextprotocol/conformance)
+[`@modelcontextprotocol/conformance`](https://github.com/modelcontextprotocol/conformance)
 suite. The [`mcp-conformance`](../.github/workflows/mcp-conformance.yml) workflow
 runs it in CI on every change to the MCP code or these files.
 

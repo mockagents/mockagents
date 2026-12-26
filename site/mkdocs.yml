@@ -139,6 +139,10 @@ nav:
   - Troubleshooting: guides/troubleshooting.md
   - Contributing: contributing.md
 
+validation:
+  links:
+    anchors: warn
+
 markdown_extensions:
   - tables
   - def_list

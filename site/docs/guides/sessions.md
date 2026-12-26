@@ -24,7 +24,7 @@ text will do:
 
     ```python
     client = OpenAI(
-        base_url="http://localhost:8080/v1",
+        base_url="http://127.0.0.1:8080/v1",
         api_key="mock",
         default_headers={"X-Session-Id": "test-42"},
     )
@@ -34,7 +34,7 @@ text will do:
 
     ```python
     client = genai.Client(api_key="mock", http_options={
-        "base_url": "http://localhost:8080",
+        "base_url": "http://127.0.0.1:8080",
         "headers": {"X-Session-Id": "test-42"},
     })
     ```
@@ -42,7 +42,7 @@ text will do:
 === "Ollama"
 
     ```python
-    client = Client(host="http://localhost:8080", headers={"X-Session-Id": "test-42"})
+    client = Client(host="http://127.0.0.1:8080", headers={"X-Session-Id": "test-42"})
     ```
 
 === "Bedrock"
@@ -83,7 +83,7 @@ from openai import OpenAI
 @pytest.fixture
 def client():
     return OpenAI(
-        base_url="http://localhost:8080/v1",
+        base_url="http://127.0.0.1:8080/v1",
         api_key="mock",
         default_headers={"X-Session-Id": f"test-{uuid.uuid4()}"},
     )

@@ -4,7 +4,7 @@ Start with two commands. They answer most questions:
 
 ```bash
 mockagents validate                          # is my YAML right?
-curl -s http://localhost:8080/api/v1/ready   # is the server up, with agents loaded?
+curl -s http://127.0.0.1:8080/api/v1/ready   # is the server up, with agents loaded?
 ```
 
 Then look at the server log. Each request prints a `scenario matched` line with the agent,
@@ -61,9 +61,17 @@ it stops.
 
 ## Connection
 
+**The website opens, but a local address refuses the connection.**
+The website hosts static guides. Start the [API](../getting-started/quickstart.md#3-start-the-mock-server)
+or the [workshop](../getting-started/workshop.md) on your own machine and keep
+that terminal open. Use the address printed by the process. On a second machine
+or phone, loopback points back to that device. When `localhost` resolves to
+IPv6 first, use `127.0.0.1` for the default IPv4 listener.
+
 **Works with `curl` on the host, not from a container.**
 Inside a container, `localhost` is the container. Use the service name in Compose, or
-`host.docker.internal` with Docker Desktop, and start the server with `--host 0.0.0.0`.
+`host.docker.internal` with Docker Desktop if the host listener is reachable.
+See [container networking](../getting-started/docker.md) before changing the bind address.
 
 **Calls still reach the real provider.**
 The environment variable was set after the client was created, or your framework builds its
@@ -98,6 +106,14 @@ The client decides. See [Streaming](streaming.md).
 
 **The Python or TypeScript SDK cannot find the binary.**
 The SDKs do not search `PATH`. Set `MOCKAGENTS_BINARY` to the full path.
+
+**The installer cannot find a matching release.**
+An SDK built from source can be ahead of the published CLI. Set
+`MOCKAGENTS_BINARY` to an [installed binary](../getting-started/installation.md#how-the-sdks-find-the-binary).
+
+**The CLI reports no test suites.**
+After `mockagents init`, run `mockagents test --agents-dir agents tests`
+from the project root. The last argument selects the separate suite directory.
 
 **Tests disturb each other.**
 See [Run tests in parallel](sessions.md#run-tests-in-parallel).

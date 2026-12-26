@@ -18,6 +18,7 @@ jobs:
         id: mockagents
         uses: mockagents/mockagents/deploy/actions/mockagents-test@main
         with:
+          version: v0.5.0
           agents-dir: ./agents
           suites: ./tests
 
@@ -32,7 +33,8 @@ jobs:
 
 | Name           | Default                | Purpose                                                                 |
 | -------------- | ---------------------- | ----------------------------------------------------------------------- |
-| `version`      | `latest`               | mockagents CLI version. Pin to a tag (e.g. `v0.1.0`) for reproducibility. |
+| `version`      | `latest`               | mockagents CLI version. Pin to a tag (e.g. `v0.5.0`) for reproducibility. |
+| `source-path` | *(empty)* | Local checkout to build instead of installing a release. Overrides `version`. |
 | `agents-dir`   | `./agents`             | Directory of `kind:Agent` YAML definitions.                             |
 | `suites`       | *(same as agents-dir)* | Path to a TestSuite file or a directory of TestSuites.                  |
 | `junit-output` | `mockagents-junit.xml` | Where the JUnit XML report is written.                                  |
@@ -56,5 +58,5 @@ jobs:
 Composite actions run on the runner without pulling a container, so
 cache layers are shared with other Go steps and startup is measured in
 seconds rather than minutes. The trade-off is that the runner needs a
-Go toolchain, which is free to provision via `actions/setup-go@v6` and
+Go toolchain, which is free to provision via `actions/setup-go@v7` and
 already required by most Go-oriented CI pipelines.

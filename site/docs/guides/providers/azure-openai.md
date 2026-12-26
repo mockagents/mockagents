@@ -24,7 +24,7 @@ spec:
 from openai import AzureOpenAI
 
 client = AzureOpenAI(
-    azure_endpoint="http://localhost:8080",
+    azure_endpoint="http://127.0.0.1:8080",
     api_key="mock",
     api_version="2024-10-21",
 )
@@ -52,7 +52,7 @@ the deployment.
 | `POST /openai/v1/embeddings` | |
 
 For the v1 surface, use the ordinary `OpenAI` client with
-`base_url="http://localhost:8080/openai/v1"`.
+`base_url="http://127.0.0.1:8080/openai/v1"`.
 
 `api-version` is accepted and ignored. Microsoft Entra ID tokens are not checked.
 

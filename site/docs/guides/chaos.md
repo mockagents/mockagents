@@ -157,7 +157,7 @@ request. `off` (or `none`) suppresses faults. An action name forces that one
 action and suppresses the others; it must be configured in `faults`:
 
 ```bash
-curl http://localhost:8081/mcp/rpc \
+curl http://127.0.0.1:8081/mcp/rpc \
   -H "Content-Type: application/json" -H "X-Mockagents-Chaos: error" \
   -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}'
 ```

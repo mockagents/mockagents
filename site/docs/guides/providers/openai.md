@@ -9,7 +9,7 @@ guide: [Realtime API](../realtime.md).
 === "Environment"
 
     ```bash
-    export OPENAI_BASE_URL=http://localhost:8080/v1
+    export OPENAI_BASE_URL=http://127.0.0.1:8080/v1
     export OPENAI_API_KEY=mock
     ```
 
@@ -17,14 +17,14 @@ guide: [Realtime API](../realtime.md).
 
     ```python
     from openai import OpenAI
-    client = OpenAI(base_url="http://localhost:8080/v1", api_key="mock")
+    client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="mock")
     ```
 
 === "TypeScript"
 
     ```typescript
     import OpenAI from "openai";
-    const client = new OpenAI({ baseURL: "http://localhost:8080/v1", apiKey: "mock" });
+    const client = new OpenAI({ baseURL: "http://127.0.0.1:8080/v1", apiKey: "mock" });
     ```
 
 Any API key works on a default server. On a
@@ -89,7 +89,7 @@ spec:
 ```python title="chat.py"
 from openai import OpenAI
 
-client = OpenAI(base_url="http://localhost:8080/v1", api_key="mock")
+client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="mock")
 
 
 def ask(text, **kwargs):
@@ -140,7 +140,7 @@ look at the picture, and the URL is not fetched:
 ```python title="vision.py"
 from openai import OpenAI
 
-client = OpenAI(base_url="http://localhost:8080/v1", api_key="mock")
+client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="mock")
 reply = client.chat.completions.create(
     model="gpt-4o",
     messages=[{"role": "user", "content": [
@@ -176,7 +176,7 @@ class Forecast(BaseModel):
     temp_c: int
 
 
-client = OpenAI(base_url="http://localhost:8080/v1", api_key="mock")
+client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="mock")
 
 
 def parse(text):
@@ -212,7 +212,7 @@ your validation.
 ```python title="responses.py"
 from openai import OpenAI
 
-client = OpenAI(base_url="http://localhost:8080/v1", api_key="mock")
+client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="mock")
 
 first = client.responses.create(model="gpt-4o", input="hi")
 assert first.output_text == "Hello from the mock shop."
@@ -248,7 +248,7 @@ vector, so equality and nearest-neighbour tests are repeatable:
 ```python title="embeddings.py"
 from openai import OpenAI
 
-client = OpenAI(base_url="http://localhost:8080/v1", api_key="mock")
+client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="mock")
 
 
 def embed(text, **kwargs):
@@ -274,7 +274,7 @@ example, trigger the violence category:
 ```python title="moderation.py"
 from openai import OpenAI
 
-client = OpenAI(base_url="http://localhost:8080/v1", api_key="mock")
+client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="mock")
 result = client.moderations.create(input="I will attack the castle").results[0]
 assert result.flagged and result.categories.violence
 assert not client.moderations.create(input="a nice day").results[0].flagged
@@ -290,7 +290,7 @@ import json
 
 from openai import OpenAI
 
-client = OpenAI(base_url="http://localhost:8080/v1", api_key="mock")
+client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="mock")
 line = {
     "custom_id": "job-1",
     "method": "POST",

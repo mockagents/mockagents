@@ -49,26 +49,31 @@ File rules the loader enforces:
 
 ## Top-Level Structure
 
-The `[...]` and `{...}` values are placeholders; the sections below fill them in.
+This agent always returns the same greeting. The optional settings illustrate
+where to configure tools, streaming and failure behavior.
 
 ```yaml
-apiVersion: mockagents/v1    # Required. Schema version.
-kind: Agent                   # Required. Resource type.
-metadata:                     # Required. Identifying information.
-  name: my-agent              # Required. Kebab-case, max 63 chars.
-  description: "..."          # Optional.
-  tags: [tag1, tag2]          # Optional.
-spec:                         # Required. Agent specification.
-  protocol: openai-chat-completions  # Required.
-  model: gpt-4o              # Optional. Default: "mock-agent".
-  systemPrompt: "..."        # Optional. Documentation only; see below.
-  tools: [...]               # Optional. Tool definitions.
-  behavior:                   # Required.
-    scenarios: [...]          # Required. At least one scenario.
-    streaming: {...}          # Optional. Streaming config.
-    chaos: {...}              # Optional. Fault injection.
-    strict_tools: {...}       # Optional. Request-side tool checks.
+apiVersion: mockagents/v1
+kind: Agent
+metadata:
+  name: my-agent
+  description: A greeting for integration tests
+  tags: [demo]
+spec:
+  protocol: openai-chat-completions
+  model: greeting-demo
+  systemPrompt: "Welcome the visitor."
+  tools: []
+  behavior:
+    scenarios:
+      - name: default
+        response: { content: "Welcome!" }
+    streaming: { enabled: true, chunk_size: 4 }
+    chaos: { enabled: false }
 ```
+
+See [strict tools](strict-tools.md) for validating tool calls under
+`spec.behavior.strict_tools`.
 
 `systemPrompt` never changes which scenario matches or what is returned. It
 records the prompt the agent stands for, and templates can read it as
@@ -241,7 +246,7 @@ All rules use **AND logic** — all specified conditions must be true.
     count.
 
     ```bash
-    curl http://localhost:8080/v1/chat/completions \
+    curl http://127.0.0.1:8080/v1/chat/completions \
       -H "Content-Type: application/json" -H "X-Session-Id: demo-1" \
       -d '{"model": "hello-model", "messages": [{"role": "user", "content": "hello"}]}'
     ```
