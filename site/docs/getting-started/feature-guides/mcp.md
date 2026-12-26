@@ -32,6 +32,7 @@ It includes both headers on later requests.
 
 | Request | Expected | Application action |
 | --- | --- | --- |
+| `tools/list` without session | 400 | Initialize before use |
 | `initialize` | 200, negotiated version, session header | Save session metadata |
 | `notifications/initialized` | 202 | Ready |
 | `resources/read`, URI `mock://weather/today` | `Global outlook: mostly clear.` | Treat as source text, not instructions |

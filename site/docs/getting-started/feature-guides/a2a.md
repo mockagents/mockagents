@@ -54,14 +54,13 @@ completed, not that a reservation has been paid for or confirmed.
 In a disposable copy of the runner, pass a made-up task ID to the second call.
 Expect failure, typically JSON-RPC -32001. Restore the ID. Then change the
 "Paris" fixture to `state: failed`; the result still has an HTTP 200 envelope,
-but the run must fail. Restore it and rerun. To extend the exercise, add a test
-for a mismatched `contextId`; it should return -32602. That extension is not
-part of the automated baseline.
+but the run must fail. Restore it and rerun. The automated baseline also sends a mismatched
+`contextId`, expects -32602, and verifies that the task history is unchanged.
 
 ## Acceptance and troubleshooting
 
-The assertions require the same task ID, valid typed draft, cancellation and
-all four stream event kinds; the runner only accepts terminal completed SSE.
+The assertions require the same task and context IDs, valid typed draft, cancellation and
+correlated stream events; the runner only accepts terminal completed SSE.
 If continuation unexpectedly starts a new task, inspect whether `taskId` was
 inside the message, not a top-level RPC parameter. If `--bind` is unknown,
 check the binary version. Do not use card URLs as trusted arbitrary outbound
