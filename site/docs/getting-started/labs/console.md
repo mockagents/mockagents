@@ -29,7 +29,7 @@ Keep that server running. Use Node.js 24+ in another terminal at the repository 
     MOCKAGENTS_API_URL=http://127.0.0.1:8180 npx --no-install next start --hostname 127.0.0.1 --port 3001
     ```
 
-Open <http://127.0.0.1:3001>. Find `parcel-desk` under **Agents**. Check that its model is `parcel`. Leave the page open.
+Once Next.js is ready, open `http://127.0.0.1:3001` in a browser on the same computer. Find `parcel-desk` under **Agents**. Check that its model is `parcel`. Leave the page open.
 
 ## Generate two recognizable requests
 

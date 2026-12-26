@@ -204,7 +204,9 @@ mockagents start --agents-dir ./examples
 cd gui && npm install && npm run dev
 ```
 
-The console is then on <http://localhost:3001>. For a production build, run
+Once the development server starts, open `http://localhost:3001` on the same
+computer. See the [web console guide](https://mockagents.github.io/mockagents/guides/web-console/)
+for screenshots and setup instructions. For a production build, run
 `npm run build` and then `npm start`, which uses the same port. It needs a current
 Node.js: 22.12 or later.
 

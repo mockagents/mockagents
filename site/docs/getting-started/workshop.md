@@ -23,9 +23,9 @@ go mod download
 python demo/workshop/workshop.py
 ```
 
-Open the printed workshop address, normally `http://127.0.0.1:7071`.
-The second printed address belongs to the MockAgents API. Keep the terminal open.
-If the workshop port is occupied, add `--port 7072`.
+Keep the terminal open. On the same computer, open the URL after `Workshop ready at`,
+usually `http://127.0.0.1:7071/`. The URL after `MockAgents API at` is for API requests.
+If the workshop port is occupied, add `--port 7072` to the launch command and use the new URL.
 
 ## Follow your first request
 

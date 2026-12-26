@@ -161,6 +161,8 @@ Fixes from the 2026-10-06 full-application quality review (see
 
 ### Fixed
 
+- Link to the [MockAgents website](https://mockagents.github.io/mockagents/) from the README.
+  Workshop and console guides now explain when to open a local address.
 - **TestSuite `tool_call_count` honours `tool`.** The field was accepted but
   ignored, so `{type: tool_call_count, tool: no_such_tool, count: 1}` passed
   whenever any one tool was called. With `tool` set, only the calls to that tool
