@@ -60,6 +60,7 @@ grep -q 'needs: \[preflight, prepare-artifacts, qualify-artifacts\]' "$release"
 grep -q 'uses: ./.github/workflows/prepare-artifacts.yml' "$dry"
 grep -q 'uses: ./.github/workflows/qualify-artifacts.yml' "$dry"
 grep -q 'needs: \[identity, prepare\]' "$dry"
+grep -q '^  push:' "$dry"
 grep -q 'python scripts/qualify-candidate.py' "$qualify"
 grep -q 'bash scripts/qualify-packages.sh' "$qualify"
 for file in "$prepare" "$qualify" "$dry"; do

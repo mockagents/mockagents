@@ -50,7 +50,8 @@ channels and Helm appVersion unchanged. The failed v0.6.0-rc.1 tag is immutable;
 do not move or reuse it.
 
 1. Merge remediation only after the PR checks pass; record the exact main SHA.
-2. From GitHub Actions, run **Read-only release qualification**
+2. The version/workflow changes trigger **Read-only release qualification**
+   on main. If there is no matching run, manually run it from GitHub Actions
    ([workflow](../.github/workflows/qualification.yml)) on that main commit.
    The workflow uses the checked-out SDK version, read-only token permissions,
    no publisher or deployment environment, and a disposable local-only tag
