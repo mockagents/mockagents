@@ -2,7 +2,9 @@
 
 **[How the workshop uses MockAgents](HOW_MOCKAGENTS_WORKS.md)** walks through a real tool call, maps all 12 exercises to platform behavior and shows how to inspect the server's own interaction logs. You can also expand **How does the workshop use MockAgents?** above the application cards.
 
-From a source checkout, continue with the [hands-on labs](../../site/docs/getting-started/labs/index.md) to try each feature on a separate server. The [first request](../../site/docs/getting-started/labs/setup.md) walks through setup, a matching rule and a fallback. The staged classroom copy contains only the workshop.
+[Read the workshop guide online](https://mockagents.github.io/mockagents/getting-started/workshop/) or [start the workshop locally](#start-here). The interactive exercises run on your computer.
+
+For more practice, the [hands-on labs](https://mockagents.github.io/mockagents/getting-started/labs/) use a separate server. The [first request](https://mockagents.github.io/mockagents/getting-started/labs/setup/) walks through setup, a matching rule and a fallback. Running these labs requires a source checkout. The staged classroom copy contains only the workshop.
 
 Start with a working application, predict a failure, run it and inspect what crossed the wire. The UI and the CLI use the same three clients. The browser shares one local MockAgents server across all 12 exercises. **Live server** shows the running agents, matched scenarios, pipeline routes, injected faults and token counts. CLI checks use a fresh process per exercise. No provider accounts, API keys, telemetry services, Docker, pip packages or npm installs are needed for the exercises.
 
@@ -23,7 +25,9 @@ go mod download
 python demo/workshop/workshop.py
 ```
 
-Open [the local workshop](http://127.0.0.1:7071) using the printed address. Choose **Invoice desk → An extra zero**. Predict whether the batch will fail, select **Run scenario**, then expand **Collect output and errors** and **Compare with the ledger**. The request succeeded, but INV-103 came back as 42000 cents against an expected 4200. A green check means the application caught the discrepancy.
+Keep the terminal open. On the same computer, open the URL after `Workshop ready at`, usually `http://127.0.0.1:7071/`. The URL after `MockAgents API at` is for API requests. If port 7071 is busy, add `--port 7072` to the launch command and use the new URL.
+
+Choose **Invoice desk → An extra zero**. Predict whether the batch will fail, select **Run scenario**, then expand **Collect output and errors** and **Compare with the ledger**. The request succeeded, but INV-103 came back as 42000 cents against an expected 4200. A green check means the application caught the discrepancy.
 
 - **Exercise** provides the question, expected evidence and a follow-up experiment.
 - **Fixture** shows one relevant YAML file as it was when the page loaded. Open the project guide to see the client and any companion fixtures.

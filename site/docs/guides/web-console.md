@@ -20,7 +20,7 @@ npm run build
 npm start
 ```
 
-Open <http://localhost:3001>.
+Once the console starts, open `http://localhost:3001` in a browser on the same computer.
 
 !!! warning "The console is open to your network"
     `npm start` listens on all addresses of the machine. A console for a server without login
