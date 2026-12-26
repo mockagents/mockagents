@@ -30,6 +30,7 @@ theme:
 
 nav:
   - Home: index.md
+  - FAQ: faq.md
   - Getting Started:
     - Choose Your Path: getting-started/choose-your-path.md
     - Developer Workshop: getting-started/workshop.md
