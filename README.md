@@ -7,7 +7,7 @@
 [![MCP Conformance](https://github.com/mockagents/mockagents/actions/workflows/mcp-conformance.yml/badge.svg)](https://github.com/mockagents/mockagents/actions/workflows/mcp-conformance.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-**[MockAgents website](https://mockagents.github.io/mockagents/)** · [Quickstart](https://mockagents.github.io/mockagents/getting-started/quickstart/) · [Workshop guide](https://mockagents.github.io/mockagents/getting-started/workshop/) · [Hands-on labs](https://mockagents.github.io/mockagents/getting-started/labs/)
+**[MockAgents website](https://mockagents.github.io/mockagents/)** · [Quickstart](https://mockagents.github.io/mockagents/getting-started/quickstart/) · [Workshop guide](https://mockagents.github.io/mockagents/getting-started/workshop/) · [Hands-on labs](https://mockagents.github.io/mockagents/getting-started/labs/) · [FAQ](https://mockagents.github.io/mockagents/faq/)
 
 MockAgents is a single pure-Go binary that stands in for the services your agent
 talks to — the OpenAI, Anthropic, Google Gemini, Amazon Bedrock, and Ollama HTTP
@@ -790,7 +790,7 @@ of it. **See the [Multi-Tenant & Control-Plane guide](docs/guides/multi-tenant.m
 [Bedrock](site/docs/guides/providers/bedrock.md) ·
 [Ollama](site/docs/guides/providers/ollama.md)
 
-**Look something up:** [Feature matrix](site/docs/reference/feature-matrix.md) ·
+**Look something up:** [FAQ](site/docs/faq.md) · [Feature matrix](site/docs/reference/feature-matrix.md) ·
 [Document kinds](site/docs/reference/document-kinds.md) ·
 [Troubleshooting](site/docs/guides/troubleshooting.md) ·
 [all user guides](site/docs/index.md)
