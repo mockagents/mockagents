@@ -6,13 +6,10 @@ info:
     MockAgents is a platform for mocking AI agent integrations. It exposes a
     Management API (agents, interaction logs, costs, audit, pipelines, config
     validation, and a multi-tenant control plane of tenants + RBAC API keys),
-    and Protocol Endpoints that mimic real LLM provider APIs (OpenAI Chat
-    Completions and Anthropic Messages).
-
-
-    The Model Context Protocol mock (`/mcp`, `/mcp/events`, `/mcp/response`) is
-    JSON-RPC 2.0 rather than REST and is documented in the project README,
-    not in this OpenAPI document.
+    provider-compatible generation, resource and vector operations, and
+    optional diagnostic routes. The standalone MCP and A2A HTTP listeners
+    use operation-specific servers. Their JSON-RPC envelopes, SSE events
+    and Realtime WebSocket upgrade have transport-specific notes.
 
 
     **Authentication.** When the server runs with `MOCKAGENTS_MULTI_TENANT=1`,
@@ -22,9 +19,8 @@ info:
     the management API is open. Provider adapter routes allow anonymous access
     for SDK compatibility. A valid MockAgents key or supported session credential
     attaches a principal and scopes the request; an absent or invalid provider
-    credential can proceed anonymously. Operation coverage and explicit exclusions are checked against source mounts.
-    See docs/api-exclusions.json and docs/api-contracts.md for scope; generated
-    supplemental schemas live in docs/api-models.json.
+    credential can proceed anonymously. Each HTTP mount is checked against this document.
+    See docs/api-contracts.md for scope and supplemental schemas.
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0
@@ -58,6 +54,10 @@ tags:
     description: OpenAI-compatible protocol endpoint
   - name: Anthropic
     description: Anthropic-compatible protocol endpoint
+
+  - name: Qdrant
+  - name: Pinecone
+  - name: Chroma
 
 paths:
   # ---------------------------------------------------------------------------
@@ -952,6 +952,46 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/logs/stream:
+    get:
+      operationId: streamInteractionLogs
+      tags: [Logs]
+      summary: Subscribe to new interaction logs
+      description: >-
+        Live, tenant-scoped SSE feed when a log store is configured.
+        In multi-tenant mode any authenticated role can subscribe to its tenant. Each log
+        event carries one annotated interaction. A dropped event reports the
+        cumulative and newly dropped counts for this subscription. Heartbeat
+        comments default to every 15 seconds. Disconnect to unsubscribe.
+      responses:
+        "200":
+          description: A continuous stream of log events, drop notices and keepalive comments.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              x-sse-events:
+                log:
+                  $ref: "#/components/schemas/InteractionLog"
+                dropped:
+                  type: object
+                  required: [count, new]
+                  properties:
+                    count: {type: integer, minimum: 1}
+                    new: {type: integer, minimum: 1}
+              example: |
+                event: dropped
+                data: {"count":3,"new":1}
+
+                :heartbeat
+
+        "401":
+          description: Missing or invalid management credential in multi-tenant mode.
+        "500":
+          description: The response writer cannot flush events.
+        "503":
+          description: The live feed is disabled.
 
   /api/v1/logs/stream/metrics:
     get:
@@ -2046,6 +2086,2136 @@ paths:
         "503":
           "description": "Execution is not configured."
 
+  # Provider resources
+  /v1/conversations:
+    post:
+      operationId: createConversation
+      tags: [OpenAI]
+      summary: Create a conversation
+      description: >-
+        An empty body is valid. The caller owns the conversation in its tenant or anonymous namespace. The process keeps at most 256 conversations per tenant and 4096 items per conversation, evicting the oldest first.
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "./api-resources.json#/$defs/CreateConversation" }
+            examples:
+              sample:
+                value: {"metadata":{"topic":"weather"},"items":[{"role":"user","content":"Hello"}]}
+      responses:
+        "200":
+          description: Create a conversation.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/Conversation" }
+        "400":
+          description: Malformed body or invalid parameter.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "413":
+          description: Body too large. JSON decoding is capped at 10 MiB and listener limits also apply.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "507":
+          description: Retention, processing, or in-flight budget exhausted.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+  /v1/conversations/{id}:
+    get:
+      operationId: getConversation
+      tags: [OpenAI]
+      summary: Retrieve conversation metadata
+      description: >-
+        Items are served separately. The tenant is resolved from the request context.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        "200":
+          description: Retrieve conversation metadata.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/Conversation" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "507":
+          description: Retention, processing, or in-flight budget exhausted.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+    post:
+      operationId: updateConversation
+      tags: [OpenAI]
+      summary: Replace conversation metadata
+      description: >-
+        An omitted body, omitted metadata or null metadata leaves the current metadata unchanged. Pass an empty object as metadata to clear it.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "./api-resources.json#/$defs/UpdateConversation" }
+            examples:
+              sample:
+                value: {"metadata":{"topic":"travel"}}
+      responses:
+        "200":
+          description: Replace conversation metadata.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/Conversation" }
+        "400":
+          description: Malformed body or invalid parameter.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "413":
+          description: Body too large. JSON decoding is capped at 10 MiB and listener limits also apply.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "507":
+          description: Retention, processing, or in-flight budget exhausted.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+    delete:
+      operationId: deleteConversation
+      tags: [OpenAI]
+      summary: Delete a conversation
+      description: >-
+        Removes the conversation and all its items from this namespace.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        "200":
+          description: Delete a conversation.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/ConversationDeleted" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+  /v1/conversations/{id}/items:
+    get:
+      operationId: listConversationItems
+      tags: [OpenAI]
+      summary: List conversation items
+      description: >-
+        Default order is newest first. The cursor applies after sorting and before limiting the result.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+        - {in: query, name: order, schema: {type: string, enum: [asc, desc], default: desc}}
+        - {in: query, name: after, description: Unknown cursors leave the list unchanged., schema: {type: string}}
+        - {in: query, name: limit, description: Invalid or nonpositive values use 20. Values above 100 are clamped., schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        "200":
+          description: List conversation items.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/ConversationItems" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "507":
+          description: Retention, processing, or in-flight budget exhausted.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+    post:
+      operationId: appendConversationItems
+      tags: [OpenAI]
+      summary: Append items to a conversation
+      description: >-
+        Returns all added items in request order. The mock retains only the latest 4096 items. The Responses API may also append items, independently of standalone response retention.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./api-resources.json#/$defs/AppendItems" }
+            examples:
+              sample:
+                value: {"items":[{"type":"message","role":"user","content":"Where is my order?"}]}
+      responses:
+        "200":
+          description: Append items to a conversation.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/ConversationItems" }
+        "400":
+          description: Malformed body or invalid parameter.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "413":
+          description: Body too large. JSON decoding is capped at 10 MiB and listener limits also apply.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "507":
+          description: Retention, processing, or in-flight budget exhausted.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+  /v1/conversations/{id}/items/{item_id}:
+    get:
+      operationId: getConversationItem
+      tags: [OpenAI]
+      summary: Retrieve one conversation item
+      description: >-
+        The item must belong to this conversation and caller namespace.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+        - {in: path, name: item_id, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        "200":
+          description: Retrieve one conversation item.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/ConversationItem" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "507":
+          description: Retention, processing, or in-flight budget exhausted.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+    delete:
+      operationId: deleteConversationItem
+      tags: [OpenAI]
+      summary: Remove one conversation item
+      description: >-
+        Returns the parent conversation after removing the item.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+        - {in: path, name: item_id, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        "200":
+          description: Remove one conversation item.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/Conversation" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+  /v1/files:
+    post:
+      operationId: uploadFile
+      tags: [OpenAI]
+      summary: Upload a file
+      description: >-
+        Upload a file part and a nonempty purpose. The adapter accepts files up to 50 MiB and multipart bodies up to 51 MiB, subject to listener and retention limits. Files are process-local with FIFO eviction above 256 files per tenant.
+      security: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "./api-resources.json#/$defs/FileUpload" }
+            x-batch-input-record: { $ref: "./api-resources.json#/$defs/BatchInputLine" }
+      responses:
+        "200":
+          description: Upload a file.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/File" }
+        "400":
+          description: Malformed body or invalid parameter.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "413":
+          description: File or multipart request exceeds a size limit.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "507":
+          description: Retention, processing, or in-flight budget exhausted.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+    get:
+      operationId: listFiles
+      tags: [OpenAI]
+      summary: List file metadata
+      description: >-
+        Lists uploaded files and generated batch files in the current namespace.
+      security: []
+      parameters:
+        - {in: query, name: purpose, description: Exact match when supplied., schema: {type: string}}
+      responses:
+        "200":
+          description: List file metadata.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/Files" }
+  /v1/files/{id}:
+    get:
+      operationId: getFile
+      tags: [OpenAI]
+      summary: Retrieve file metadata
+      description: >-
+        Returns metadata for an uploaded or generated file visible to the caller.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        "200":
+          description: Retrieve file metadata.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/File" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+    delete:
+      operationId: deleteFile
+      tags: [OpenAI]
+      summary: Delete a file
+      description: >-
+        Removes the file and releases its retained storage.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        "200":
+          description: Delete a file.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/FileDeleted" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+  /v1/files/{id}/content:
+    get:
+      operationId: downloadFile
+      tags: [OpenAI]
+      summary: Download the raw file bytes
+      description: >-
+        Batch output and error files contain JSONL. Each line of a generated output file follows BatchOutputLine, including upstream HTTP errors. Each pre-dispatch validation failure follows BatchErrorLine in the separate error file. Uploaded files can contain arbitrary bytes.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        "200":
+          description: Download the raw file bytes.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+              x-batch-records:
+                output_file_id: { $ref: "./api-resources.json#/$defs/BatchOutputLine" }
+                error_file_id: { $ref: "./api-resources.json#/$defs/BatchErrorLine" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+  /v1/batches:
+    post:
+      operationId: createBatch
+      tags: [OpenAI]
+      summary: Process an uploaded JSONL file
+      description: >-
+        Submit 1 to 50000 nonblank lines matching BatchInputLine. IDs must be unique within the batch. Processing runs during create with streaming disabled and a combined 16 MiB result limit. The optional delay changes visibility of results. Expiration is reported as 24 hours after creation. Up to 256 batches are kept per tenant.
+      security: []
+      parameters:
+        - {in: header, name: X-Mockagents-Batch-Delay-Ms, description: Simulated completion delay in milliseconds. Larger values clamp to 600000., schema: {type: integer, minimum: 0, default: 0}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./api-resources.json#/$defs/CreateBatch" }
+            examples:
+              sample:
+                value: {"input_file_id":"file-example","endpoint":"/v1/responses"}
+      responses:
+        "200":
+          description: Process an uploaded JSONL file.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/Batch" }
+        "400":
+          description: Malformed body or invalid parameter.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "408":
+          description: Dispatch was canceled or timed out.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "413":
+          description: Body too large. JSON decoding is capped at 10 MiB and listener limits also apply.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "507":
+          description: Retention, processing, or in-flight budget exhausted.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+    get:
+      operationId: listBatches
+      tags: [OpenAI]
+      summary: List OpenAI batches
+      description: >-
+        Returns all currently retained batches in the caller namespace. There is no pagination.
+      security: []
+      responses:
+        "200":
+          description: List OpenAI batches.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/Batches" }
+        "507":
+          description: Retention, processing, or in-flight budget exhausted.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+  /v1/batches/{id}:
+    get:
+      operationId: getBatch
+      tags: [OpenAI]
+      summary: Poll an OpenAI batch
+      description: >-
+        On completion, output_file_id and error_file_id are each present only when the corresponding file has records. Retrieve them through the Files content route.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        "200":
+          description: Poll an OpenAI batch.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/Batch" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "507":
+          description: Retention, processing, or in-flight budget exhausted.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+  /v1/batches/{id}/cancel:
+    post:
+      operationId: cancelBatch
+      tags: [OpenAI]
+      summary: Cancel a pending OpenAI batch
+      description: >-
+        Only in-progress batches can be canceled. The response reports counts but omits the file IDs. Completed and previously canceled batches return 409.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        "200":
+          description: Cancel a pending OpenAI batch.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/Batch" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+        "409":
+          description: Batch already completed or canceled.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/OpenAIError" }
+  /v1/messages/batches:
+    post:
+      operationId: createMessageBatch
+      tags: [Anthropic]
+      summary: Process inline Anthropic requests
+      description: >-
+        Missing params or empty, duplicate or oversized custom IDs reject the whole batch. Individual provider errors are returned in the results. Processing runs during create with streaming disabled and a 16 MiB result limit. The delay header simulates an in-progress state. Up to 256 batches are kept per tenant.
+      security: []
+      parameters:
+        - {in: header, name: X-Mockagents-Batch-Delay-Ms, description: Simulated completion delay in milliseconds. Larger values clamp to 600000., schema: {type: integer, minimum: 0, default: 0}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./api-resources.json#/$defs/CreateMessageBatch" }
+            examples:
+              sample:
+                value: {"requests":[{"custom_id":"one","params":{"model":"gpt-4o","messages":[{"role":"user","content":"Hello"}],"max_tokens":16}}]}
+      responses:
+        "200":
+          description: Process inline Anthropic requests.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/MessageBatch" }
+        "400":
+          description: Malformed body or invalid parameter.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+        "408":
+          description: Dispatch was canceled or timed out.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+        "413":
+          description: Body too large. JSON decoding is capped at 10 MiB and listener limits also apply.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+        "500":
+          description: Message batch processing failed.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+        "507":
+          description: Retention, processing, or in-flight budget exhausted.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+    get:
+      operationId: listMessageBatches
+      tags: [Anthropic]
+      summary: List Anthropic batches
+      description: >-
+        Returns all retained batches in this namespace, newest first. Cursor IDs are null for an empty list.
+      security: []
+      responses:
+        "200":
+          description: List Anthropic batches.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/MessageBatchList" }
+  /v1/messages/batches/{id}:
+    get:
+      operationId: getMessageBatch
+      tags: [Anthropic]
+      summary: Poll an Anthropic batch
+      description: >-
+        The results URL appears when processing has ended. Timestamps are UTC RFC 3339 strings.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        "200":
+          description: Poll an Anthropic batch.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/MessageBatch" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+    delete:
+      operationId: deleteMessageBatch
+      tags: [Anthropic]
+      summary: Remove an ended Anthropic batch
+      description: >-
+        A canceling batch cannot be deleted until its delay window closes.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        "200":
+          description: Remove an ended Anthropic batch.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/MessageBatchDeleted" }
+        "400":
+          description: Processing has yet to end.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+  /v1/messages/batches/{id}/cancel:
+    post:
+      operationId: cancelMessageBatch
+      tags: [Anthropic]
+      summary: Cancel an Anthropic batch
+      description: >-
+        Idempotent even for finished batches. Canceling changes to ended after the delay window closes. The results file then reports canceled requests.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        "200":
+          description: Cancel an Anthropic batch.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/MessageBatch" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+  /v1/messages/batches/{id}/results:
+    get:
+      operationId: getMessageBatchResults
+      tags: [Anthropic]
+      summary: Download results in JSONL format
+      description: >-
+        Each line is a MessageBatchLine in original request order with a custom_id and a succeeded, errored or canceled result.
+      security: []
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        "200":
+          description: Download results in JSONL format.
+          content:
+            application/x-jsonl:
+              schema: { type: string }
+              x-record-schema: { $ref: "./api-resources.json#/$defs/MessageBatchLine" }
+        "400":
+          description: Results become available when processing ends.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+        "404":
+          description: No matching resource in this tenant scope.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+        "507":
+          description: Retention, processing, or in-flight budget exhausted.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+  /v1/messages/count_tokens:
+    post:
+      operationId: countMessageTokens
+      tags: [Anthropic]
+      summary: Estimate Anthropic input tokens
+      description: >-
+        Accepts a nonempty X-Api-Key or a Bearer authorization header. Estimates tokens from converted system and message content without generating a response. The mock excludes this helper from LLM quota accounting.
+      security: [{ApiKeyAuth: []}, {BearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./api-resources.json#/$defs/CountTokensRequest" }
+            examples:
+              sample:
+                value: {"model":"gpt-4o","messages":[{"role":"user","content":"Hello"}]}
+      responses:
+        "200":
+          description: Estimate Anthropic input tokens.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/CountTokensResult" }
+        "400":
+          description: Malformed body or invalid parameter.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+        "401":
+          description: Missing provider key or bearer header.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+        "413":
+          description: Body too large. JSON decoding is capped at 10 MiB and listener limits also apply.
+          content:
+            application/json:
+              schema: { $ref: "./api-resources.json#/$defs/AnthropicError" }
+
+  # Vector databases
+  /collections/{collection}:
+    put:
+      operationId: "qdrantCreateCollection"
+      summary: "Create a dense vector collection"
+      description: "Names are scoped by the authenticated principal or shared anonymous context. Select a single distance metric and a dimension from 1 to 65,536. This collection also serves as a Pinecone base index."
+      tags: ["Qdrant"]
+      security: []
+      parameters:
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"docs"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-vectors.json#/$defs/QdrantCreate"}
+            examples:
+              fixture:
+                value: {"vectors":{"size":2,"distance":"Cosine"}}
+      responses:
+        "200":
+          description: "Collection change acknowledged."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantCollectionChange"}
+        "400":
+          description: "Invalid request or collection constraint. JSON decoding errors use the shared Qdrant envelope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "409":
+          description: "Collection already exists."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "413":
+          description: "Request exceeds the 10 MiB adapter cap or a lower server limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+    get:
+      operationId: "qdrantGetCollection"
+      summary: "Read collection configuration"
+      description: "Returns the stored dimension, canonical distance name and current point count."
+      tags: ["Qdrant"]
+      security: []
+      parameters:
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"docs"}
+      responses:
+        "200":
+          description: "Read collection configuration."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantCollection"}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+    delete:
+      operationId: "qdrantDeleteCollection"
+      summary: "Remove the named collection"
+      description: "Removes the scoped collection and its points."
+      tags: ["Qdrant"]
+      security: []
+      parameters:
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"docs"}
+      responses:
+        "200":
+          description: "Collection change acknowledged."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantCollectionChange"}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+
+  /collections/{collection}/points:
+    put:
+      operationId: "qdrantUpsertPoints"
+      summary: "Insert or replace points"
+      description: "Validates all points before writing. Up to 100,000 distinct IDs fit in a collection, subject to retention budgets. Duplicate IDs use the last point. The affected count is the input length. An omitted or empty points array writes nothing."
+      tags: ["Qdrant"]
+      security: []
+      parameters:
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"docs"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-vectors.json#/$defs/QdrantUpsert"}
+            examples:
+              fixture:
+                value: {"points":[{"id":1,"vector":[1,0],"payload":{"team":"blue"}},{"id":"q2","vector":[0,1]}]}
+      responses:
+        "200":
+          description: "Completed operation and affected count."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantWrite"}
+        "400":
+          description: "Invalid request or collection constraint. JSON decoding errors use the shared Qdrant envelope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "413":
+          description: "Request exceeds the 10 MiB adapter cap or a lower server limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+    post:
+      operationId: "qdrantFetchPoints"
+      summary: "Fetch points by ID"
+      description: "Supply IDs under points. Returns vectors and available payloads in request order. Missing IDs are skipped."
+      tags: ["Qdrant"]
+      security: []
+      parameters:
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"docs"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-vectors.json#/$defs/QdrantSelection"}
+            examples:
+              fixture:
+                value: {"points":[1,"q2"]}
+      responses:
+        "200":
+          description: "Fetch points by ID."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantFetched"}
+        "400":
+          description: "Invalid request or collection constraint. JSON decoding errors use the shared Qdrant envelope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "413":
+          description: "Request exceeds the 10 MiB adapter cap or a lower server limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+
+  /collections/{collection}/points/search:
+    post:
+      operationId: "qdrantSearchPoints"
+      summary: "Rank matching points"
+      description: "Limit is 1 to 1,000. All must conditions require equality. Euclid reports distance with a nonnegative upper threshold. Other metrics report similarity with a minimum threshold. Payloads are included by default."
+      tags: ["Qdrant"]
+      security: []
+      parameters:
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"docs"}
+        - {"name":"X-Mockagents-Chaos","in":"header","description":"Optional per-request override for configured partial results.","schema":{"type":"string"}}
+        - {"name":"X-Request-Id","in":"header","description":"Used for deterministic fault selection.","schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-vectors.json#/$defs/QdrantSearch"}
+            examples:
+              fixture:
+                value: {"vector":[1,0],"limit":3,"filter":{"must":[{"key":"team","match":{"value":"blue"}}]}}
+      responses:
+        "200":
+          description: "Rank matching points."
+          headers:
+            X-Mockagents-Vector-Partial: {"description":"Set when a configured fault truncates matches.","schema":{"const":"true"}}
+            X-Mockagents-Chaos-Action: {"schema":{"type":"string"}}
+            X-Mockagents-Chaos-Source: {"schema":{"type":"string"}}
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantMatches"}
+        "400":
+          description: "Invalid request or collection constraint. JSON decoding errors use the shared Qdrant envelope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "413":
+          description: "Request exceeds the 10 MiB adapter cap or a lower server limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+
+  /collections/{collection}/points/delete:
+    post:
+      operationId: "qdrantDeletePoints"
+      summary: "Remove selected points"
+      description: "Only IDs under points are selected. The affected count records existing points removed."
+      tags: ["Qdrant"]
+      security: []
+      parameters:
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"docs"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-vectors.json#/$defs/QdrantSelection"}
+            examples:
+              fixture:
+                value: {"points":[1]}
+      responses:
+        "200":
+          description: "Completed operation and affected count."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantWrite"}
+        "400":
+          description: "Invalid request or collection constraint. JSON decoding errors use the shared Qdrant envelope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "413":
+          description: "Request exceeds the 10 MiB adapter cap or a lower server limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+
+  /pinecone/{index}/vectors/upsert:
+    post:
+      operationId: "pineconeUpsertVectors"
+      summary: "Insert or replace dense vectors"
+      description: "The base index must exist to create a namespace, which inherits its dimension and metric. An omitted namespace uses the base collection. Each collection permits up to 100,000 distinct IDs subject to retention budgets."
+      tags: ["Pinecone"]
+      security: []
+      parameters:
+        - {"name":"index","in":"path","required":true,"description":"Index name in the authenticated or anonymous scope.","schema":{"type":"string","minLength":1},"example":"docs"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-vectors.json#/$defs/PineconeUpsert"}
+            examples:
+              fixture:
+                value: {"namespace":"blue","vectors":[{"id":"p1","values":[0,1],"metadata":{"topic":"docs"}}]}
+      responses:
+        "200":
+          description: "Insert or replace dense vectors."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/PineconeUpserted"}
+        "400":
+          description: "Invalid request or collection constraint. JSON decoding errors use the shared Qdrant envelope."
+          content:
+            application/json:
+              schema: {"oneOf":[{"$ref":"./api-vectors.json#/$defs/PineconeError"},{"$ref":"./api-vectors.json#/$defs/QdrantError"}]}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/PineconeError"}
+        "413":
+          description: "Request exceeds the 10 MiB adapter cap or a lower server limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/PineconeError"}
+
+  /pinecone/{index}/query:
+    post:
+      operationId: "pineconeQueryVectors"
+      summary: "Query a vector namespace"
+      description: "A named namespace is a separate collection that survives deletion of the base index. Use a topK from 1 to 1,000. The equality filter applies to metadata. Values and metadata are omitted unless explicitly requested."
+      tags: ["Pinecone"]
+      security: []
+      parameters:
+        - {"name":"index","in":"path","required":true,"description":"Index name in the authenticated or anonymous scope.","schema":{"type":"string","minLength":1},"example":"docs"}
+        - {"name":"X-Mockagents-Chaos","in":"header","description":"Optional per-request override for configured partial results.","schema":{"type":"string"}}
+        - {"name":"X-Request-Id","in":"header","description":"Used for deterministic fault selection.","schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-vectors.json#/$defs/PineconeQuery"}
+            examples:
+              fixture:
+                value: {"namespace":"blue","vector":[0,1],"topK":2,"filter":{"topic":{"$eq":"docs"}},"includeValues":true,"includeMetadata":true}
+      responses:
+        "200":
+          description: "Query a vector namespace."
+          headers:
+            X-Mockagents-Vector-Partial: {"description":"Set when a configured fault truncates matches.","schema":{"const":"true"}}
+            X-Mockagents-Chaos-Action: {"schema":{"type":"string"}}
+            X-Mockagents-Chaos-Source: {"schema":{"type":"string"}}
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/PineconeMatches"}
+        "400":
+          description: "Invalid request or collection constraint. JSON decoding errors use the shared Qdrant envelope."
+          content:
+            application/json:
+              schema: {"oneOf":[{"$ref":"./api-vectors.json#/$defs/PineconeError"},{"$ref":"./api-vectors.json#/$defs/QdrantError"}]}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/PineconeError"}
+        "413":
+          description: "Request exceeds the 10 MiB adapter cap or a lower server limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/PineconeError"}
+
+  /pinecone/{index}/vectors/fetch:
+    get:
+      operationId: "pineconeFetchVectors"
+      summary: "Read vectors by string ID"
+      description: "Returns a dictionary keyed by each matching ID. Omit namespace for the base collection."
+      tags: ["Pinecone"]
+      security: []
+      parameters:
+        - {"name":"index","in":"path","required":true,"description":"Index name in the authenticated or anonymous scope.","schema":{"type":"string","minLength":1},"example":"docs"}
+        - {"name":"ids","in":"query","description":"Repeat ids for each string ID. An absent list returns no vectors.","style":"form","explode":true,"schema":{"type":"array","items":{"type":"string"}},"example":["p1"]}
+        - {"name":"namespace","in":"query","schema":{"type":"string"},"example":"blue"}
+      responses:
+        "200":
+          description: "Read vectors by string ID."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/PineconeFetched"}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/PineconeError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/PineconeError"}
+
+  /pinecone/{index}/describe_index_stats:
+    post:
+      operationId: "pineconeDescribeIndexStats"
+      summary: "Read index and namespace counts"
+      description: "Uses the path index. The handler ignores the request body and reports the base namespace under the empty string."
+      tags: ["Pinecone"]
+      security: []
+      parameters:
+        - {"name":"index","in":"path","required":true,"description":"Index name in the authenticated or anonymous scope.","schema":{"type":"string","minLength":1},"example":"docs"}
+      responses:
+        "200":
+          description: "Read index and namespace counts."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/PineconeStats"}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/PineconeError"}
+
+  /pinecone/{index}/vectors/delete:
+    post:
+      operationId: "pineconeDeleteVectors"
+      summary: "Remove selected vectors or clear a namespace"
+      description: "deleteAll takes precedence over ids and clears only the selected namespace. Without deleteAll, omitted or empty ids remove nothing."
+      tags: ["Pinecone"]
+      security: []
+      parameters:
+        - {"name":"index","in":"path","required":true,"description":"Index name in the authenticated or anonymous scope.","schema":{"type":"string","minLength":1},"example":"docs"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-vectors.json#/$defs/PineconeDelete"}
+            examples:
+              fixture:
+                value: {"ids":["p1"],"namespace":"blue"}
+      responses:
+        "200":
+          description: "Acknowledged with an empty object."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/EmptyObject"}
+        "400":
+          description: "Invalid request or collection constraint. JSON decoding errors use the shared Qdrant envelope."
+          content:
+            application/json:
+              schema: {"oneOf":[{"$ref":"./api-vectors.json#/$defs/PineconeError"},{"$ref":"./api-vectors.json#/$defs/QdrantError"}]}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/PineconeError"}
+        "413":
+          description: "Request exceeds the 10 MiB adapter cap or a lower server limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/PineconeError"}
+
+  /api/v2/heartbeat:
+    get:
+      operationId: "chromaHeartbeat"
+      summary: "Check the Chroma mock"
+      description: "Returns a fixed zero nanosecond heartbeat."
+      tags: ["Chroma"]
+      security: []
+      responses:
+        "200":
+          description: "Check the Chroma mock."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaHeartbeat"}
+
+  /api/v2/tenants/{tenant}/databases/{database}/collections:
+    get:
+      operationId: "chromaListCollections"
+      summary: "List Chroma collections"
+      description: "Lists collections in the Chroma partition. The default_tenant and default_database pair uses the base vector collection names."
+      tags: ["Chroma"]
+      security: []
+      parameters:
+        - {"name":"tenant","in":"path","required":true,"description":"Chroma partition inside the MockAgents context. Credentials determine the authenticated scope independently.","schema":{"type":"string","minLength":1},"example":"default_tenant"}
+        - {"name":"database","in":"path","required":true,"description":"Chroma database inside the selected partition.","schema":{"type":"string","minLength":1},"example":"default_database"}
+      responses:
+        "200":
+          description: "List Chroma collections."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaCollections"}
+    post:
+      operationId: "chromaCreateCollection"
+      summary: "Create a Chroma collection"
+      description: "Reads configuration.hnsw.space, falling back to metadata['hnsw:space']. Spaces are l2 (default), cosine or ip, case-insensitively. Dimension starts at zero and the first write establishes it. A duplicate name returns 400 unless get_or_create is true."
+      tags: ["Chroma"]
+      security: []
+      parameters:
+        - {"name":"tenant","in":"path","required":true,"description":"Chroma partition inside the MockAgents context. Credentials determine the authenticated scope independently.","schema":{"type":"string","minLength":1},"example":"default_tenant"}
+        - {"name":"database","in":"path","required":true,"description":"Chroma database inside the selected partition.","schema":{"type":"string","minLength":1},"example":"default_database"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-vectors.json#/$defs/ChromaCreate"}
+            examples:
+              fixture:
+                value: {"name":"articles","configuration":{"hnsw":{"space":"cosine"}}}
+      responses:
+        "200":
+          description: "Create a Chroma collection."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaCollection"}
+        "400":
+          description: "Invalid request or collection constraint. JSON decoding errors use the shared Qdrant envelope."
+          content:
+            application/json:
+              schema: {"oneOf":[{"$ref":"./api-vectors.json#/$defs/ChromaError"},{"$ref":"./api-vectors.json#/$defs/QdrantError"}]}
+        "413":
+          description: "Request exceeds the 10 MiB adapter cap or a lower server limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaError"}
+
+  /api/v2/tenants/{tenant}/databases/{database}/collections_count:
+    get:
+      operationId: "chromaCountCollections"
+      summary: "Count Chroma collections"
+      description: "Counts the collection names in the selected partition."
+      tags: ["Chroma"]
+      security: []
+      parameters:
+        - {"name":"tenant","in":"path","required":true,"description":"Chroma partition inside the MockAgents context. Credentials determine the authenticated scope independently.","schema":{"type":"string","minLength":1},"example":"default_tenant"}
+        - {"name":"database","in":"path","required":true,"description":"Chroma database inside the selected partition.","schema":{"type":"string","minLength":1},"example":"default_database"}
+      responses:
+        "200":
+          description: "Count as an integer."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaCount"}
+
+  /api/v2/tenants/{tenant}/databases/{database}/collections/{collection}:
+    get:
+      operationId: "chromaGetCollection"
+      summary: "Read a Chroma collection"
+      description: "The collection name is also its ID. Metadata is returned as an empty object and configuration_json.hnsw.space reports the stored metric."
+      tags: ["Chroma"]
+      security: []
+      parameters:
+        - {"name":"tenant","in":"path","required":true,"description":"Chroma partition inside the MockAgents context. Credentials determine the authenticated scope independently.","schema":{"type":"string","minLength":1},"example":"default_tenant"}
+        - {"name":"database","in":"path","required":true,"description":"Chroma database inside the selected partition.","schema":{"type":"string","minLength":1},"example":"default_database"}
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"articles"}
+      responses:
+        "200":
+          description: "Read a Chroma collection."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaCollection"}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaError"}
+    delete:
+      operationId: "chromaDeleteCollection"
+      summary: "Remove a Chroma collection"
+      description: "Removes the selected collection and its records."
+      tags: ["Chroma"]
+      security: []
+      parameters:
+        - {"name":"tenant","in":"path","required":true,"description":"Chroma partition inside the MockAgents context. Credentials determine the authenticated scope independently.","schema":{"type":"string","minLength":1},"example":"default_tenant"}
+        - {"name":"database","in":"path","required":true,"description":"Chroma database inside the selected partition.","schema":{"type":"string","minLength":1},"example":"default_database"}
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"articles"}
+      responses:
+        "200":
+          description: "Acknowledged with an empty object."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/EmptyObject"}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaError"}
+
+  /api/v2/tenants/{tenant}/databases/{database}/collections/{collection}/add:
+    post:
+      operationId: "chromaAddRecords"
+      summary: "Add new Chroma records"
+      description: "Supply equal nonzero counts of IDs and embeddings. Existing IDs return 400. Optional metadata, documents and URIs align by index. Collection capacity is 100,000 distinct IDs subject to retention budgets."
+      tags: ["Chroma"]
+      security: []
+      parameters:
+        - {"name":"tenant","in":"path","required":true,"description":"Chroma partition inside the MockAgents context. Credentials determine the authenticated scope independently.","schema":{"type":"string","minLength":1},"example":"default_tenant"}
+        - {"name":"database","in":"path","required":true,"description":"Chroma database inside the selected partition.","schema":{"type":"string","minLength":1},"example":"default_database"}
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"articles"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-vectors.json#/$defs/ChromaWrite"}
+            examples:
+              fixture:
+                value: {"ids":["a1"],"embeddings":[[1,0]],"documents":["one"]}
+      responses:
+        "201":
+          description: "Acknowledged with an empty object."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/EmptyObject"}
+        "400":
+          description: "Invalid request or collection constraint. JSON decoding errors use the shared Qdrant envelope."
+          content:
+            application/json:
+              schema: {"oneOf":[{"$ref":"./api-vectors.json#/$defs/ChromaError"},{"$ref":"./api-vectors.json#/$defs/QdrantError"}]}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaError"}
+        "413":
+          description: "Request exceeds the 10 MiB adapter cap or a lower server limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaError"}
+
+  /api/v2/tenants/{tenant}/databases/{database}/collections/{collection}/upsert:
+    post:
+      operationId: "chromaUpsertRecords"
+      summary: "Insert or replace Chroma records"
+      description: "Supply equal nonzero counts of IDs and embeddings. Each write replaces the associated record including its metadata, document and URI. A collection supports at most 100,000 distinct IDs."
+      tags: ["Chroma"]
+      security: []
+      parameters:
+        - {"name":"tenant","in":"path","required":true,"description":"Chroma partition inside the MockAgents context. Credentials determine the authenticated scope independently.","schema":{"type":"string","minLength":1},"example":"default_tenant"}
+        - {"name":"database","in":"path","required":true,"description":"Chroma database inside the selected partition.","schema":{"type":"string","minLength":1},"example":"default_database"}
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"articles"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-vectors.json#/$defs/ChromaWrite"}
+            examples:
+              fixture:
+                value: {"ids":["a1","a2"],"embeddings":[[1,0],[0,1]],"documents":["revised",null],"metadatas":[{"topic":"docs"},null]}
+      responses:
+        "200":
+          description: "Acknowledged with an empty object."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/EmptyObject"}
+        "400":
+          description: "Invalid request or collection constraint. JSON decoding errors use the shared Qdrant envelope."
+          content:
+            application/json:
+              schema: {"oneOf":[{"$ref":"./api-vectors.json#/$defs/ChromaError"},{"$ref":"./api-vectors.json#/$defs/QdrantError"}]}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaError"}
+        "413":
+          description: "Request exceeds the 10 MiB adapter cap or a lower server limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaError"}
+
+  /api/v2/tenants/{tenant}/databases/{database}/collections/{collection}/get:
+    post:
+      operationId: "chromaGetRecords"
+      summary: "Read Chroma records"
+      description: "Nonempty ids select records directly, bypassing pagination and filter application after filter validation. Otherwise where filters by equality, negative offset becomes zero and nonpositive limit is unbounded. All columns are returned and include is echoed."
+      tags: ["Chroma"]
+      security: []
+      parameters:
+        - {"name":"tenant","in":"path","required":true,"description":"Chroma partition inside the MockAgents context. Credentials determine the authenticated scope independently.","schema":{"type":"string","minLength":1},"example":"default_tenant"}
+        - {"name":"database","in":"path","required":true,"description":"Chroma database inside the selected partition.","schema":{"type":"string","minLength":1},"example":"default_database"}
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"articles"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-vectors.json#/$defs/ChromaGet"}
+            examples:
+              fixture:
+                value: {"where":{"topic":"docs"},"limit":1}
+      responses:
+        "200":
+          description: "Read Chroma records."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaRows"}
+        "400":
+          description: "Invalid request or collection constraint. JSON decoding errors use the shared Qdrant envelope."
+          content:
+            application/json:
+              schema: {"oneOf":[{"$ref":"./api-vectors.json#/$defs/ChromaError"},{"$ref":"./api-vectors.json#/$defs/QdrantError"}]}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaError"}
+        "413":
+          description: "Request exceeds the 10 MiB adapter cap or a lower server limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaError"}
+
+  /api/v2/tenants/{tenant}/databases/{database}/collections/{collection}/query:
+    post:
+      operationId: "chromaQueryRecords"
+      summary: "Rank Chroma records by embedding"
+      description: "Each embedding returns one group. Missing or empty query_embeddings yields no groups. n_results defaults to 10 and supports up to 1,000. Select documents, metadatas, distances, embeddings or uris via include. Unselected columns are null. Distance is squared L2 or one minus similarity. Aggregate cloned matches are capped at 8 MiB."
+      tags: ["Chroma"]
+      security: []
+      parameters:
+        - {"name":"tenant","in":"path","required":true,"description":"Chroma partition inside the MockAgents context. Credentials determine the authenticated scope independently.","schema":{"type":"string","minLength":1},"example":"default_tenant"}
+        - {"name":"database","in":"path","required":true,"description":"Chroma database inside the selected partition.","schema":{"type":"string","minLength":1},"example":"default_database"}
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"articles"}
+        - {"name":"X-Mockagents-Chaos","in":"header","description":"Optional per-request override for configured partial results.","schema":{"type":"string"}}
+        - {"name":"X-Request-Id","in":"header","description":"Used for deterministic fault selection.","schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-vectors.json#/$defs/ChromaQuery"}
+            examples:
+              fixture:
+                value: {"query_embeddings":[[1,0]],"n_results":2}
+      responses:
+        "200":
+          description: "Rank Chroma records by embedding."
+          headers:
+            X-Mockagents-Vector-Partial: {"description":"Set when a configured fault truncates matches.","schema":{"const":"true"}}
+            X-Mockagents-Chaos-Action: {"schema":{"type":"string"}}
+            X-Mockagents-Chaos-Source: {"schema":{"type":"string"}}
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaMatches"}
+        "400":
+          description: "Invalid request or collection constraint. JSON decoding errors use the shared Qdrant envelope."
+          content:
+            application/json:
+              schema: {"oneOf":[{"$ref":"./api-vectors.json#/$defs/ChromaError"},{"$ref":"./api-vectors.json#/$defs/QdrantError"}]}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaError"}
+        "413":
+          description: "Request exceeds the 10 MiB adapter cap or a lower server limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaError"}
+
+  /api/v2/tenants/{tenant}/databases/{database}/collections/{collection}/count:
+    get:
+      operationId: "chromaCountRecords"
+      summary: "Count records"
+      description: "Returns the number of stored points in this collection."
+      tags: ["Chroma"]
+      security: []
+      parameters:
+        - {"name":"tenant","in":"path","required":true,"description":"Chroma partition inside the MockAgents context. Credentials determine the authenticated scope independently.","schema":{"type":"string","minLength":1},"example":"default_tenant"}
+        - {"name":"database","in":"path","required":true,"description":"Chroma database inside the selected partition.","schema":{"type":"string","minLength":1},"example":"default_database"}
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"articles"}
+      responses:
+        "200":
+          description: "Count as an integer."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaCount"}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaError"}
+
+  /api/v2/tenants/{tenant}/databases/{database}/collections/{collection}/delete:
+    post:
+      operationId: "chromaDeleteRecords"
+      summary: "Delete Chroma records by ID"
+      description: "A nonempty ID list is required. Only listed IDs are removed. Filters are ignored."
+      tags: ["Chroma"]
+      security: []
+      parameters:
+        - {"name":"tenant","in":"path","required":true,"description":"Chroma partition inside the MockAgents context. Credentials determine the authenticated scope independently.","schema":{"type":"string","minLength":1},"example":"default_tenant"}
+        - {"name":"database","in":"path","required":true,"description":"Chroma database inside the selected partition.","schema":{"type":"string","minLength":1},"example":"default_database"}
+        - {"name":"collection","in":"path","required":true,"description":"Collection name within the selected scope.","schema":{"type":"string","minLength":1},"example":"articles"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-vectors.json#/$defs/ChromaDelete"}
+            examples:
+              fixture:
+                value: {"ids":["a1"]}
+      responses:
+        "200":
+          description: "Number of records removed."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaDeleted"}
+        "400":
+          description: "Invalid request or collection constraint. JSON decoding errors use the shared Qdrant envelope."
+          content:
+            application/json:
+              schema: {"oneOf":[{"$ref":"./api-vectors.json#/$defs/ChromaError"},{"$ref":"./api-vectors.json#/$defs/QdrantError"}]}
+        "404":
+          description: "No matching collection or namespace in this scope."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaError"}
+        "413":
+          description: "Request exceeds the 10 MiB adapter cap or a lower server limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/QdrantError"}
+        "507":
+          description: "Retention or in-flight budget exhausted. Cloned vector results have an 8 MiB size limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-vectors.json#/$defs/ChromaError"}
+
+  # Additional transports and diagnostics
+  /healthz:
+    get:
+      operationId: "standaloneHealth"
+      summary: "Check standalone listener health"
+      description: "The MCP and A2A commands expose the same plain-text liveness response on independent HTTP ports."
+      security: []
+      servers: [{"url":"http://127.0.0.1:8081","description":"Standalone MCP HTTP listener"},{"url":"http://127.0.0.1:8083","description":"Standalone A2A listener"}]
+      responses:
+        "200":
+          description: "Listener is running."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+              examples:
+                sample:
+                  value: "ok\n"
+
+  /mcp:
+    get:
+      operationId: "mcpStream"
+      summary: "Subscribe to session events"
+      description: "Send Accept text/event-stream. Only one GET stream may be active for a session. Missed events are replayed from a bounded buffer and heartbeat comments maintain the connection."
+      security: []
+      servers: [{"url":"http://127.0.0.1:8081","description":"Standalone MCP HTTP listener"}]
+      parameters: [{"name":"Mcp-Session-Id","in":"header","required":true,"description":"Session returned by initialize.","schema":{"type":"string"}},{"name":"MCP-Protocol-Version","in":"header","required":false,"description":"Negotiated revision. Unsupported values are rejected after initialization.","schema":{"enum":["2025-11-25","2025-06-18","2025-03-26","2024-11-05"]}},{"name":"Last-Event-ID","in":"header","required":false,"description":"Resume after this event number. An unparsable value becomes zero.","schema":{"type":"integer","format":"int64"}}]
+      responses:
+        "200":
+          description: "Numbered SSE message events."
+          content:
+            text/event-stream:
+              schema: {"type":"string"}
+        "400":
+          description: "Unsupported protocol revision."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "403":
+          description: "Origin rejected. Omit Origin for native clients or use a loopback origin."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "404":
+          description: "Session is missing or no longer valid. Initialize again."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "406":
+          description: "Accept must include text/event-stream."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "409":
+          description: "A stream is already open."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "500":
+          description: "HTTP writer cannot flush."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        default:
+          description: "Configured chaos can change status, corrupt output or terminate the connection."
+    delete:
+      operationId: "mcpTerminateSession"
+      summary: "Terminate a streamable MCP session"
+      description: "Terminates the identified session and closes its event stream."
+      security: []
+      servers: [{"url":"http://127.0.0.1:8081","description":"Standalone MCP HTTP listener"}]
+      parameters: [{"name":"Mcp-Session-Id","in":"header","required":true,"description":"Session returned by initialize.","schema":{"type":"string"}}]
+      responses:
+        "200":
+          description: "Session closed. Empty body."
+        "403":
+          description: "Origin rejected. Omit Origin for native clients or use a loopback origin."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "404":
+          description: "Session is missing or no longer valid. Initialize again."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        default:
+          description: "Configured chaos can change status, corrupt output or terminate the connection."
+    post:
+      operationId: "mcpStreamableRequest"
+      summary: "Send a streamable MCP message"
+      description: "Initialize first. Subsequent requests require the issued session ID. Accept text/event-stream selects a short stream of pending notifications followed by a single JSON-RPC reply. POST events have no replay IDs. Batching is rejected. The server handles initialize, notifications/initialized, ping, tools/list, tools/call, resources/list, resources/read, resources/subscribe, resources/unsubscribe, prompts/list, prompts/get, completion/complete and logging/setLevel."
+      security: []
+      servers: [{"url":"http://127.0.0.1:8081","description":"Standalone MCP HTTP listener"}]
+      parameters: [{"name":"Mcp-Session-Id","in":"header","required":false,"description":"Required except on initialize.","schema":{"type":"string"}},{"name":"MCP-Protocol-Version","in":"header","required":false,"description":"Negotiated revision. Unsupported values are rejected after initialization.","schema":{"enum":["2025-11-25","2025-06-18","2025-03-26","2024-11-05"]}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-transports.json#/$defs/McpInput"}
+            examples:
+              sample:
+                value:
+                  jsonrpc: "2.0"
+                  id: 1
+                  method: "initialize"
+                  params:
+                    protocolVersion: "2025-06-18"
+                    capabilities: {}
+                    clientInfo:
+                      name: "demo"
+                      version: "1"
+      responses:
+        "200":
+          description: "JSON-RPC reply or SSE stream."
+          content:
+            application/json:
+              schema: {"$ref":"./api-transports.json#/$defs/RpcResponse"}
+            text/event-stream:
+              schema: {"type":"string"}
+          headers:
+            Mcp-Session-Id:
+              description: "Issued on successful initialization."
+              schema:
+                type: "string"
+                minLength: 1
+        "202":
+          description: "Notification or client reply accepted. Empty body."
+        "400":
+          description: "Invalid JSON, batch, missing session header, or unsupported protocol revision."
+          content:
+            application/json:
+              schema: {"$ref":"./api-transports.json#/$defs/RpcResponse"}
+            text/plain:
+              schema: {"type":"string"}
+        "403":
+          description: "Origin rejected. Omit Origin for native clients or use a loopback origin."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "404":
+          description: "Session is missing or no longer valid. Initialize again."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "413":
+          description: "Body exceeds 1 MiB."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "500":
+          description: "Response encoding failed."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "503":
+          description: "Session capacity reached."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+          headers:
+            Retry-After:
+              schema:
+                const: 5
+        default:
+          description: "Configured chaos can change status, corrupt output or terminate the connection."
+
+  /mcp/notify:
+    post:
+      operationId: "mcpNotify"
+      summary: "Broadcast a notification to all live sessions"
+      description: "Standalone test helper. Fans out to all streamable sessions and their replay buffers."
+      security: []
+      servers: [{"url":"http://127.0.0.1:8081","description":"Standalone MCP HTTP listener"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-transports.json#/$defs/Notification"}
+            examples:
+              sample:
+                value:
+                  method: "notifications/tools/list_changed"
+      responses:
+        "202":
+          description: "Broadcast accepted. Empty body."
+        "400":
+          description: "Malformed input or read error."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "403":
+          description: "Origin rejected. Omit Origin for native clients or use a loopback origin."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "413":
+          description: "Body exceeds 1 MiB."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+
+  /mcp/events:
+    get:
+      operationId: "mcpLegacyEvents"
+      summary: "Subscribe to legacy bidirectional events"
+      description: "A new subscriber replaces the previous one. The server sends request and notification events as JSON-RPC data with periodic heartbeat comments."
+      security: []
+      servers: [{"url":"http://127.0.0.1:8081","description":"Standalone MCP HTTP listener"}]
+      responses:
+        "200":
+          description: "Legacy SSE stream."
+          content:
+            text/event-stream:
+              schema: {"type":"string"}
+        "500":
+          description: "HTTP writer cannot flush."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+
+  /mcp/response:
+    post:
+      operationId: "mcpDeliverResponse"
+      summary: "Answer a pending legacy server request"
+      description: "Echo the ID received through /mcp/events to complete the waiting request. The server defaults an omitted jsonrpc field to 2.0."
+      security: []
+      servers: [{"url":"http://127.0.0.1:8081","description":"Standalone MCP HTTP listener"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-transports.json#/$defs/RpcResponse"}
+            examples:
+              sample:
+                value:
+                  jsonrpc: "2.0"
+                  id: 1
+                  result:
+                    roots: []
+      responses:
+        "202":
+          description: "Response delivered. Empty body."
+        "400":
+          description: "Malformed input or read error."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "404":
+          description: "No matching pending request."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "413":
+          description: "Body exceeds 1 MiB."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+
+  /mcp/roots:
+    post:
+      operationId: "mcpTriggerRoots"
+      summary: "Trigger roots/list"
+      description: "Sends a server request to the legacy /mcp/events subscriber and waits for its matching /mcp/response. The optional request body supplies method parameters."
+      security: []
+      servers: [{"url":"http://127.0.0.1:8081","description":"Standalone MCP HTTP listener"}]
+      parameters: [{"name":"X-MCP-Timeout-Ms","in":"header","required":false,"description":"Milliseconds. Invalid or nonpositive values use 5000. Values above 60000 are capped.","schema":{"type":"number","default":5000}}]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {"type":"object"}
+            examples:
+              sample:
+                value: {}
+      responses:
+        "200":
+          description: "Client reply."
+          content:
+            application/json:
+              schema: {"$ref":"./api-transports.json#/$defs/RpcResponse"}
+        "400":
+          description: "Malformed input or read error."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "413":
+          description: "Body exceeds 1 MiB."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "500":
+          description: "Dispatch failed."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "504":
+          description: "Timed out waiting for the client."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+
+  /mcp/sample:
+    post:
+      operationId: "mcpTriggerSample"
+      summary: "Trigger sampling/createMessage"
+      description: "Sends a server request to the legacy /mcp/events subscriber and waits for its matching /mcp/response. The optional request body supplies method parameters."
+      security: []
+      servers: [{"url":"http://127.0.0.1:8081","description":"Standalone MCP HTTP listener"}]
+      parameters: [{"name":"X-MCP-Timeout-Ms","in":"header","required":false,"description":"Milliseconds. Invalid or nonpositive values use 5000. Values above 60000 are capped.","schema":{"type":"number","default":5000}}]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {"type":"object"}
+            examples:
+              sample:
+                value:
+                  messages: [{"role":"user","content":{"type":"text","text":"Hello"}}]
+                  maxTokens: 16
+      responses:
+        "200":
+          description: "Client reply."
+          content:
+            application/json:
+              schema: {"$ref":"./api-transports.json#/$defs/RpcResponse"}
+        "400":
+          description: "Malformed input or read error."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "413":
+          description: "Body exceeds 1 MiB."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "500":
+          description: "Dispatch failed."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "504":
+          description: "Timed out waiting for the client."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+
+  /mcp/rpc:
+    post:
+      operationId: "mcpLegacyRequest"
+      summary: "Send a legacy MCP request"
+      description: "No session ID is required. Normal calls return one JSON-RPC envelope. Notifications drain any queued notifications into an array or return an empty 204."
+      security: []
+      servers: [{"url":"http://127.0.0.1:8081","description":"Standalone MCP HTTP listener"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-transports.json#/$defs/McpInput"}
+            examples:
+              sample:
+                value:
+                  jsonrpc: "2.0"
+                  id: 1
+                  method: "ping"
+      responses:
+        "200":
+          description: "RPC reply or drained queue."
+          content:
+            application/json:
+              schema:
+                oneOf: [{"$ref":"./api-transports.json#/$defs/RpcResponse"},{"type":"array","items":{"$ref":"./api-transports.json#/$defs/Notification"}}]
+          headers:
+            X-MCP-Pending-Notifications:
+              schema: {"type":"integer"}
+        "204":
+          description: "No reply or queued notifications."
+        "400":
+          description: "Malformed input or read error."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "413":
+          description: "Body exceeds 1 MiB."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "500":
+          description: "Handler failed."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        default:
+          description: "Configured chaos can change status, corrupt output or terminate the connection."
+
+  /.well-known/agent-card.json:
+    get:
+      operationId: "a2aCard"
+      summary: "Read the A2A Agent Card"
+      description: "Public discovery on the standalone A2A listener. If omitted, the advertised URL is derived from the request."
+      security: []
+      servers: [{"url":"http://127.0.0.1:8083","description":"Standalone A2A listener"}]
+      responses:
+        "200":
+          description: "Discovery document."
+          content:
+            application/json:
+              schema: {"$ref":"./api-transports.json#/$defs/AgentCard"}
+
+  /.well-known/agent.json:
+    get:
+      operationId: "a2aLegacyCard"
+      summary: "Read the legacy A2A discovery alias"
+      description: "Returns the same Agent Card as /.well-known/agent-card.json."
+      security: []
+      servers: [{"url":"http://127.0.0.1:8083","description":"Standalone A2A listener"}]
+      responses:
+        "200":
+          description: "Discovery document."
+          content:
+            application/json:
+              schema: {"$ref":"./api-transports.json#/$defs/AgentCard"}
+
+  /v1/engines/process:
+    post:
+      operationId: "processEngineRequest"
+      summary: "Run the optional engine diagnostic endpoint"
+      description: "Available only with EnableEngineEndpoint. This internal test interface permits anonymous access when enabled. A resolved credential supplies tenant scope. The stream flag selects Anthropic SSE for Anthropic agents and OpenAI SSE otherwise."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-transports.json#/$defs/EngineInput"}
+            examples:
+              sample:
+                value:
+                  model: "gpt-4o"
+                  session_id: "demo"
+                  messages: [{"role":"user","content":"Hello"}]
+      responses:
+        "200":
+          description: "Engine result or provider SSE."
+          content:
+            application/json:
+              schema: {"$ref":"./api-models.json#/$defs/engine.Response"}
+            text/event-stream:
+              schema: {"type":"string"}
+        "400":
+          description: "Invalid JSON or empty message."
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+        "404":
+          description: "Agent missing."
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+        "500":
+          description: "Processing failed."
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error"}
+
+  /v1/realtime/client_secrets:
+    post:
+      operationId: "createRealtimeClientSecret"
+      summary: "Mint a Realtime client secret"
+      description: "All fields are optional. A recognized unexpired key can seed connection settings from session. The key does not establish a MockAgents tenant. The default lifetime is 600 seconds. Positive overrides clamp to 10 through 7200 seconds."
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {"$ref":"./api-transports.json#/$defs/RealtimeMint"}
+            examples:
+              sample:
+                value:
+                  session:
+                    type: "realtime"
+                    model: "gpt-realtime"
+                    output_modalities: ["text"]
+      responses:
+        "200":
+          description: "Secret, Unix expiry and effective session."
+          content:
+            application/json:
+              schema: {"$ref":"./api-transports.json#/$defs/RealtimeSecret"}
+        "400":
+          description: "Session settings failed validation."
+          content:
+            application/json:
+              schema: {"$ref":"./api-transports.json#/$defs/SessionError"}
+
+  /v1/realtime/sessions:
+    post:
+      operationId: "createLegacyRealtimeSession"
+      summary: "Create a legacy Realtime session"
+      description: "Returns the beta session envelope with client_secret nested inside. The default modalities are audio and text. Secret lifetime is 60 seconds."
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {"$ref":"./api-transports.json#/$defs/LegacyMint"}
+            examples:
+              sample:
+                value:
+                  model: "gpt-realtime"
+                  voice: "alloy"
+      responses:
+        "200":
+          description: "Legacy session."
+          content:
+            application/json:
+              schema: {"$ref":"./api-transports.json#/$defs/LegacySession"}
+
+  /:
+    post:
+      operationId: "a2aRpc"
+      summary: "Send an A2A JSON-RPC message"
+      description: "Use message/send for a task or direct message, tasks/get or tasks/cancel with a task ID, or message/stream for SSE task, status and artifact updates. RPC errors normally use HTTP 200. The standalone listener caps the body at 4 MiB."
+      security: []
+      servers: [{"url":"http://127.0.0.1:8083","description":"Standalone A2A listener"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"./api-transports.json#/$defs/A2ARequest"}
+            examples:
+              sample:
+                value:
+                  jsonrpc: "2.0"
+                  id: 1
+                  method: "message/send"
+                  params:
+                    message:
+                      kind: "message"
+                      messageId: "m1"
+                      role: "user"
+                      parts: [{"kind":"text","text":"hello"}]
+      responses:
+        "200":
+          description: "Result or RPC error. Valid message/stream calls use SSE."
+          content:
+            application/json:
+              schema: {"$ref":"./api-transports.json#/$defs/A2AResponse"}
+            text/event-stream:
+              schema: {"type":"string"}
+        "204":
+          description: "Notification accepted. Empty body."
+        "400":
+          description: "Body read failed or exceeded the limit."
+          content:
+            application/json:
+              schema: {"$ref":"./api-transports.json#/$defs/A2AResponse"}
+        "500":
+          description: "Failed to encode RPC reply."
+          content:
+            application/json:
+              schema: {"$ref":"./api-transports.json#/$defs/A2AResponse"}
+        default:
+          description: "Configured chaos can change status, corrupt output or terminate the connection."
+
+  /v1/realtime:
+    get:
+      operationId: "connectRealtime"
+      summary: "Upgrade to a Realtime WebSocket"
+      description: "Use the standard WebSocket handshake. The server sends session.created and accepts JSON events up to 4 MiB each. A minted secret in Bearer authorization or the openai-insecure-api-key subprotocol offer may seed the session. API key principals scope connections. Cookie-only scope requires a same-origin request, an allowlisted origin, or no Origin header. After upgrade, errors and closure use the socket protocol."
+      security: []
+      parameters: [{"name":"model","in":"query","description":"Model identifier up to 4096 UTF-8 bytes.","schema":{"type":"string","maxLength":4096}},{"name":"intent","in":"query","description":"Use transcription to open an input-only session.","schema":{"type":"string"}},{"name":"Upgrade","in":"header","required":true,"description":"WebSocket transport.","schema":{"const":"websocket"}},{"name":"Connection","in":"header","required":true,"description":"Must include Upgrade.","schema":{"type":"string"}},{"name":"Sec-WebSocket-Version","in":"header","required":true,"description":"WebSocket version.","schema":{"const":"13"}},{"name":"Sec-WebSocket-Key","in":"header","required":true,"description":"Standard WebSocket nonce.","schema":{"type":"string"}},{"name":"Sec-WebSocket-Protocol","in":"header","required":false,"description":"Optional realtime and browser credential offers.","schema":{"type":"string"}}]
+      responses:
+        "101":
+          description: "Connection upgraded. Further messages are WebSocket frames."
+          headers:
+            Sec-WebSocket-Accept:
+              schema: {"type":"string"}
+            Sec-WebSocket-Protocol:
+              schema: {"type":"string"}
+        "400":
+          description: "Invalid handshake or oversized model identifier."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "403":
+          description: "Origin rejected during upgrade."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "426":
+          description: "A WebSocket upgrade is required."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+        "429":
+          description: "Anonymous connection rate exceeded."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+          headers:
+            Retry-After:
+              schema:
+                const: 1
+        "503":
+          description: "Concurrent session capacity exceeded."
+          content:
+            text/plain:
+              schema: {"type":"string"}
+          headers:
+            Retry-After:
+              schema:
+                const: 1
+
 # =============================================================================
 # Components
 # =============================================================================
@@ -2269,7 +4439,7 @@ components:
     InteractionLog:
       description: >
         One row of `GET /api/v1/logs` — the stored interaction plus the cost
-        annotation the listing derives from the response body. The detail route
+        annotation derived from saved stream counts or the response body. The detail route
         returns InteractionDetail, without that annotation.
       allOf:
         - $ref: "#/components/schemas/InteractionDetail"
@@ -2277,7 +4447,7 @@ components:
           properties:
             prompt_tokens:
               type: integer
-              description: Derived from the response body when a pricing table is configured.
+              description: Derived from provider usage when a pricing table is configured.
             completion_tokens: { type: integer }
             model: { type: string }
             cost_usd:

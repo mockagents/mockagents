@@ -2,7 +2,7 @@
 
 This suite describes the local repository at baseline commit `5d5b5172dfd3c19854bcfb1db7d5215af711165e`, analyzed on 2026-09-18. It is a source-based handoff, not a certification of a deployed service, published package, or provider's current API. [Verification evidence and review scope](../reviews/2026-09-18-review-summary.md) distinguish inspected behavior from checks actually executed.
 
-The [multi-pass documentation review](../reviews/2026-09-18-documentation-review-summary.md) records the historical findings. [Application action closure](../reviews/2026-09-18-application-actions.md) records the subsequent fixes, tests, and remaining compatibility scope. API route coverage includes explicit exclusions; inventories alone do not prove a complete upstream wire contract.
+The [multi-pass documentation review](../reviews/2026-09-18-documentation-review-summary.md) records the historical findings. [Application action closure](../reviews/2026-09-18-application-actions.md) records the subsequent fixes, tests, and remaining compatibility scope. The [HTTP contract and stream accounting review](../reviews/2026-12-26-openapi-streaming-review-summary.md) covers the remaining 65 route exclusions and generated stream usage.
 
 MockAgents runs configurable test doubles for AI provider and agent-integration protocols. An application sends normal SDK requests to local endpoints; fixtures select responses, tool calls, streams, and faults. Pipelines connect mock agent executions. Recording is a separate mode that can contact an upstream service.
 

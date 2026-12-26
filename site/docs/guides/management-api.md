@@ -300,8 +300,8 @@ curl "http://127.0.0.1:8080/api/v1/logs?agent=customer-support-agent&limit=10"
 
 A malformed `since`, `until`, `limit` or `offset` is `400`. Each listed row also
 carries `prompt_tokens`, `completion_tokens`, `model` and `cost_usd`, worked out
-from the stored response body. Streaming responses are stored without a body, so
-they show zero tokens and zero cost.
+from saved stream counts or a stored JSON response. The live feed uses the same
+calculation. Older streams with no saved usage still show zero tokens and cost.
 
 `session_prefix` is how you find a pipeline run: each node logs under
 `<session>::<pipeline>::<node>`, with `"source": "pipeline"` and no HTTP method,
@@ -384,9 +384,9 @@ totals plus by-model and by-agent breakdowns. Tenant-scoped in multi-tenant mode
 `limit` is the number of rows *scanned*, not a page size: 1000 by default, 10000
 at most. If more rows match, the totals cover only the newest `limit` of them and
 nothing in the response says so; narrow the window for an exact figure. Usage
-comes from stored response bodies, so streamed responses and everything captured
-with `MOCKAGENTS_LOG_BODIES=none` count as requests with zero tokens. Rows with
-no usage are grouped under `(unknown)`.
+comes from saved stream counts or JSON responses. With `MOCKAGENTS_LOG_BODIES=none`,
+stream estimates remain available. JSON responses without saved bodies count as
+requests with zero tokens. Rows missing a model appear under `(unknown)`.
 
 ## Audit Log
 
@@ -524,8 +524,11 @@ rerank, files, conversations and the vector-database mocks are free. Anonymous
 traffic is not metered, except that Realtime responses share one bucket at the
 default rate.
 
-Streaming HTTP responses count against the rate limit but **accrue no spend**,
-because their bodies are not captured.
+Streaming generation counts toward both limits. Adapters report the model
+and token estimates directly, even when the caller omits usage frames.
+The server charges the generated response once when its handler returns,
+including after a disconnect during delivery. Logged streams retain the counts
+for the live feed, log list and cost reports without storing the event frames.
 
 Work that reaches the engine without its own HTTP request is metered the same
 way: every request inside an OpenAI or Anthropic batch counts against the rate

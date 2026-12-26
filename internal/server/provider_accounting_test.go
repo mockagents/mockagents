@@ -40,7 +40,7 @@ func TestProviderAccounting_OllamaBedrock(t *testing.T) {
 					}
 					enf := quota.NewEnforcer(quota.Config{RatePerSec: 0.0001, RateBurst: 1})
 					var usage pricing.Usage
-					handler := InteractionCapture(worker, LogBodyFull, func(_ string, path, body string) { usage = pricing.ExtractUsageForPath([]byte(body), path) })(MetricsCapture(reg)(QuotaEnforce(enf)(mux)))
+					handler := InteractionCapture(worker, LogBodyFull, func(_ string, u pricing.Usage) { usage = u })(MetricsCapture(reg)(QuotaEnforce(enf)(mux)))
 					path, body := family.path, family.body
 					if mode == "stream" {
 						body = family.streamBody
@@ -64,11 +64,11 @@ func TestProviderAccounting_OllamaBedrock(t *testing.T) {
 						want = 400
 					}
 					require.Equal(t, want, first.Code, first.Body.String())
-					if mode == "success" {
+					if mode != "error" {
 						require.Positive(t, usage.Total())
 						require.Equal(t, "gpt-4o", usage.Model)
 					}
-					if mode == "stream" {
+					if mode == "error" {
 						require.Zero(t, usage.Total())
 					}
 					second := call()
@@ -86,6 +86,7 @@ func TestProviderAccounting_OllamaBedrock(t *testing.T) {
 						if row.ResponseStatus == 200 && mode == "stream" {
 							require.True(t, row.Streaming)
 							require.Empty(t, row.ResponseBody)
+							require.Equal(t, usage, row.StreamUsage)
 						}
 					}
 					var scrape strings.Builder

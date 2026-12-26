@@ -49,7 +49,7 @@ Generated from non-test Go imports. These are direct package dependencies, not r
 | `internal/retention` |  |
 | `internal/runner` | `internal/engine`, `internal/types` |
 | `internal/server` | `internal/adapter`, `internal/audit`, `internal/config`, `internal/engine`, `internal/metrics`, `internal/observability`, `internal/oidcauth`, `internal/pricing`, `internal/quota`, `internal/storage`, `internal/streaming`, `internal/tenancy`, `internal/types`, `internal/vector` |
-| `internal/storage` |  |
+| `internal/storage` | `internal/pricing` |
 | `internal/streaming` | `internal/engine`, `internal/types` |
 | `internal/tenancy` | `internal/clientip`, `internal/quota` |
 | `internal/toolschema` | `internal/types` |

@@ -29,11 +29,11 @@ rows exist than `limit`, the total covers only the newest ones.
 Cost = estimated tokens × price of the model. Tokens are words × 1.3, not a real
 tokenizer, so expect the right order of magnitude and no more.
 
-These count as zero in the estimate:
-
-- **streamed responses** and refused requests, which appear under `(unknown)`;
-- **pipeline runs**;
-- requests whose bodies were not logged (`MOCKAGENTS_LOG_BODIES=none`).
+The report uses stored stream counts or usage in a saved JSON response.
+Refused requests, pipeline rows and historical streams without counts show zero.
+With `MOCKAGENTS_LOG_BODIES=none`, streams retain their model and counts.
+Ordinary JSON requests still count toward quotas, but the report has no saved
+body from which to calculate their cost.
 
 ### Set your own prices
 
@@ -99,8 +99,10 @@ limit*, not *back to the default*.
 
 - The cap is checked before a request and spend is added after it, so concurrent
   requests can go slightly over.
-- Streamed responses do not add to the spend. Once the cap is reached, they are refused
-  like the rest.
+- Generated streams count toward the cap, even without a usage frame or log database.
+  If the client disconnects after generation starts streaming, the full generated
+  response counts. With logging enabled, stream counts remain available in cost
+  reports even when body logging is off.
 - Each request in a batch and each node of a pipeline run counts separately. Pipeline runs
   count towards the cap although the estimate shows them as zero.
 - Not limited: token counting, moderation, search, rerank, vector databases, files, and the

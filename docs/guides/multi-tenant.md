@@ -268,7 +268,8 @@ the host to read everything.
   and `MOCKAGENTS_DEFAULT_MONTHLY_SPEND_USD` set the limits for every tenant, and
   `PUT /api/v1/tenants/{id}/quota` overrides them for one. Over the rate is a
   `429` with `Retry-After`; over the spend cap is a `402`. Spend is estimated
-  from the pricing table, and streamed responses do not count towards it.
+  from the pricing table and includes generated streams, even when the client
+  does not request usage frames.
 - **Postgres.** `MOCKAGENTS_TENANCY_DSN` moves tenants, keys, SSO sessions, quota
   overrides and monthly spend from `.mockagents-tenancy.db` to a Postgres
   database that several replicas can share.

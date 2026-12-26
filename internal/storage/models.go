@@ -1,5 +1,7 @@
 package storage
 
+import "github.com/mockagents/mockagents/internal/pricing"
+
 // InteractionLog represents a single request/response interaction record.
 type InteractionLog struct {
 	ID             int64    `json:"id"`
@@ -35,6 +37,9 @@ type InteractionLog struct {
 	// One of SourceHTTP or SourcePipeline. Rows written before this column
 	// existed read back as SourceHTTP, which is what they were.
 	Source string `json:"source,omitempty"`
+	// StreamUsage retains only the accounting fields for generated streams.
+	// The API exposes these through the same projection as JSON responses.
+	StreamUsage pricing.Usage `json:"-"`
 }
 
 // Interaction sources. Stable wire values.

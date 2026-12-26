@@ -6,8 +6,7 @@ import (
 	"strings"
 )
 
-// Usage holds the token counts extracted from a stored interaction
-// response body. OpenAI, Anthropic, Gemini, Ollama, and Bedrock are supported.
+// Usage holds provider token counts from a JSON response or a stream adapter.
 type Usage struct {
 	PromptTokens     int    `json:"prompt_tokens"`
 	CompletionTokens int    `json:"completion_tokens"`

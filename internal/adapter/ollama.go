@@ -148,6 +148,7 @@ func (h *OllamaHandler) HandleChat(w http.ResponseWriter, r *http.Request) {
 	promptTokens := sumMessageTokens(messages)
 	completionTokens := EstimateTokens(resp.Content)
 	if inbound.Stream {
+		engine.RequestMetaFromContext(r.Context()).SetStreamUsage(req.Model, promptTokens, completionTokens)
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		w.WriteHeader(http.StatusOK)
 		enc := json.NewEncoder(w)

@@ -16,6 +16,23 @@ type exclusion struct {
 	Contract string `json:"contract"`
 }
 
+// mountOperations expands the standalone listener's methodless registrations.
+// Keep the match source-specific. A new unqualified mount must fail coverage
+// until its handler's supported methods have been reviewed.
+func mountOperations(r route) []string {
+	if r.file == "cmd/mockagents/mcp.go" {
+		switch r.pattern {
+		case "/mcp":
+			return []string{"GET /mcp", "POST /mcp", "DELETE /mcp"}
+		case "/mcp/events", "/healthz":
+			return []string{"GET " + r.pattern}
+		case "/mcp/rpc", "/mcp/notify", "/mcp/response", "/mcp/sample", "/mcp/roots":
+			return []string{"POST " + r.pattern}
+		}
+	}
+	return []string{r.pattern}
+}
+
 // checkCoverage compares independently parsed source mounts with reviewed
 // operations and exact, justified exclusions. No wildcard exclusion is allowed.
 func checkCoverage(routes []route) error {
@@ -72,18 +89,20 @@ func checkCoverage(routes []route) error {
 		}
 	}
 	for _, r := range routes {
-		key := r.file + " " + r.pattern
-		mounted[r.pattern] = true
-		if operations[r.pattern] {
-			if excluded[key] {
-				return fmt.Errorf("documented operation still excluded: %s", key)
+		for _, pattern := range mountOperations(r) {
+			key := r.file + " " + pattern
+			mounted[pattern] = true
+			if operations[pattern] {
+				if excluded[key] {
+					return fmt.Errorf("documented operation still excluded: %s", key)
+				}
+				continue
 			}
-			continue
+			if !excluded[key] {
+				return fmt.Errorf("HTTP operation missing from OpenAPI or exclusions: %s", key)
+			}
+			delete(excluded, key)
 		}
-		if !excluded[key] {
-			return fmt.Errorf("HTTP operation missing from OpenAPI or exclusions: %s", key)
-		}
-		delete(excluded, key)
 	}
 	if len(excluded) > 0 {
 		return fmt.Errorf("stale route exclusions: %v", excluded)

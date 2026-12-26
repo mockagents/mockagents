@@ -329,6 +329,7 @@ func (h *BedrockHandler) HandleConverseStream(w http.ResponseWriter, r *http.Req
 		writeBedrockError(w, http.StatusInternalServerError, "InternalServerException", err.Error())
 		return
 	}
+	engine.RequestMetaFromContext(r.Context()).SetStreamUsage(model, response.Usage.InputTokens, response.Usage.OutputTokens)
 	w.Header().Set("Content-Type", "application/vnd.amazon.eventstream")
 	w.WriteHeader(http.StatusOK)
 	writeBedrockEvent(w, "messageStart", map[string]any{"role": "assistant"})

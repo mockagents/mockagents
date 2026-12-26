@@ -65,6 +65,8 @@ func TestSQLiteStore_MigratesTenantColumn(t *testing.T) {
 			scenario_name TEXT DEFAULT ''
 		)`)
 	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO interaction_logs(agent_name,streaming) VALUES ('legacy',1)`)
+	require.NoError(t, err)
 	require.NoError(t, db.Close())
 
 	store, err := NewSQLiteStore(dbPath)
@@ -80,15 +82,21 @@ func TestSQLiteStore_MigratesTenantColumn(t *testing.T) {
 	ok, err = columnExists(store.db, "interaction_logs", "truncated")
 	require.NoError(t, err)
 	assert.True(t, ok, "truncated column should be added by migrate")
-	for _, column := range []string{"chaos_action", "chaos_source", "chaos_seed", "chaos_rate"} {
+	for _, column := range []string{"chaos_action", "chaos_source", "chaos_seed", "chaos_rate", "stream_model", "stream_prompt", "stream_output"} {
 		ok, err = columnExists(store.db, "interaction_logs", column)
 		require.NoError(t, err)
 		assert.True(t, ok, "%s column should be added by migrate", column)
 	}
 
-	// A round-trip through the migrated DB confirms the new column reads back.
+	legacy, err := store.GetByID(t.Context(), 1)
+	require.NoError(t, err)
+	require.NotNil(t, legacy)
+	require.True(t, legacy.Streaming)
+	require.Zero(t, legacy.StreamUsage)
+
+	// A round-trip through the migrated DB confirms the new columns read back.
 	require.NoError(t, store.Log(context.Background(), sampleLog("agent-a", "sess-1")))
-	logs, err := store.Query(context.Background(), InteractionFilter{})
+	logs, err := store.Query(context.Background(), InteractionFilter{AgentName: "agent-a"})
 	require.NoError(t, err)
 	require.Len(t, logs, 1)
 }

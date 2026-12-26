@@ -51,7 +51,7 @@ startup; leave the variable unset to shut down immediately.
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `MOCKAGENTS_LOG_BODIES` | `full` | `full` stores request/response bodies verbatim, `sanitized` masks key-shaped secrets (`sk-…`, `key-…`, `Bearer …`) in them, `none` drops them but keeps per-agent grouping. Costs are computed from stored bodies, so `none` also zeroes the cost reports. Case-insensitive; any other value is a startup error. The effective mode is logged at startup. |
+| `MOCKAGENTS_LOG_BODIES` | `full` | `full` stores request/response bodies verbatim, `sanitized` masks key-shaped secrets (`sk-…`, `key-…`, `Bearer …`) in them, `none` drops them but keeps per-agent grouping. With `none`, cost reports retain stream estimates from the stored model and counts. JSON responses without saved bodies contribute zero to reports. Tenant quotas work in all modes. Case-insensitive; any other value is a startup error. The effective mode is logged at startup. |
 | `MOCKAGENTS_LOG_MAX_ROWS` | `0` (unlimited) | Keeps only the newest N interaction rows; a background pruner enforces it. |
 | `MOCKAGENTS_AUDIT_MAX_ROWS` | `0` (unlimited) | Same retention bound for the audit log. Must be a non-negative integer; an invalid value fails startup. |
 | `MOCKAGENTS_PRICING` | unset | Path to a YAML file of per-model prices that overrides the built-in cost table (format below). |

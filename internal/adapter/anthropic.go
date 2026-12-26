@@ -289,6 +289,7 @@ func (h *AnthropicHandler) HandleMessages(w http.ResponseWriter, r *http.Request
 
 	// Stream or JSON.
 	if req.Stream {
+		engine.RequestMetaFromContext(r.Context()).SetStreamUsage(resp.Model, inputTokens, outputTokens)
 		agent := h.Engine.Registry.GetByModelForTenant(req.Model, tenantID)
 		if agent == nil {
 			agents := h.Engine.Registry.ListForTenant(tenantID)

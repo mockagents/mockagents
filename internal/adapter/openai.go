@@ -230,8 +230,11 @@ func (h *OpenAIHandler) HandleChatCompletions(w http.ResponseWriter, r *http.Req
 	// adjusted content (A-03).
 	applyResponseFormat(req.ResponseFormat, resp)
 
-	// Stream or JSON response.
+	// Use the same counts for metering and the optional usage frame.
+	promptTokens := sumMessageTokens(inbound.Messages)
+	completionTokens := EstimateTokens(resp.Content)
 	if req.Stream {
+		engine.RequestMetaFromContext(r.Context()).SetStreamUsage(resp.Model, promptTokens, completionTokens)
 		tenantID := engine.TenantIDFromContext(r.Context())
 		agent := h.Engine.Registry.GetByModelForTenant(req.Model, tenantID)
 		if agent == nil {
@@ -249,7 +252,7 @@ func (h *OpenAIHandler) HandleChatCompletions(w http.ResponseWriter, r *http.Req
 		// (LangChain, Agents SDK) read usage only from that chunk (R9-9).
 		var usageTokens []int
 		if req.StreamOptions != nil && req.StreamOptions.IncludeUsage {
-			usageTokens = []int{sumMessageTokens(inbound.Messages), EstimateTokens(resp.Content)}
+			usageTokens = []int{promptTokens, completionTokens}
 		}
 		if err := streaming.StreamOpenAI(r.Context(), w, resp, streamCfg, usageTokens...); err != nil {
 			// Already started streaming; can't write error JSON.
@@ -257,11 +260,6 @@ func (h *OpenAIHandler) HandleChatCompletions(w http.ResponseWriter, r *http.Req
 		}
 		return
 	}
-
-	// Build non-streaming response. Count prompt tokens off the already-flattened
-	// inbound.Messages rather than re-extracting req.Messages (PERF-19).
-	promptTokens := sumMessageTokens(inbound.Messages)
-	completionTokens := EstimateTokens(resp.Content)
 
 	openAIResp := formatOpenAIResponse(resp, promptTokens, completionTokens)
 	writeJSON(w, http.StatusOK, openAIResp)

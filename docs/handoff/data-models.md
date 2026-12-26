@@ -44,7 +44,7 @@ The relationships above are application references, not SQL foreign keys. An eng
 
 | Store/table | Fields and constraints | Lifetime / ownership |
 | --- | --- | --- |
-| Interaction SQLite `interaction_logs` | Autoincrement ID; timestamp; tenant, agent, session, protocol; HTTP fields; body strings; latency ms; tool count; scenario/error/chaos/truncation/source | Local diagnostic history; retention pruning configurable; source `http` or `pipeline` |
+| Interaction SQLite `interaction_logs` | Autoincrement ID; timestamp; tenant, agent, session, protocol; HTTP fields; body strings; latency ms; tool count; scenario/error/chaos/truncation/source, plus `stream_model`, `stream_prompt` and `stream_output` for generated streams | Local diagnostic history; retention pruning configurable; source `http` or `pipeline` |
 | Audit SQLite `audit_events` | Event ID/time/kind, actor name/tenant/key/role/IP, target, details | Local control-plane audit; actor fields come from callback/context |
 | Tenancy `tenants` | ID primary key, unique name, created time | Owns credentials/users/quotas/spend |
 | `api_keys` | ID, tenant FK with cascade, name/prefix/bcrypt hash, role, created/last-used, credential version | Plaintext only returned when issued/rotated; never a stored retrievable key |

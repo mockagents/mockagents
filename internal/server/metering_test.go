@@ -33,7 +33,7 @@ type meteredEnv struct {
 	tid  string
 }
 
-func newMeteredServer(t *testing.T, enf *quota.Enforcer) *meteredEnv {
+func newMeteredServer(t *testing.T, enf *quota.Enforcer, configure ...func(*Config)) *meteredEnv {
 	t.Helper()
 	tenancyStore, err := tenancy.NewSQLiteStore(filepath.Join(t.TempDir(), "tenancy.db"))
 	require.NoError(t, err)
@@ -63,6 +63,9 @@ func newMeteredServer(t *testing.T, enf *quota.Enforcer) *meteredEnv {
 	cfg.QuotaEnforcer = enf
 	cfg.Prices = pricing.NewDefaultTable()
 	cfg.Pipelines = pipelines
+	for _, apply := range configure {
+		apply(&cfg)
+	}
 	srv := New(eng, cfg, logger)
 	require.NoError(t, srv.Listen())
 	go func() { _ = srv.Serve() }()

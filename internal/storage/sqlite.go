@@ -46,7 +46,10 @@ CREATE TABLE IF NOT EXISTS interaction_logs (
     chaos_source    TEXT    DEFAULT '',
     chaos_seed      INTEGER,
     chaos_rate      REAL,
-    source          TEXT    NOT NULL DEFAULT 'http'
+    source          TEXT    NOT NULL DEFAULT 'http',
+    stream_model    TEXT    NOT NULL DEFAULT '',
+    stream_prompt   INTEGER NOT NULL DEFAULT 0,
+    stream_output   INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_logs_agent     ON interaction_logs(agent_name);
@@ -135,7 +138,13 @@ func migrate(db *sql.DB) error {
 			}
 		}
 	}
-	for column, kind := range map[string]string{"chaos_seed": "INTEGER", "chaos_rate": "REAL"} {
+	for column, kind := range map[string]string{
+		"chaos_seed":    "INTEGER",
+		"chaos_rate":    "REAL",
+		"stream_model":  "TEXT NOT NULL DEFAULT ''",
+		"stream_prompt": "INTEGER NOT NULL DEFAULT 0",
+		"stream_output": "INTEGER NOT NULL DEFAULT 0",
+	} {
 		exists, columnErr := columnExists(db, "interaction_logs", column)
 		if columnErr != nil {
 			return columnErr
@@ -201,14 +210,14 @@ func (s *SQLiteStore) Log(ctx context.Context, entry *InteractionLog) error {
 		INSERT INTO interaction_logs
 			(timestamp, tenant_id, agent_name, session_id, protocol, request_method, request_path,
 			 request_body, response_status, response_body, latency_ms,
-			 tool_calls_count, streaming, error, scenario_name, truncated, chaos_action, chaos_source, chaos_seed, chaos_rate, source)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 tool_calls_count, streaming, error, scenario_name, truncated, chaos_action, chaos_source, chaos_seed, chaos_rate, source, stream_model, stream_prompt, stream_output)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		entry.Timestamp, entry.TenantID, entry.AgentName, entry.SessionID, entry.Protocol,
 		entry.RequestMethod, entry.RequestPath,
 		entry.RequestBody, entry.ResponseStatus, entry.ResponseBody,
 		entry.LatencyMs, entry.ToolCallsCount, boolToInt(entry.Streaming),
 		entry.Error, entry.ScenarioName, boolToInt(entry.Truncated), entry.ChaosAction, entry.ChaosSource, entry.ChaosSeed, entry.ChaosRate,
-		defaultSource(entry.Source),
+		defaultSource(entry.Source), entry.StreamUsage.Model, entry.StreamUsage.PromptTokens, entry.StreamUsage.CompletionTokens,
 	)
 	if err != nil {
 		return err
@@ -227,7 +236,7 @@ func (s *SQLiteStore) Log(ctx context.Context, entry *InteractionLog) error {
 func (s *SQLiteStore) Query(ctx context.Context, filter InteractionFilter) ([]InteractionLog, error) {
 	query := `SELECT id, timestamp, tenant_id, agent_name, session_id, protocol,
 		request_method, request_path, request_body, response_status,
-		response_body, latency_ms, tool_calls_count, streaming, error, scenario_name, truncated, chaos_action, chaos_source, chaos_seed, chaos_rate, source
+		response_body, latency_ms, tool_calls_count, streaming, error, scenario_name, truncated, chaos_action, chaos_source, chaos_seed, chaos_rate, source, stream_model, stream_prompt, stream_output
 		FROM interaction_logs WHERE 1=1`
 
 	var args []any
@@ -297,7 +306,7 @@ func (s *SQLiteStore) Query(ctx context.Context, filter InteractionFilter) ([]In
 			&reqBody, &log.ResponseStatus,
 			&respBody, &log.LatencyMs, &log.ToolCallsCount,
 			&streaming, &errStr, &scenarioName, &truncated, &chaosAction, &chaosSource, &chaosSeed, &chaosRate,
-			&log.Source,
+			&log.Source, &log.StreamUsage.Model, &log.StreamUsage.PromptTokens, &log.StreamUsage.CompletionTokens,
 		); err != nil {
 			return nil, fmt.Errorf("scanning row: %w", err)
 		}
@@ -325,7 +334,7 @@ func (s *SQLiteStore) GetByID(ctx context.Context, id int64) (*InteractionLog, e
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, timestamp, tenant_id, agent_name, session_id, protocol,
 			request_method, request_path, request_body, response_status,
-			response_body, latency_ms, tool_calls_count, streaming, error, scenario_name, truncated, chaos_action, chaos_source, chaos_seed, chaos_rate, source
+			response_body, latency_ms, tool_calls_count, streaming, error, scenario_name, truncated, chaos_action, chaos_source, chaos_seed, chaos_rate, source, stream_model, stream_prompt, stream_output
 		FROM interaction_logs WHERE id = ?`, id)
 
 	var log InteractionLog
@@ -339,7 +348,7 @@ func (s *SQLiteStore) GetByID(ctx context.Context, id int64) (*InteractionLog, e
 		&reqBody, &log.ResponseStatus,
 		&respBody, &log.LatencyMs, &log.ToolCallsCount,
 		&streaming, &errStr, &scenarioName, &truncated, &chaosAction, &chaosSource, &chaosSeed, &chaosRate,
-		&log.Source,
+		&log.Source, &log.StreamUsage.Model, &log.StreamUsage.PromptTokens, &log.StreamUsage.CompletionTokens,
 	); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil

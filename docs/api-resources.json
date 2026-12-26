@@ -1,0 +1,976 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MockAgents resource and token-counting contracts",
+  "$defs": {
+    "OpenAIError": {
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": [
+            "message",
+            "type"
+          ],
+          "properties": {
+            "message": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "param": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "AnthropicError": {
+      "type": "object",
+      "required": [
+        "type",
+        "error"
+      ],
+      "properties": {
+        "type": {
+          "const": "error"
+        },
+        "error": {
+          "type": "object",
+          "required": [
+            "type",
+            "message"
+          ],
+          "properties": {
+            "type": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "Conversation": {
+      "type": "object",
+      "required": [
+        "id",
+        "object",
+        "created_at",
+        "metadata"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "object": {
+          "const": "conversation"
+        },
+        "created_at": {
+          "type": "integer"
+        },
+        "metadata": {
+          "type": "object"
+        }
+      }
+    },
+    "NewConversationItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "default": "message",
+          "description": "The mock replays message, function_call and function_call_output items."
+        },
+        "object": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "integer"
+        },
+        "role": {
+          "type": "string",
+          "description": "Defaults to user for message items."
+        },
+        "content": {
+          "description": "Text or a list of content parts. The handler preserves raw JSON."
+        },
+        "status": {
+          "type": "string",
+          "default": "completed"
+        },
+        "call_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "arguments": {
+          "type": "string"
+        },
+        "output": {
+          "description": "Tool result as raw JSON."
+        }
+      }
+    },
+    "ConversationItem": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/NewConversationItem"
+        },
+        {
+          "required": [
+            "id",
+            "object",
+            "type",
+            "status",
+            "created_at"
+          ],
+          "properties": {
+            "object": {
+              "const": "conversation.item"
+            }
+          }
+        }
+      ]
+    },
+    "CreateConversation": {
+      "type": "object",
+      "properties": {
+        "metadata": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NewConversationItem"
+          }
+        }
+      }
+    },
+    "UpdateConversation": {
+      "type": "object",
+      "properties": {
+        "metadata": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "AppendItems": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NewConversationItem"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "ConversationItems": {
+      "type": "object",
+      "required": [
+        "object",
+        "data",
+        "has_more"
+      ],
+      "properties": {
+        "object": {
+          "const": "list"
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationItem"
+          }
+        },
+        "first_id": {
+          "type": "string"
+        },
+        "last_id": {
+          "type": "string"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ConversationDeleted": {
+      "type": "object",
+      "required": [
+        "id",
+        "object",
+        "deleted"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "object": {
+          "const": "conversation.deleted"
+        },
+        "deleted": {
+          "const": true
+        }
+      }
+    },
+    "MessageBatch": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "processing_status",
+        "request_counts",
+        "ended_at",
+        "created_at",
+        "expires_at",
+        "archived_at",
+        "cancel_initiated_at",
+        "results_url"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "message_batch"
+        },
+        "processing_status": {
+          "enum": [
+            "in_progress",
+            "canceling",
+            "ended"
+          ]
+        },
+        "request_counts": {
+          "type": "object",
+          "required": [
+            "processing",
+            "succeeded",
+            "errored",
+            "canceled",
+            "expired"
+          ],
+          "properties": {
+            "processing": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "succeeded": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "errored": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "canceled": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "expired": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "archived_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "cancel_initiated_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "results_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "MessageBatchList": {
+      "type": "object",
+      "required": [
+        "data",
+        "has_more",
+        "first_id",
+        "last_id"
+      ],
+      "properties": {
+        "data": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MessageBatch"
+          }
+        },
+        "has_more": {
+          "const": false
+        },
+        "first_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "MessageBatchDeleted": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "const": "message_batch_deleted"
+        }
+      }
+    },
+    "CreateMessageBatch": {
+      "type": "object",
+      "required": [
+        "requests"
+      ],
+      "properties": {
+        "requests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "custom_id",
+              "params"
+            ],
+            "properties": {
+              "custom_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "description": "Unique per batch. The handler limits UTF-8 encoded IDs to 256 bytes."
+              },
+              "params": {
+                "not": {
+                  "type": "null"
+                },
+                "description": "Non-null Messages request. Additional validation occurs per record during dispatch. Streaming is disabled."
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 100000
+        }
+      }
+    },
+    "MessageBatchLine": {
+      "type": "object",
+      "required": [
+        "custom_id",
+        "result"
+      ],
+      "properties": {
+        "custom_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Unique per batch. The handler limits UTF-8 encoded IDs to 256 bytes."
+        },
+        "result": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "type",
+                "message"
+              ],
+              "properties": {
+                "type": {
+                  "const": "succeeded"
+                },
+                "message": {
+                  "type": "object"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "type",
+                "error"
+              ],
+              "properties": {
+                "type": {
+                  "const": "errored"
+                },
+                "error": {
+                  "type": "object"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "const": "canceled"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "CountTokensResult": {
+      "type": "object",
+      "required": [
+        "input_tokens"
+      ],
+      "properties": {
+        "input_tokens": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "FileUpload": {
+      "type": "object",
+      "required": [
+        "file",
+        "purpose"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "format": "binary",
+          "description": "Up to 50 MiB. The full multipart body is limited to 51 MiB. A lower listener limit can apply."
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "examples": [
+            "batch"
+          ]
+        }
+      }
+    },
+    "File": {
+      "type": "object",
+      "required": [
+        "id",
+        "object",
+        "bytes",
+        "created_at",
+        "filename",
+        "purpose",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "object": {
+          "const": "file"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "created_at": {
+          "type": "integer"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "const": "processed"
+        }
+      }
+    },
+    "Files": {
+      "type": "object",
+      "required": [
+        "object",
+        "data"
+      ],
+      "properties": {
+        "object": {
+          "const": "list"
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/File"
+          }
+        }
+      }
+    },
+    "FileDeleted": {
+      "type": "object",
+      "required": [
+        "id",
+        "object",
+        "deleted"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "object": {
+          "const": "file"
+        },
+        "deleted": {
+          "const": true
+        }
+      }
+    },
+    "CreateBatch": {
+      "type": "object",
+      "required": [
+        "input_file_id",
+        "endpoint"
+      ],
+      "properties": {
+        "input_file_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "endpoint": {
+          "enum": [
+            "/v1/chat/completions",
+            "/v1/embeddings",
+            "/v1/responses"
+          ]
+        },
+        "completion_window": {
+          "type": "string",
+          "default": "24h"
+        },
+        "metadata": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "BatchInputLine": {
+      "type": "object",
+      "required": [
+        "custom_id",
+        "url",
+        "body"
+      ],
+      "properties": {
+        "custom_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Unique per batch. The handler limits UTF-8 encoded IDs to 256 bytes."
+        },
+        "method": {
+          "type": "string",
+          "pattern": "^([pP][oO][sS][tT])?$",
+          "default": "POST"
+        },
+        "url": {
+          "enum": [
+            "/v1/chat/completions",
+            "/v1/embeddings",
+            "/v1/responses"
+          ]
+        },
+        "body": {
+          "description": "Provider request for the URL. The URL must equal the batch endpoint."
+        }
+      },
+      "examples": [
+        {
+          "custom_id": "one",
+          "method": "POST",
+          "url": "/v1/responses",
+          "body": {
+            "model": "gpt-4o",
+            "input": "hello"
+          }
+        }
+      ]
+    },
+    "BatchOutputLine": {
+      "type": "object",
+      "required": [
+        "id",
+        "custom_id",
+        "response",
+        "error"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "custom_id": {
+          "type": "string"
+        },
+        "response": {
+          "type": "object",
+          "required": [
+            "status_code",
+            "request_id",
+            "body"
+          ],
+          "properties": {
+            "status_code": {
+              "type": "integer"
+            },
+            "request_id": {
+              "type": "string"
+            },
+            "body": {
+              "description": "JSON returned by the target endpoint, including non-2xx replies."
+            }
+          }
+        },
+        "error": {
+          "type": "null"
+        }
+      }
+    },
+    "BatchErrorLine": {
+      "type": "object",
+      "required": [
+        "id",
+        "custom_id",
+        "response",
+        "error"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "custom_id": {
+          "type": "string"
+        },
+        "response": {
+          "type": "null"
+        },
+        "error": {
+          "type": "object",
+          "required": [
+            "code",
+            "message"
+          ],
+          "properties": {
+            "code": {
+              "enum": [
+                "invalid_json",
+                "invalid_request"
+              ]
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "Batch": {
+      "type": "object",
+      "required": [
+        "id",
+        "object",
+        "endpoint",
+        "errors",
+        "input_file_id",
+        "completion_window",
+        "status",
+        "created_at",
+        "in_progress_at",
+        "expires_at",
+        "request_counts",
+        "metadata"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "object": {
+          "const": "batch"
+        },
+        "endpoint": {
+          "enum": [
+            "/v1/chat/completions",
+            "/v1/embeddings",
+            "/v1/responses"
+          ]
+        },
+        "errors": {
+          "type": "null"
+        },
+        "input_file_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "completion_window": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "in_progress",
+            "completed",
+            "cancelled"
+          ]
+        },
+        "output_file_id": {
+          "type": "string"
+        },
+        "error_file_id": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "integer"
+        },
+        "in_progress_at": {
+          "type": "integer"
+        },
+        "expires_at": {
+          "type": "integer"
+        },
+        "completed_at": {
+          "type": "integer"
+        },
+        "failed_at": {
+          "type": "integer"
+        },
+        "cancelling_at": {
+          "type": "integer"
+        },
+        "cancelled_at": {
+          "type": "integer"
+        },
+        "request_counts": {
+          "type": "object",
+          "required": [
+            "total",
+            "completed",
+            "failed"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "completed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "metadata": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "Batches": {
+      "type": "object",
+      "required": [
+        "object",
+        "data",
+        "has_more"
+      ],
+      "properties": {
+        "object": {
+          "const": "list"
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Batch"
+          }
+        },
+        "has_more": {
+          "const": false
+        },
+        "first_id": {
+          "type": "string"
+        },
+        "last_id": {
+          "type": "string"
+        }
+      }
+    },
+    "CountTokensRequest": {
+      "type": "object",
+      "required": [
+        "model",
+        "messages"
+      ],
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "role",
+              "content"
+            ],
+            "properties": {
+              "role": {
+                "type": "string"
+              },
+              "content": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "system": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          ]
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "input_schema": {
+                "type": "object"
+              },
+              "cache_control": {}
+            }
+          }
+        },
+        "max_tokens": {
+          "type": "integer"
+        },
+        "stream": {
+          "type": "boolean"
+        },
+        "tool_choice": {
+          "type": "object"
+        },
+        "thinking": {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string"
+            },
+            "budget_tokens": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -35,7 +35,7 @@ type LogHandlers struct {
 
 // LogWithCost is the wire shape returned by ListLogs when a pricing
 // table is configured. It embeds InteractionLog and adds a computed
-// cost breakdown pulled from the response_body's usage block.
+// cost breakdown from the adapter or the saved response body.
 type LogWithCost struct {
 	storage.InteractionLog
 	PromptTokens     int     `json:"prompt_tokens"`
@@ -44,15 +44,22 @@ type LogWithCost struct {
 	CostUSD          float64 `json:"cost_usd"`
 }
 
-// annotate wraps a row with its computed usage + cost. Returns a
-// zero-cost LogWithCost when the table is unset or the response body
-// has no usage block.
+// interactionUsage prefers generated counts. Gemini JSON-array streams also
+// contain wire usage, which must never be charged a second time.
+func interactionUsage(row *storage.InteractionLog, body string) pricing.Usage {
+	if row.StreamUsage.Model != "" || row.StreamUsage.Total() > 0 {
+		return row.StreamUsage
+	}
+	return pricing.ExtractUsageForPath([]byte(body), row.RequestPath)
+}
+
+// annotate projects an interaction with its usage and estimated cost.
 func annotate(row storage.InteractionLog, table *pricing.Table) LogWithCost {
 	out := LogWithCost{InteractionLog: row}
 	if table == nil {
 		return out
 	}
-	usage := pricing.ExtractUsageForPath([]byte(row.ResponseBody), row.RequestPath)
+	usage := interactionUsage(&row, row.ResponseBody)
 	out.PromptTokens = usage.PromptTokens
 	out.CompletionTokens = usage.CompletionTokens
 	out.Model = usage.Model
@@ -119,10 +126,10 @@ func (h *LogHandlers) ListLogs(w http.ResponseWriter, r *http.Request) {
 		logs = []storage.InteractionLog{}
 	}
 	// Annotate every row with computed token counts and cost pulled
-	// from the stored response body. When Prices is unset this is a
+	// from saved stream counts or the stored response body. Without prices this is a
 	// cheap zero-cost passthrough.
 	//
-	// Note the ordering: cost is derived from the response body, so the
+	// JSON cost can depend on the response body, so the
 	// projection below has to come AFTER annotation or a metadata-only listing
 	// would silently report every request as free.
 	annotated := make([]LogWithCost, len(logs))
@@ -377,13 +384,9 @@ func applyLogBodyMode(mode LogBodyMode, body string) string {
 //
 // The captureWriter itself is pooled via captureWriterPool so each
 // request reuses both the struct and the body slice's backing array.
-// The optional spendHook is called once per captured interaction with the
-// caller's tenant id and the raw response body, so per-tenant spend accounting
-// (REF-08 slice C) can compute the response's cost and accrue it. It receives
-// the request path and raw body (not the privacy-masked one) to resolve model
-// identity and usage, never content. nil disables it.
-func InteractionCapture(worker *LogWorker, bodyMode LogBodyMode, spendHook ...func(tenantID, path, respBody string)) func(http.Handler) http.Handler {
-	var hook func(tenantID, path, respBody string)
+// The optional spendHook receives only tenant identity and token usage.
+func InteractionCapture(worker *LogWorker, bodyMode LogBodyMode, spendHook ...func(tenantID string, usage pricing.Usage)) func(http.Handler) http.Handler {
+	var hook func(tenantID string, usage pricing.Usage)
 	if len(spendHook) > 0 {
 		hook = spendHook[0]
 	}
@@ -508,12 +511,15 @@ func InteractionCapture(worker *LogWorker, bodyMode LogBodyMode, spendHook ...fu
 			} else if reqID := requestIDFromContext(r.Context()); reqID != "" {
 				entry.SessionID = reqID
 			}
-			// Accrue this response's cost against the tenant's monthly spend
-			// (REF-08 slice C). Uses the raw response body for the usage numbers;
-			// streaming responses have no captured body, so their spend isn't
-			// counted (a documented soft-margin limitation).
-			if hook != nil {
-				hook(entry.TenantID, path, respBody)
+			// Charge before queue submission, even when logging is disabled.
+			// Stream frames never need to be copied or parsed for accounting.
+			if entry.ResponseStatus >= 200 && entry.ResponseStatus < 300 {
+				if u := meta.StreamUsage; u != nil {
+					entry.StreamUsage = pricing.Usage{Model: u.Model, PromptTokens: u.PromptTokens, CompletionTokens: u.CompletionTokens}
+				}
+				if hook != nil {
+					hook(entry.TenantID, interactionUsage(entry, respBody))
+				}
 			}
 			if !logging {
 				return

@@ -38,6 +38,22 @@ type RequestMeta struct {
 	// Error is the engine error string when ProcessRequest failed, so
 	// a failed interaction row carries why it failed. Empty on success.
 	Error string
+	// StreamUsage is set once the adapter has generated a successful stream,
+	// even if the client did not request usage frames or later disconnects.
+	StreamUsage *StreamUsage
+}
+
+// StreamUsage contains only provider accounting data, never message content.
+type StreamUsage struct {
+	Model                          string
+	PromptTokens, CompletionTokens int
+}
+
+// SetStreamUsage records the generated response once, independent of framing.
+func (m *RequestMeta) SetStreamUsage(model string, prompt, completion int) {
+	if m != nil {
+		m.StreamUsage = &StreamUsage{Model: model, PromptTokens: prompt, CompletionTokens: completion}
+	}
 }
 
 // tenantKey is the unexported context key the engine uses to thread
