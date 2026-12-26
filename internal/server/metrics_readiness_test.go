@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -30,6 +31,12 @@ import (
 // isolation.
 func obsTestServer(t *testing.T, mutate func(*Config), agents ...*types.AgentDefinition) (*httptest.Server, *metrics.Registry) {
 	t.Helper()
+	ts, reg, _ := obsTestServerWithLifecycle(t, mutate, agents...)
+	return ts, reg
+}
+
+func obsTestServerWithLifecycle(t *testing.T, mutate func(*Config), agents ...*types.AgentDefinition) (*httptest.Server, *metrics.Registry, *Server) {
+	t.Helper()
 	registry := engine.NewAgentRegistry()
 	for _, a := range agents {
 		registry.Register(a)
@@ -48,8 +55,41 @@ func obsTestServer(t *testing.T, mutate func(*Config), agents ...*types.AgentDef
 
 	srv := New(eng, cfg, logger)
 	ts := httptest.NewServer(srv.httpServer.Handler)
-	t.Cleanup(ts.Close)
-	return ts, reg
+	t.Cleanup(func() {
+		// Stop the test listener first, then drain MockAgents' log and audit
+		// workers before the caller closes its SQLite stores or TempDirs.
+		ts.Close()
+		assert.NoError(t, srv.Shutdown())
+	})
+	return ts, reg, srv
+}
+
+// Cleanup must stop the worker before caller-owned stores are closed. Checking
+// lifecycle state after the child cleanup avoids a timing-based poll or sleep.
+func TestObsTestServerDrainsLogWorkerBeforeStoreCleanup(t *testing.T) {
+	t.Run("request", func(t *testing.T) {
+		store, err := storage.NewSQLiteStore(filepath.Join(t.TempDir(), "logs.db"))
+		require.NoError(t, err)
+		var srv *Server
+		t.Cleanup(func() {
+			defer func() { assert.NoError(t, store.Close()) }()
+			require.NotNil(t, srv)
+			require.NotNil(t, srv.logWorker)
+			// Even if this assertion fails, drain the worker before closing the
+			// store so the regression itself cannot leak a goroutine or file.
+			if !srv.logWorker.stopped.Load() {
+				defer func() { assert.NoError(t, srv.Shutdown()) }()
+			}
+			assert.True(t, srv.logWorker.stopped.Load(), "server cleanup must stop the log worker")
+			assert.Equal(t, uint64(1), srv.logWorker.Metrics().Written)
+			rows, err := store.Query(context.Background(), storage.InteractionFilter{Limit: 10})
+			require.NoError(t, err)
+			require.Len(t, rows, 1)
+		})
+		var ts *httptest.Server
+		ts, _, srv = obsTestServerWithLifecycle(t, func(c *Config) { c.LogStore = store }, testFullAgent("obs-cleanup", "gpt-cleanup"))
+		require.Equal(t, http.StatusOK, chat(t, ts, "gpt-cleanup", "hello"))
+	})
 }
 
 func scrape(t *testing.T, ts *httptest.Server, opts ...func(*http.Request)) (int, string, http.Header) {
