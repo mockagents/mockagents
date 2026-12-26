@@ -7,6 +7,8 @@
 [![MCP Conformance](https://github.com/mockagents/mockagents/actions/workflows/mcp-conformance.yml/badge.svg)](https://github.com/mockagents/mockagents/actions/workflows/mcp-conformance.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
+**[MockAgents website](https://mockagents.github.io/mockagents/)** · [Quickstart](https://mockagents.github.io/mockagents/getting-started/quickstart/) · [Workshop guide](https://mockagents.github.io/mockagents/getting-started/workshop/) · [Hands-on labs](https://mockagents.github.io/mockagents/getting-started/labs/)
+
 MockAgents is a single pure-Go binary that stands in for the services your agent
 talks to — the OpenAI, Anthropic, Google Gemini, Amazon Bedrock, and Ollama HTTP
 APIs, MCP servers, A2A agents, and vector databases. Point your app's base URL at it and your existing SDK code just
@@ -390,7 +392,8 @@ and Chroma profiles expose the same store. CI runs it on every push.
 
 ## Developer workshop
 
-Try [12 guided exercises](demo/workshop/README.md) with three standalone clients.
+[Read the workshop guide](https://mockagents.github.io/mockagents/getting-started/workshop/)
+or [run the 12 exercises locally](demo/workshop/README.md#start-here) with three standalone clients.
 Use Python to reconcile a batch of invoices, TypeScript to validate tool calls,
 and Go to route alerts and recover from failures. The **Live server** view shows
 the real MockAgents interaction log alongside the client decisions.
