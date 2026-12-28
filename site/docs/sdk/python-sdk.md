@@ -2,8 +2,13 @@
 
 ## Install
 
-The package is not on PyPI yet, so `pip install mockagents` fails. Install it from
-the repository, in a virtual environment:
+In a virtual environment:
+
+```bash
+python -m pip install pytest openai mockagents==0.6.0-rc.3
+```
+
+To use the current `main` instead, install from the repository:
 
 ```bash
 python -m pip install pytest openai "mockagents @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"

@@ -63,10 +63,15 @@ export OPENAI_API_KEY=mock
 | --- | --- |
 | CLI for Windows, macOS or Linux | [Release downloads and checksums](site/docs/getting-started/installation.md#binary-download) |
 | CLI from Go | `go install github.com/mockagents/mockagents/cmd/mockagents@latest` |
-| Container | [Build the image from a checkout](site/docs/getting-started/docker.md) |
-| Python and pytest | [Install from Git](site/docs/sdk/python-sdk.md#install) |
-| TypeScript and Vitest | [Build and install both local packages](site/docs/sdk/typescript-sdk.md#install) |
+| npx | `npx mockagents@0.6.0-rc.3 start` |
+| pipx | `pipx run mockagents==0.6.0-rc.3 start` |
+| Docker | [`docker run -p 127.0.0.1:8080:8080 mockagents/mockagents:0.6.0-rc.3`](site/docs/getting-started/docker.md) |
+| Python and pytest | [`pip install mockagents==0.6.0-rc.3`](site/docs/sdk/python-sdk.md#install) |
+| TypeScript and Vitest | [`npm install -D @mockagents/sdk@0.6.0-rc.3 @mockagents/vitest@0.6.0-rc.3`](site/docs/sdk/typescript-sdk.md#install) |
 | Go SDK | `go get github.com/mockagents/mockagents/sdk/go/mockagents` |
+
+The npm, PyPI and Docker packages start with the release candidate 0.6.0-rc.3. Homebrew
+follows with 0.6.0.
 
 The website covers `main`, including [unreleased changes](CHANGELOG.md#unreleased).
 See [installation options](site/docs/getting-started/installation.md) and the

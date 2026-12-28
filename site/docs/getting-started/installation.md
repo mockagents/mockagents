@@ -1,9 +1,18 @@
 # Installation
 
-The latest release is **0.5.0**. A binary from the releases page and `go install`
-both work today. The container image, PyPI, npm and Homebrew packages are built
-in the repository but not published yet; each section below gives a route that
-works in the meantime.
+The latest stable release is **0.5.0**, as a binary or with `go install`. The release
+candidate **0.6.0-rc.3** is also on npm, PyPI, Docker Hub and GHCR. It is the first
+version there, so the commands for those registries name it.
+
+| Install with | Command |
+|---|---|
+| [Binary](#binary-download) | Download from GitHub Releases |
+| [Go](#go-install) | `go install github.com/mockagents/mockagents/cmd/mockagents@latest` |
+| [npx](#npx-and-pipx) | `npx mockagents@0.6.0-rc.3 start` |
+| [pipx](#npx-and-pipx) | `pipx run mockagents==0.6.0-rc.3 start` |
+| [Docker](#docker) | `docker run --rm -p 127.0.0.1:8080:8080 mockagents/mockagents:0.6.0-rc.3` |
+
+Homebrew follows with 0.6.0.
 
 !!! note "These docs follow `main`"
     A few things described here may be newer than the last release. The
@@ -61,25 +70,36 @@ empty, use the `bin` folder under `go env GOPATH`.
 A Go installation can report `mockagents version dev`. Check the module revision
 with `go version -m` followed by the path to the installed executable.
 
+## npx and pipx
+
+Both run MockAgents without a separate installation. They download the binary of the
+same version from GitHub Releases on first use.
+
+```bash
+npx mockagents@0.6.0-rc.3 start
+```
+
+```bash
+pipx run mockagents==0.6.0-rc.3 start
+```
+
+In a directory without an `agents` folder, `start` serves a built-in example agent on
+port 8080.
+
 ## Docker
 
-!!! warning "Not published yet"
-    `docker pull mockagents/mockagents` fails: there is no image on Docker Hub or
-    GHCR. Build it from a checkout:
-
-    ```bash
-    git clone https://github.com/mockagents/mockagents.git
-    docker build -t mockagents/mockagents mockagents
-    ```
+The image is on Docker Hub as `mockagents/mockagents` and on GHCR as
+`ghcr.io/mockagents/mockagents`. Name the version: the `latest` tag comes with the
+stable 0.6.0 release.
 
 Run one of the following commands. The first uses the example included in the
 image. The second needs an existing `agents` directory with a valid agent.
 
 ```bash
-docker run --rm -p 127.0.0.1:8080:8080 mockagents/mockagents
+docker run --rm -p 127.0.0.1:8080:8080 mockagents/mockagents:0.6.0-rc.3
 
 # Alternatively, use your own fixtures and keep the logs in a named volume.
-docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/agents:/agents:ro" -v mockagents-data:/data mockagents/mockagents
+docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/agents:/agents:ro" -v mockagents-data:/data mockagents/mockagents:0.6.0-rc.3
 ```
 
 `127.0.0.1:` keeps the server private to your machine. With `-p 8080:8080` anyone on
@@ -100,15 +120,19 @@ manager, scenarios, assertions and streaming helpers; the
 
 === "Python"
 
-    Not on PyPI yet. Install from the repository, in a virtual environment:
+    In a virtual environment:
 
     ```bash
-    pip install "mockagents @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"
+    pip install mockagents==0.6.0-rc.3
     ```
 
 === "TypeScript"
 
-    Not on npm yet. Build the packages from a checkout: see the
+    ```bash
+    npm install -D @mockagents/sdk@0.6.0-rc.3 @mockagents/vitest@0.6.0-rc.3
+    ```
+
+    `@mockagents/vitest` is the helper for Vitest and Jest. See the
     [TypeScript SDK guide](../sdk/typescript-sdk.md#install).
 
 === "Go"
@@ -151,12 +175,10 @@ The Go SDK's `NewInProcessClient` needs no binary.
 
 ## Not available yet
 
-These commands appear in the project but fail today, because the packages behind
-them are not public yet: `brew install mockagents/tap/mockagents`,
-`npx mockagents`, `pipx install mockagents`, `pip install mockagents`,
-`npm install @mockagents/sdk` and `docker pull mockagents/mockagents`. The
+`brew install mockagents/tap/mockagents` and `docker pull mockagents/mockagents`
+without a version fail until the stable 0.6.0 release. The
 [install-paths workflow](https://github.com/mockagents/mockagents/actions/workflows/install-paths.yml)
-checks each one daily.
+tests every install method on a clean machine.
 
 ## Verify Installation
 

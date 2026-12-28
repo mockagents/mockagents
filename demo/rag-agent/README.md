@@ -19,7 +19,7 @@ You need the `mockagents` binary. From a checkout of this repo:
 make build                      # produces ./mockagents at the repo root
 cd demo/rag-agent
 pip install -r requirements.txt
-pip install -e ../../sdk/python # the SDK isn't on PyPI yet — see the repo README
+pip install -e ../../sdk/python # the SDK from this checkout
 ```
 
 Then the one command:

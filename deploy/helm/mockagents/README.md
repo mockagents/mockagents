@@ -22,7 +22,7 @@ Or, more ergonomically, pass a values file:
 ```yaml
 # my-values.yaml
 image:
-  tag: "0.5.0"
+  tag: "0.6.0-rc.3"
 
 agents:
   inline:

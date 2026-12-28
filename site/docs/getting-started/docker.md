@@ -5,18 +5,21 @@ Kubernetes, see [Deployment](../guides/deployment.md).
 
 ## Get the image
 
-!!! warning "No published image yet"
-    There is no image on Docker Hub or GHCR yet. Build it from a checkout, which
-    takes a minute or two:
+```bash
+docker pull mockagents/mockagents:0.6.0-rc.3
+```
 
-    ```bash
-    git clone https://github.com/mockagents/mockagents.git
-    cd mockagents
-    docker build -t mockagents:local .
-    ```
+The same image is on GHCR as `ghcr.io/mockagents/mockagents:0.6.0-rc.3`. Name the
+version: the `latest` tag comes with the stable 0.6.0 release.
 
-    The [install-paths workflow](https://github.com/mockagents/mockagents/actions/workflows/install-paths.yml)
-    checks daily whether a published image exists.
+To use the current `main` instead, build the image from a checkout and use
+`mockagents:local` as the image name in the commands below:
+
+```bash
+git clone https://github.com/mockagents/mockagents.git
+cd mockagents
+docker build -t mockagents:local .
+```
 
 ## Start it
 
@@ -27,7 +30,7 @@ name `gpt-4o`.
 
 ```bash
 docker run --rm --name mockagents -p 127.0.0.1:8080:8080 \
-  -v "$PWD/agents:/agents:ro" mockagents:local
+  -v "$PWD/agents:/agents:ro" mockagents/mockagents:0.6.0-rc.3
 ```
 
 In another terminal:
@@ -58,7 +61,7 @@ that user must be able to write to it. A named volume avoids the problem:
 
 ```bash
 docker run --rm -p 127.0.0.1:8080:8080 \
-  -v "$PWD/agents:/agents:ro" -v mockagents-data:/data mockagents:local
+  -v "$PWD/agents:/agents:ro" -v mockagents-data:/data mockagents/mockagents:0.6.0-rc.3
 ```
 
 ## Pass options
@@ -67,7 +70,7 @@ Anything after the image name replaces the default command, so repeat the parts
 you still need:
 
 ```bash
-docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/agents:/agents:ro" mockagents:local \
+docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/agents:/agents:ro" mockagents/mockagents:0.6.0-rc.3 \
   start --host 0.0.0.0 --agents-dir /agents --watch --log-level debug
 ```
 
@@ -78,7 +81,7 @@ Environment variables are often simpler, because they leave the command alone:
 
 ```bash
 docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/agents:/agents:ro" \
-  -e MOCKAGENTS_LOG_BODIES=none mockagents:local
+  -e MOCKAGENTS_LOG_BODIES=none mockagents/mockagents:0.6.0-rc.3
 ```
 
 [Configuration](../reference/configuration.md) lists them all.
@@ -88,8 +91,8 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/agents:/agents:ro" \
 The image contains the whole CLI:
 
 ```bash
-docker run --rm -v "$PWD/agents:/agents:ro" mockagents:local validate /agents
-docker run --rm -v "$PWD/agents:/agents:ro" mockagents:local test --agents-dir /agents
+docker run --rm -v "$PWD/agents:/agents:ro" mockagents/mockagents:0.6.0-rc.3 validate /agents
+docker run --rm -v "$PWD/agents:/agents:ro" mockagents/mockagents:0.6.0-rc.3 test --agents-dir /agents
 ```
 
 `test` needs at least one [test suite](../guides/test-suites.md) in the folder.
@@ -98,7 +101,7 @@ To serve an MCP mock, put an [`MCPServer` file](../guides/mcp.md) in the folder,
 publish the port, and bind it to all interfaces:
 
 ```bash
-docker run --rm -p 127.0.0.1:8081:8081 -v "$PWD/agents:/agents:ro" mockagents:local \
+docker run --rm -p 127.0.0.1:8081:8081 -v "$PWD/agents:/agents:ro" mockagents/mockagents:0.6.0-rc.3 \
   mcp --bind 0.0.0.0 --agents-dir /agents
 ```
 
@@ -107,7 +110,7 @@ docker run --rm -p 127.0.0.1:8081:8081 -v "$PWD/agents:/agents:ro" mockagents:lo
 To ship an image that needs no mount, copy your agents in and remove the example:
 
 ```dockerfile title="Dockerfile"
-FROM mockagents:local
+FROM mockagents/mockagents:0.6.0-rc.3
 RUN rm /agents/example-agent.yaml
 COPY agents/ /agents/
 ```
@@ -120,7 +123,7 @@ name:
 ```yaml title="compose.yaml"
 services:
   mockagents:
-    image: mockagents:local
+    image: mockagents/mockagents:0.6.0-rc.3
     volumes:
       - ./agents:/agents:ro
     healthcheck:
