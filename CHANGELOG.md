@@ -171,6 +171,10 @@ milestones that preceded it; all are on `main`.
 
 ### Fixed
 
+- The [integration project](site/docs/getting-started/feature-guides/index.md) checks
+  accept a build of a release tag with `--track main`. They rejected its version,
+  which stopped the 0.6.0-rc.2 release before it published anything.
+
 - **The Python and npm `mockagents` commands no longer restart themselves without
   end.** In an environment with the Python SDK, `command -v mockagents` finds the
   package's own command. With `MOCKAGENTS_BINARY` or `MOCKAGENTS_BIN` set to it, the

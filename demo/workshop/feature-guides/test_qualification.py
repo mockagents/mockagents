@@ -48,6 +48,17 @@ class CandidateEvidenceTests(unittest.TestCase):
             with self.subTest(version=version):
                 self.assertFalse(q.is_source_version(version))
 
+    def test_checkout_builds(self):
+        # On the release tag Go stamps the exact version, which stopped 0.6.0-rc.2.
+        package = q.HERE.parents[2] / "sdk/npx/package.json"
+        release = json.loads(package.read_text(encoding="utf-8"))["version"]
+        for version in ("dev", "0.0.0-20261226064436-2aceba6ec49d", release, release + "+dirty"):
+            with self.subTest(version=version):
+                self.assertTrue(q.is_checkout_build(version))
+        for version in ("0.5.0", release + ".1", "v" + release, "", "unverified"):
+            with self.subTest(version=version):
+                self.assertFalse(q.is_checkout_build(version))
+
     def test_invalid_identity(self):
         for identity in (("dev", *self.identity[1:]), ("0.6.0-rc.02", *self.identity[1:]),
                          (self.identity[0], "bad", self.identity[2]), (*self.identity[:2], "")):

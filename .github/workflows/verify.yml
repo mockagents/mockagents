@@ -113,6 +113,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # Go stamps the tag's version into a build of a tagged commit. Build that way
+      # here too, so a check that fails only on a release tag fails before it.
+      - run: git tag -f "v$(node -p "require('./sdk/npx/package.json').version")"
       - run: go build -o mockagents ./cmd/mockagents
       - working-directory: gui
         run: npm ci --no-audit --no-fund && npm audit --omit=dev --audit-level=high && npm run typecheck && npm test && npm run build
