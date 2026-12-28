@@ -181,15 +181,7 @@ The Python SDK registers a pytest plugin. Its `mockagents` fixture starts and
 stops a server for you and points the provider SDKs at it — no import, no
 conftest, no fixture wiring.
 
-The SDK is not on PyPI yet, so install it from the Git repository, in the virtual
-environment from step 4 (or a new one):
-
-```bash
-pip install "mockagents @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"
-pip install pytest openai
-```
-
-Now tell the SDK which server binary to run. It does not search `PATH`:
+First tell the SDK which server binary to run. It does not search `PATH`:
 
 === "Binary in /usr/local/bin"
 
@@ -207,6 +199,18 @@ Now tell the SDK which server binary to run. It does not search `PATH`:
     ```powershell
     $env:MOCKAGENTS_BINARY = (Get-Command mockagents.exe).Source
     ```
+
+Do this before you install the SDK. The package adds its own `mockagents` command to
+the environment, which would be found instead. In a new terminal, set the variable
+before you activate the environment.
+
+The SDK is not on PyPI yet, so install it from the Git repository, in the virtual
+environment from step 4 (or a new one):
+
+```bash
+pip install "mockagents @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"
+pip install pytest openai
+```
 
 Create the test:
 

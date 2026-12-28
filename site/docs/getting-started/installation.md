@@ -127,6 +127,9 @@ automatic discovery and look in these locations first.
 3. the standard system and Homebrew directories, such as `/usr/local/bin`.
 
 If the CLI already runs in your shell, set the path in the same terminal as your tests.
+For Python, do it before you install the SDK, or before you activate an environment that
+has it. The package adds its own `mockagents` command, which these commands would find
+instead of the CLI.
 
 === "macOS or Linux"
 

@@ -126,6 +126,23 @@ def _looks_like_python_wrapper(path: str) -> bool:
         return False
 
 
+def _is_own_launcher(path: str) -> bool:
+    """Detect this package's ``mockagents`` console script, however pip wrote it.
+
+    Every installer embeds ``from mockagents.launcher import main``: in the
+    script itself on POSIX, and uncompressed at the end of the .exe on Windows.
+    Matching that, and not just "a Python script", keeps a user's own wrapper
+    usable through ``$MOCKAGENTS_BINARY``.
+    """
+    try:
+        if os.path.getsize(path) > _MAX_WRAPPER_BYTES:
+            return False
+        with open(path, "rb") as fh:
+            return b"mockagents.launcher" in fh.read()
+    except OSError:
+        return False
+
+
 def _acceptable(path: str, skip: set) -> bool:
     return (
         os.path.isfile(path)
@@ -184,14 +201,26 @@ def find_binary(exclude: Optional[list] = None, version: Optional[str] = None) -
     version's SDK cache when ``version`` is supplied. ``exclude`` is a list of
     paths to ignore (the ``mockagents`` console-script launcher passes its own
     path so it never selects itself). ``PATH`` is deliberately ignored.
+
+    Raises :class:`BinaryNotFoundError` when the variable names this package's
+    own ``mockagents`` command. That command reads the same variable, so running
+    it would start it again without end.
     """
     skip = {os.path.realpath(p) for p in (exclude or []) if p}
 
     # MOCKAGENTS_BIN is the name the TypeScript SDK and @mockagents/vitest use.
     # Accepting both means someone who learned one name does not hit a wall in
     # the other language; MOCKAGENTS_BINARY keeps precedence for back-compat.
-    explicit = os.environ.get("MOCKAGENTS_BINARY") or os.environ.get("MOCKAGENTS_BIN")
+    variable = "MOCKAGENTS_BINARY" if os.environ.get("MOCKAGENTS_BINARY") else "MOCKAGENTS_BIN"
+    explicit = os.environ.get(variable)
     if explicit and Path(explicit).is_file():
+        if os.path.realpath(explicit) in skip or _is_own_launcher(explicit):
+            raise BinaryNotFoundError(
+                f"{variable} is set to {explicit}, which is the Python package's own "
+                "'mockagents' command and not the MockAgents binary.\n"
+                f"Set {variable} to the full path of the binary. Or unset it and run "
+                "'mockagents-install' to download one."
+            )
         return str(Path(explicit).resolve())
 
     name = binary_filename()

@@ -110,6 +110,48 @@ test('findBinary accepts MOCKAGENTS_BINARY and MOCKAGENTS_BIN, BINARY first', ()
   }
 });
 
+test('findBinary refuses this package\'s own command, which would restart itself forever', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ma-npx-self-'));
+  const saved = { BINARY: process.env.MOCKAGENTS_BINARY, BIN: process.env.MOCKAGENTS_BIN };
+  const launcher = path.join(__dirname, '..', 'bin', 'mockagents.js');
+  const write = (name, text) => {
+    const file = path.join(tmp, name);
+    fs.writeFileSync(file, text);
+    return file;
+  };
+  const own = [
+    launcher,
+    write('pnpm-shim', '#!/bin/sh\nexec node "$basedir/../global/5/node_modules/mockagents/bin/mockagents.js" "$@"\n'),
+    write('npm-shim.cmd', '"%_prog%"  "%dp0%\\node_modules\\mockagents\\bin\\mockagents.js" %*\r\n'),
+  ];
+  fs.mkdirSync(path.join(tmp, 'mockagents', 'bin'), { recursive: true });
+  own.push(write(path.join('mockagents', 'bin', 'mockagents.js'), '// another installed copy\n'));
+  if (process.platform !== 'win32') {
+    const link = path.join(tmp, 'npm-link');
+    fs.symlinkSync(launcher, link);
+    own.push(link);
+  }
+  try {
+    for (const name of bin.BINARY_ENV_VARS) {
+      for (const other of bin.BINARY_ENV_VARS) delete process.env[other];
+      for (const file of own) {
+        process.env[name] = file;
+        assert.throws(() => bin.findBinary(), (e) => e.code === 'OWN_LAUNCHER' && e.message.startsWith(`${name} is set to ${file}`));
+      }
+      // Someone's own wrapper script around the binary keeps working.
+      const custom = write('custom', '#!/bin/sh\nexec /opt/mockagents/bin/mockagents "$@"\n');
+      process.env[name] = custom;
+      assert.strictEqual(bin.findBinary(), custom);
+    }
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[`MOCKAGENTS_${key}`];
+      else process.env[`MOCKAGENTS_${key}`] = value;
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('tarCommand uses System32 bsdtar by absolute path on Windows', () => {
   assert.strictEqual(
     bin.tarCommand('win32', { SystemRoot: 'D:' + path.win32.sep + 'Win' }),

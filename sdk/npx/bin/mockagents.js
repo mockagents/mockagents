@@ -12,7 +12,9 @@ const pkg = require('../package.json');
     binary = await ensureBinary(pkg.version);
   } catch (e) {
     console.error(`mockagents: ${e.message}`);
-    if (!String(e.message).includes('brew install')) console.error(INSTALL_HINT);
+    if (e.code !== 'OWN_LAUNCHER' && !String(e.message).includes('brew install')) {
+      console.error(INSTALL_HINT);
+    }
     process.exit(1);
   }
   // Async spawn with signal forwarding: a SIGTERM to this launcher must stop
