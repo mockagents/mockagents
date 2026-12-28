@@ -7,9 +7,12 @@ real LLM tokens.
 
 ## Install
 
-Build the SDK from a checkout outside your project and install the resulting tarball.
-See the [installation guide](https://mockagents.github.io/mockagents/getting-started/installation/)
-for registry availability.
+```bash
+npm install -D @mockagents/sdk
+```
+
+The first version on npm is 0.6.0-rc.2. To use a build from a checkout instead, keep
+the checkout outside your project, pack the SDK and install the tarball:
 
 ```bash
 git clone https://github.com/mockagents/mockagents.git
@@ -25,7 +28,8 @@ Requires Node.js **18 or later** (uses the built-in `fetch`). The package is
 `mockagents` Go binary must be installed in a standard system or Homebrew root,
 or pointed to by `binaryPath`, `MOCKAGENTS_BINARY`, or `MOCKAGENTS_BIN`.
 `PATH`, repository-local builds, and custom install roots are never selected
-implicitly. Install it with
+implicitly. Download it from
+[GitHub Releases](https://github.com/mockagents/mockagents/releases), install it with
 `go install github.com/mockagents/mockagents/cmd/mockagents@latest` or build it
 from the repo with `make build`, then set `binaryPath` or `MOCKAGENTS_BINARY`.
 

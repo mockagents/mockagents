@@ -5,9 +5,14 @@ Auto-spawn [MockAgents](https://github.com/mockagents/mockagents) in your
 at it — so your existing application code runs against a deterministic mock,
 with no token spend and no code changes.
 
-Build both packages outside your project. Build the SDK first because the helper depends on it.
-See the [installation guide](https://mockagents.github.io/mockagents/getting-started/installation/)
-for registry availability.
+```bash
+npm install -D @mockagents/sdk @mockagents/vitest vitest openai
+```
+
+The quick start below uses the `openai` package; leave it out if you don't need it.
+
+The first version on npm is 0.6.0-rc.2. To use builds from a checkout instead, keep the
+checkout outside your project. Build the SDK first because the helper depends on it.
 
 ```bash
 git clone https://github.com/mockagents/mockagents.git
@@ -26,8 +31,9 @@ to install a local copy. Use a Node.js version supported by your Vitest release.
 The helper requires Node.js **18+**. The `mockagents` Go binary must be installed in a
 standard system or Homebrew root, or pointed to by `binaryPath`,
 `MOCKAGENTS_BINARY`, or `MOCKAGENTS_BIN`. `PATH`, repository-local builds, and
-custom install roots are never selected implicitly. Install it with `go install
-github.com/mockagents/mockagents/cmd/mockagents@latest` or build it from the
+custom install roots are never selected implicitly. Download it from
+[GitHub Releases](https://github.com/mockagents/mockagents/releases), install it with
+`go install github.com/mockagents/mockagents/cmd/mockagents@latest` or build it from the
 repo with `make build`, then set `binaryPath` or `MOCKAGENTS_BINARY`.
 
 ## Quick start with Vitest
