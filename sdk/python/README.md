@@ -5,22 +5,30 @@ MCP, and A2A APIs so application and agent tests do not call live providers.
 
 ## Install
 
-Install from Git in an activated virtual environment. The version in this
-checkout is a release candidate. Check [installation options](https://mockagents.github.io/mockagents/getting-started/installation/)
-before trying a registry install.
+In an activated virtual environment:
+
+```bash
+pip install mockagents
+mockagents-install
+```
+
+Python 3.10 through 3.13 is supported. The package controls the MockAgents Go
+binary. `mockagents-install` downloads the binary of the same version from
+[GitHub Releases](https://github.com/mockagents/mockagents/releases). To download it
+on first use instead, set `MOCKAGENTS_AUTO_DOWNLOAD=1`.
+
+To use a binary you already have, set `MOCKAGENTS_BINARY=/absolute/path/to/mockagents`.
+Don't look the path up with `command -v mockagents` in the virtual environment: there it
+finds this package's own `mockagents` command, not the binary.
+
+The first version on PyPI is 0.6.0-rc.2. To install from the repository instead:
 
 ```bash
 pip install "mockagents @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"
 ```
 
-Python 3.10 through 3.13 is supported. The package controls the MockAgents Go
-binary. [Install the CLI](https://github.com/mockagents/mockagents/releases)
-separately and set `MOCKAGENTS_BINARY` to its absolute path. For example, on
-macOS or Linux run `export MOCKAGENTS_BINARY="$(command -v mockagents)"`.
-
-`mockagents-install` and `MOCKAGENTS_AUTO_DOWNLOAD=1` normally request the
-SDK's own version. They require matching release assets. Use an explicit path
-when the checkout is newer than the published CLI.
+The repository can be newer than the published binaries. `mockagents-install` then
+finds no matching release, so set `MOCKAGENTS_BINARY`.
 
 Automatic discovery checks fixed system and Homebrew install roots and ignores
 `PATH`; select a repository-local or custom build explicitly with
