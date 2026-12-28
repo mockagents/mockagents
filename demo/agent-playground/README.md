@@ -40,8 +40,7 @@ playground's fixtures. Nothing else to install: no API keys, no Docker, no Pytho
 - [Limitations](#limitations)
 - Documentation: [Architecture](docs/ARCHITECTURE.md) · [Workflows](docs/WORKFLOWS.md) ·
   [Agents & tools](docs/AGENTS.md) · [Patterns](docs/PATTERNS.md) · [API](docs/API.md) ·
-  [Developer onboarding](docs/ONBOARDING.md) · [Deployment](docs/DEPLOYMENT.md) ·
-  [Verification record](docs/VERIFICATION.md)
+  [Developer onboarding](docs/ONBOARDING.md) · [Deployment](docs/DEPLOYMENT.md)
 
 ## Five-minute tour
 
@@ -168,7 +167,7 @@ own with `--config`. At runtime use the UI, `PATCH /api/agents/{name}`, `PATCH /
 ## Testing and verification
 
 ```bash
-go test ./demo/agent-playground/... -count=1          # 69 tests: unit, integration, contract, end-to-end
+go test ./demo/agent-playground/... -count=1          # unit, integration, contract, end-to-end
 go run ./demo/agent-playground/cmd/playground verify --embedded   # 52 live checks
 go run ./cmd/mockagents test --agents-dir demo/agent-playground/mockagents demo/agent-playground/mock-tests/
 ```
@@ -176,7 +175,8 @@ go run ./cmd/mockagents test --agents-dir demo/agent-playground/mockagents demo/
 The Go tests boot a real mockagents server in-process and drive every workflow path. They check the
 route table against `openapi.yaml` in both directions and validate live responses against the spec's
 schemas. They also prove the watchdog, deadline, panic and crash-recovery guarantees. They run in the
-repository's `go test ./...` and therefore in CI. Results: [docs/VERIFICATION.md](docs/VERIFICATION.md).
+repository's `go test ./...` and therefore in CI. The [testing guide](docs/ONBOARDING.md#3-test-it)
+explains what each package checks.
 
 ## Layout
 

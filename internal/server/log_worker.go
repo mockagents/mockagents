@@ -26,7 +26,7 @@ const (
 // LogWorker owns a bounded queue and a fixed pool of goroutines that
 // persist InteractionLog entries asynchronously. It replaces the old
 // "spawn one goroutine per request" pattern, which was measured as
-// 54 % cumulative GC time under load (see docs/benchmarks/README.md).
+// 54 % cumulative GC time under load.
 //
 // Submit is non-blocking: when the queue is full the entry is dropped
 // and the Dropped counter is incremented. The design intentionally

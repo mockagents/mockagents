@@ -1,7 +1,7 @@
 # Agentic patterns catalog
 
-Every pattern below runs in the playground and is covered by a test ([VERIFICATION.md](VERIFICATION.md)).
-Each entry links to its code.
+Each pattern below runs in the playground and links to its implementation.
+Follow the [testing guide](ONBOARDING.md#3-test-it) to run the tests locally.
 
 ## Orchestration
 

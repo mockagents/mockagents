@@ -6,22 +6,17 @@ and [troubleshooting guide](../site/docs/guides/troubleshooting.md) on GitHub.
 Local API and demo addresses in the examples work after you launch the corresponding
 process on your machine.
 
-Start the [developer workshop](../demo/workshop/README.md) to practice with a live local server.
-[Trace the three clients](../demo/workshop/HOW_MOCKAGENTS_WORKS.md) or review the
-[sample application roadmap](design/sample-application-roadmap.md).
+Use the [developer workshop](../demo/workshop/README.md) to practice with a live local server.
+You can also [trace a stock check](../demo/workshop/HOW_MOCKAGENTS_WORKS.md)
+without starting the workshop.
 
-Start with the [developer handoff](handoff/README.md) for a connected explanation of the product, implementation, contracts, and operating model. The [user documentation](../site/docs/index.md) has the getting-started guides, a guide for each feature and provider, and the reference pages; the [OpenAPI document](api-spec.yaml) covers management, provider and standalone HTTP routes. See [contract scope](api-contracts.md) for transport details and companion schemas.
-
-| Directory / document | Purpose |
+| Guide | What you'll find |
 | --- | --- |
-| [handoff/](handoff/README.md) | Product, architecture, behavior, API, data, tooling, design decisions, onboarding, and operations |
-| [handoff/reference/](handoff/reference/routes.md) | Regenerable route, model, source, and dependency inventories |
-| [reviews/](reviews/2026-09-18-documentation-review-summary.md) | Latest documentation re-review, claim-to-source evidence, probes and remaining application/coverage actions |
-| [guides/](guides/multi-tenant.md) | Existing control-plane guide |
-| [design/](design/realtime-server-vad.md) | Detailed subsystem designs |
-| [benchmarks/](benchmarks/README.md) | Measured performance reports and reproduction instructions |
-| [RELEASING.md](RELEASING.md) | Release procedure and exact-candidate verification requirements |
-
-This structure preserves existing guides, epics, reports, and release material. Historical plans describe intent; current code and tests determine shipped behavior.
-
-The [application action closure](reviews/2026-09-18-application-actions.md) records fixes from the documentation review. [API contract scope](api-contracts.md) describes generated schemas, source coverage checks, and explicit compatibility exclusions.
+| [User guides](../site/docs/index.md) | Installation, configuration, provider examples and SDKs |
+| [Deployment](../site/docs/guides/deployment.md) and [multi-tenancy](guides/multi-tenant.md) | Server setup, access control and tenant isolation |
+| [Kubernetes](../deploy/helm/mockagents/README.md) and [K3s](../homelabsetup/DEPLOY_MOCKAGENTS.md) | Helm installation and homelab setup |
+| [OpenAPI specification](api-spec.yaml) and [API contract scope](api-contracts.md) | HTTP operations, transport details and companion schemas |
+| [Route catalog](reference/routes.md) and [model field dictionary](reference/model-fields.md) | Route handlers, required roles and Go field mappings for JSON and YAML |
+| [Architecture](../ARCHITECTURE.md) | Component diagrams and request flow |
+| [Benchmarks](benchmarks/README.md) | Performance measurements and how to reproduce them |
+| [Release qualification](RELEASING.md) | How MockAgents verifies release artifacts |

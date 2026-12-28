@@ -7,9 +7,6 @@ work is tracked in issues.
 
 ## Now: quality and trust (0.6)
 
-The 2026-10-06 quality review and its resolution plan
-(`docs/reviews/2026-10-06-quality-*.md`) drive the next release:
-
 - **Fail closed in a testing tool** — strict YAML decoding, a pinned CLI
   exit-code contract, and SDK assertions that cannot pass on absent data.
 - **Wire fidelity** — streamed arguments, error shapes and session semantics
