@@ -84,9 +84,13 @@ In an activated Python virtual environment, run the following.
 ```bash
 mkdir -p routing-agent
 cp examples/tool-routing-agent.yaml routing-agent/
-python -m pip install -e sdk/python pytest openai
 export MOCKAGENTS_BINARY="$(command -v mockagents)"
+python -m pip install -e sdk/python pytest openai
 ```
+
+Keep that order. The Python package adds its own `mockagents` command to the
+environment, and `command -v` would find that one instead of the CLI. In a new
+terminal, set the variable before you activate the environment.
 
 Save both Python snippets below in `test_routing.py`. The bundled pytest plugin
 starts its own server. The `mockagents` fixture redirects clients created inside

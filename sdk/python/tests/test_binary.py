@@ -69,6 +69,51 @@ def test_mockagents_binary_wins_over_the_alias(tmp_path, monkeypatch):
     assert _binary.find_binary() == str(primary.resolve())
 
 
+OWN_COMMANDS = {
+    "posix": b"#!/venv/bin/python\nimport sys\nfrom mockagents.launcher import main\nsys.exit(main())\n",
+    "posix-long-path": (
+        b"#!/bin/sh\n'''exec' /" + b"long/" * 40 + b"bin/python \"$0\" \"$@\"\n' '''\n"
+        b"import sys\nfrom mockagents.launcher import main\nsys.exit(main())\n"
+    ),
+    "windows": b"MZ" + bytes(100_000) + b"PK\x03\x04__main__.pyfrom mockagents.launcher import main\n",
+}
+
+
+@pytest.mark.parametrize("variable", ["MOCKAGENTS_BINARY", "MOCKAGENTS_BIN"])
+@pytest.mark.parametrize("content", OWN_COMMANDS.values(), ids=OWN_COMMANDS.keys())
+def test_find_binary_refuses_the_packages_own_command(tmp_path, monkeypatch, variable, content):
+    """In a virtual environment ``command -v mockagents`` finds this command.
+
+    It reads the same variable, so running it would start it again without end.
+    """
+    command = tmp_path / "mockagents"
+    command.write_bytes(content)
+    monkeypatch.delenv("MOCKAGENTS_BINARY", raising=False)
+    monkeypatch.delenv("MOCKAGENTS_BIN", raising=False)
+    monkeypatch.setenv(variable, str(command))
+    with pytest.raises(BinaryNotFoundError, match=f"^{variable} is set to .*own 'mockagents' command"):
+        _binary.find_binary()
+    # Auto-download must not hide the mistake: every later run would repeat it.
+    monkeypatch.setattr(_binary, "download_binary", lambda version: pytest.fail("downloaded"))
+    with pytest.raises(BinaryNotFoundError, match="own 'mockagents' command"):
+        _binary.ensure_binary(auto_download=True)
+
+
+def test_find_binary_refuses_an_excluded_explicit_path(tmp_path, monkeypatch):
+    command = tmp_path / "mockagents"
+    command.write_text(SHEBANG)
+    monkeypatch.setenv("MOCKAGENTS_BINARY", str(command))
+    with pytest.raises(BinaryNotFoundError, match="own 'mockagents' command"):
+        _binary.find_binary(exclude=[str(command)])
+
+
+def test_find_binary_accepts_a_custom_python_wrapper(tmp_path, monkeypatch):
+    wrapper = tmp_path / "mockagents"
+    wrapper.write_text("#!/usr/bin/env python3\nimport os\nos.execv('/opt/mockagents', ['mockagents'])\n")
+    monkeypatch.setenv("MOCKAGENTS_BINARY", str(wrapper))
+    assert _binary.find_binary() == str(wrapper.resolve())
+
+
 def test_find_binary_rejects_working_directory_candidates(tmp_path, monkeypatch):
     workdir = tmp_path / "work"
     workdir.mkdir()

@@ -23,13 +23,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     positional = [a for a in args if not a.startswith("-")]
     version = positional[0] if positional else __version__
 
-    if not force:
-        existing = find_binary(version=version)
-        if existing:
-            print(f"mockagents already available at {existing} (use --force to re-download)")
-            return 0
-
     try:
+        if not force:
+            existing = find_binary(version=version)
+            if existing:
+                print(f"mockagents already available at {existing} (use --force to re-download)")
+                return 0
         path = download_binary(version)
     except BinaryNotFoundError as exc:
         print(f"error: {exc}", file=sys.stderr)

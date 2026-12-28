@@ -19,7 +19,7 @@ on first use instead, set `MOCKAGENTS_AUTO_DOWNLOAD=1`.
 
 To use a binary you already have, set `MOCKAGENTS_BINARY=/absolute/path/to/mockagents`.
 Don't look the path up with `command -v mockagents` in the virtual environment: there it
-finds this package's own `mockagents` command, not the binary.
+finds this package's own `mockagents` command, which the SDK refuses.
 
 The first version on PyPI is 0.6.0-rc.2. To install from the repository instead:
 

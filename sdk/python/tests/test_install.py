@@ -40,3 +40,12 @@ def test_install_download_error_returns_1(monkeypatch, capsys):
     monkeypatch.setattr(install, "download_binary", boom)
     assert install.main([]) == 1
     assert "error: nope" in capsys.readouterr().err
+
+
+def test_install_reports_a_variable_that_names_the_packages_own_command(monkeypatch, capsys):
+    def refuse(**_kwargs):
+        raise BinaryNotFoundError("MOCKAGENTS_BINARY is set to the package's own command")
+
+    monkeypatch.setattr(install, "find_binary", refuse)
+    assert install.main([]) == 1
+    assert "error: MOCKAGENTS_BINARY is set to" in capsys.readouterr().err

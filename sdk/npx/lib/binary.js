@@ -61,10 +61,41 @@ function isFile(p) {
 // this launcher), with MOCKAGENTS_BINARY taking precedence.
 const BINARY_ENV_VARS = ['MOCKAGENTS_BINARY', 'MOCKAGENTS_BIN'];
 
+const LAUNCHER = path.join(__dirname, '..', 'bin', 'mockagents.js');
+const INSTALLED_LAUNCHER = 'mockagents/bin/mockagents.js';
+const MAX_SHIM_BYTES = 64 * 1024;
+
+// Whether `file` is this package's own `mockagents` command: the launcher of any
+// installed copy (npm links to it) or a small script that runs it (pnpm, and npm
+// on Windows).
+function isOwnLauncher(file) {
+  const slashes = (text) => text.replace(/\\/g, '/');
+  try {
+    const real = fs.realpathSync(file);
+    if (real === fs.realpathSync(LAUNCHER)) return true;
+    if (slashes(real).endsWith(`/${INSTALLED_LAUNCHER}`)) return true;
+    if (fs.statSync(real).size > MAX_SHIM_BYTES) return false;
+    return slashes(fs.readFileSync(real, 'utf8')).includes(INSTALLED_LAUNCHER);
+  } catch {
+    return false;
+  }
+}
+
 function findBinary(version) {
   for (const name of BINARY_ENV_VARS) {
     const explicit = process.env[name];
-    if (explicit && isFile(explicit)) return explicit; // reject a directory etc.
+    if (!explicit || !isFile(explicit)) continue; // reject a directory etc.
+    if (isOwnLauncher(explicit)) {
+      // It reads the same variable, so running it would start it again without end.
+      const err = new Error(
+        `${name} is set to ${explicit}, which is the npm package's own 'mockagents' ` +
+          'command and not the MockAgents binary.\n' +
+          `Set ${name} to the full path of the binary, or unset it to let the launcher download one.`,
+      );
+      err.code = 'OWN_LAUNCHER'; // says what to do; the shim adds no install hint
+      throw err;
+    }
+    return explicit;
   }
   if (version) {
     const cached = versionedBinaryPath(version);

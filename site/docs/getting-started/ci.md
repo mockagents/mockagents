@@ -164,7 +164,8 @@ The liveness probe can succeed before those checks pass.
 
 The [pytest plugin](../sdk/python-sdk.md) and the
 [Vitest helper](../sdk/typescript-sdk.md) start and stop a server for each run, so you
-only need the binary. They do not search `PATH`. Tell them where it is:
+only need the binary. They do not search `PATH`. Tell them where it is, before the
+step that installs the Python SDK, which adds its own `mockagents` command:
 
 ```yaml
 - uses: mockagents/mockagents/deploy/actions/setup-mockagents@main

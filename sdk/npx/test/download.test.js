@@ -285,6 +285,17 @@ test('the bin shim exits 1 when the binary cannot be run', { skip: isWindows }, 
   }
 });
 
+test('the bin shim exits 1 instead of running itself', () => {
+  const r = spawnSync(process.execPath, [SHIM, 'start'], {
+    encoding: 'utf8',
+    env: { ...process.env, MOCKAGENTS_BINARY: SHIM },
+    timeout: 20000,
+  });
+  assert.strictEqual(r.status, 1, r.stderr);
+  assert.match(r.stderr, /^mockagents: MOCKAGENTS_BINARY is set to .*own 'mockagents' command/);
+  assert.ok(!r.stderr.includes(bin.INSTALL_HINT), r.stderr);
+});
+
 test('the bin shim reports a failed download with install guidance and exits 1', { skip: isWindows }, () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ma-npx-shim-'));
   const preload = path.join(tmp, 'preload.js');

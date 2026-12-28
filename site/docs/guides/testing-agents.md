@@ -214,7 +214,8 @@ $ export MOCKAGENTS_BINARY="$(command -v mockagents)"
 
 The fixture needs the `mockagents` binary and does not search `PATH` for it. The
 second line above names it explicitly; a Homebrew or system-wide install is found
-without it.
+without it. Run that line before you install the SDK or activate its environment:
+afterwards `command -v` finds the Python package's own `mockagents` command instead.
 
 ```python
 # test_routing.py

@@ -171,6 +171,14 @@ milestones that preceded it; all are on `main`.
 
 ### Fixed
 
+- **The Python and npm `mockagents` commands no longer restart themselves without
+  end.** In an environment with the Python SDK, `command -v mockagents` finds the
+  package's own command. With `MOCKAGENTS_BINARY` or `MOCKAGENTS_BIN` set to it, the
+  command kept starting itself, and an SDK server failed only after its startup
+  timeout. The npm launcher did the same and left a growing chain of processes. Both
+  now stop with a message that says what to set. The setup guides set the variable
+  before they install the SDK.
+
 - Streamed generations now count once toward tenant spend, including responses
   without a usage frame. New stream logs retain the model and token counts for
   cost reports even with body logging disabled.
