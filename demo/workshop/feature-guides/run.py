@@ -634,7 +634,7 @@ def main():
     expected = {"release": "0.5.0", "main": "dev", "candidate": args.expected_version}
     source_version = version.removeprefix("mockagents version ")
     if (args.track == "main" and not (version.startswith("mockagents version ") and
-                                      qualification.is_source_version(source_version))) or (
+                                      qualification.is_checkout_build(source_version))) or (
         args.track != "main" and version != f"mockagents version {expected[args.track]}"
     ):
         p.error("binary version does not match the selected track")

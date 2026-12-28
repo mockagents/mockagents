@@ -39,7 +39,7 @@ In that case signal the whole process group, or install the package and run
 
 ## Run it from a checkout
 
-The first version on npm is 0.6.0-rc.2. The version in a checkout may have no
+The first version on npm is 0.6.0-rc.3. The version in a checkout may have no
 matching binary on GitHub Releases, so install a
 [released CLI](https://github.com/mockagents/mockagents/releases) and choose it
 explicitly. From the repository root on macOS or Linux:

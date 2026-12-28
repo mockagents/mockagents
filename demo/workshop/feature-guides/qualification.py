@@ -36,6 +36,13 @@ def is_source_version(version):
         version,
     ))
 
+def is_checkout_build(version):
+    """A Go build of this checkout: a source version or, on the release tag, that release."""
+    package = HERE.parents[2] / "sdk/npx/package.json"
+    release = json.loads(package.read_text(encoding="utf-8"))["version"]
+    return is_source_version(version) or version in (release, release + "+dirty")
+
+
 def validate_identity(version, sha256, source_sha):
     if not re.fullmatch(VERSION, version or "") or (
         "-" in version and any(x.isdigit() and len(x) > 1 and x.startswith("0")
