@@ -17,8 +17,7 @@ multiReplica:
 
 image:
   # -- Container image to pull. Must contain the mockagents Go binary.
-  # GHCR is the default because the project owns it through its GitHub
-  # organization; the Docker Hub name is not claimed yet (review O-01).
+  # The same image is on Docker Hub as mockagents/mockagents.
   repository: ghcr.io/mockagents/mockagents
   # -- Image tag. Defaults to .Chart.AppVersion when empty.
   tag: ""

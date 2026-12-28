@@ -25,7 +25,7 @@ the Python frameworks have conflicting pins, **one virtualenv per framework**:
 # from examples/frameworks/python
 python -m venv .venv-langgraph && . .venv-langgraph/bin/activate
 pip install -r requirements-langgraph.txt
-pip install -e ../../../sdk/python          # the SDK isn't on PyPI yet
+pip install -e ../../../sdk/python          # the SDK from this checkout
 MOCKAGENTS_BIN=../../../mockagents pytest test_langgraph.py
 ```
 

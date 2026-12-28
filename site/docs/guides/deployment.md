@@ -106,14 +106,14 @@ The Helm chart is in
 [`deploy/helm/mockagents`](https://github.com/mockagents/mockagents/tree/main/deploy/helm/mockagents).
 It runs as a non-root user with a read-only root file system.
 
-!!! warning "Set your own image"
-    The chart's default image is not published yet. Build it, push it to your
-    registry, and set `image.repository` and `image.tag`.
+!!! note "Set the image tag"
+    The first published image is 0.6.0-rc.3, and the chart's default tag is older.
+    Set `image.tag` as shown.
 
 ```yaml title="values.yaml"
 image:
-  repository: registry.example.com/mockagents
-  tag: "0.5.0"
+  repository: mockagents/mockagents
+  tag: "0.6.0-rc.3"
 
 agents:
   inline:

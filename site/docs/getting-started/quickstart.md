@@ -26,12 +26,14 @@ Get your first mock agent running in under 5 minutes.
 
 === "Docker"
 
-    !!! warning "No published image yet"
-        `docker run mockagents/mockagents` fails today: the image is not on
-        Docker Hub or GHCR. Use one of the other two tabs for this guide, or
-        [build the image from a checkout](installation.md#docker). The
-        [install-paths workflow](https://github.com/mockagents/mockagents/actions/workflows/install-paths.yml)
-        checks every advertised install path daily.
+    ```bash
+    docker run --rm -p 127.0.0.1:8080:8080 mockagents/mockagents:0.6.0-rc.3
+    ```
+
+    This serves the example agent in the image, so you can go straight to
+    [step 4](#4-send-your-first-request). The other steps use the `mockagents`
+    command. To serve your own agents from the image, see
+    [Run with Docker](docker.md).
 
 ## 2. Create a Project
 
@@ -204,12 +206,10 @@ Do this before you install the SDK. The package adds its own `mockagents` comman
 the environment, which would be found instead. In a new terminal, set the variable
 before you activate the environment.
 
-The SDK is not on PyPI yet, so install it from the Git repository, in the virtual
-environment from step 4 (or a new one):
+Install the SDK in the virtual environment from step 4 (or a new one):
 
 ```bash
-pip install "mockagents @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"
-pip install pytest openai
+pip install mockagents==0.6.0-rc.3 pytest openai
 ```
 
 Create the test:
@@ -309,10 +309,8 @@ with MockAgentServer(agents_dir="./agents") as server:
 ### TypeScript
 
 `setupMockAgents()` is the same idea for Vitest or Jest — one server per test
-file, provider env vars patched and restored. The npm packages are not published
-yet either; [install them from a checkout](../sdk/typescript-sdk.md#install)
-first. Install the provider SDK with `npm install -D openai` and set
-`MOCKAGENTS_BINARY` as shown for Python. Before running the test, create
+file, provider env vars patched and restored. [Install the packages](../sdk/typescript-sdk.md#install)
+first, and set `MOCKAGENTS_BINARY` as shown for Python. Before running the test, create
 `routing-agent` with the single fixture shown in the pytest example above.
 
 ```ts title="agent.test.ts"

@@ -2,8 +2,24 @@
 
 ## Install
 
-The packages are not on npm yet, so `npm install @mockagents/sdk` fails. Build them
-from a checkout. The order matters, because the Vitest helper builds against the SDK:
+In your project (`"type": "module"` in its `package.json`):
+
+```bash
+npm install -D @mockagents/sdk@0.6.0-rc.3 @mockagents/vitest@0.6.0-rc.3 vitest openai
+```
+
+ESM-only package, Node 18+ (uses the built-in `fetch`); there is no CommonJS
+build, so load it with `import`, not `require()`. Vitest itself may need a newer
+Node than the SDK does. The server manager expects
+the `mockagents` Go binary in a standard system or Homebrew install root, or
+pointed to by `binaryPath`, `MOCKAGENTS_BINARY`, or `MOCKAGENTS_BIN`. It does
+not search `PATH`, so after `go install` set
+`MOCKAGENTS_BINARY="$(go env GOPATH)/bin/mockagents"`.
+
+### Build from a checkout
+
+To use the current `main` instead, build the packages yourself. The order matters,
+because the Vitest helper builds against the SDK:
 
 ```bash
 git clone https://github.com/mockagents/mockagents.git
@@ -19,7 +35,7 @@ It installs the local SDK as a copy and leaves the package manifest unchanged.
 (cd mockagents/sdk/vitest && npm install --install-links --no-save && npm run build && npm pack)
 ```
 
-Then, in your own project (`"type": "module"` in its `package.json`):
+Then, in your own project:
 
 ```bash
 npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-*.tgz \
@@ -27,14 +43,6 @@ npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-*.tgz \
 ```
 
 Keep the checkout outside your project, or Vitest will collect its tests too.
-
-ESM-only package, Node 18+ (uses the built-in `fetch`); there is no CommonJS
-build, so load it with `import`, not `require()`. Vitest itself may need a newer
-Node than the SDK does. The server manager expects
-the `mockagents` Go binary in a standard system or Homebrew install root, or
-pointed to by `binaryPath`, `MOCKAGENTS_BINARY`, or `MOCKAGENTS_BIN`. It does
-not search `PATH`, so after `go install` set
-`MOCKAGENTS_BINARY="$(go env GOPATH)/bin/mockagents"`.
 
 ## Start here: one line of setup
 
