@@ -12,9 +12,6 @@ milestones that preceded it; all are on `main`.
 
 ## [Unreleased]
 
-Fixes from the 2026-10-06 full-application quality review (see
-`docs/reviews/2026-10-06-quality-*.md`).
-
 ### Added
 
 - [OpenAPI coverage](docs/api-contracts.md) for all mounted HTTP routes, including
@@ -50,6 +47,11 @@ Fixes from the 2026-10-06 full-application quality review (see
   supported but now answer 405 instead of 404, or 401 in multi-tenant mode.
 
 ### Changed
+
+- The [HTTP route catalog](docs/reference/routes.md) and
+  [Go model field dictionary](docs/reference/model-fields.md) now live in
+  `docs/reference/`. See the [documentation index](docs/README.md) for
+  installation, deployment and API guides.
 
 - The Homebrew package is a formula instead of a cask, so it also installs on
   Linux and does not trip macOS Gatekeeper. Neither had been published.
@@ -534,10 +536,8 @@ Fixes from the 2026-10-14 bug sweep:
 
 ## [0.5.0] - 2026-09-09
 
-This release is dominated by the **production-readiness audit** of 2026-09-03
-([`docs/reviews/2026-09-03-production-readiness-audit.md`](docs/reviews/2026-09-03-production-readiness-audit.md))
-and the fifteen fix iterations that answered it: 1 critical, 13 high and 38
-medium findings, closed across PRs #119–#127 and #134–#140.
+This release addressed 1 critical, 13 high and 38 medium findings from the
+production-readiness audit in PRs #119–#127 and #134–#140.
 
 **Read this first if you run multi-tenant mode or a chart deployment.** Several
 defaults changed because the old ones were unsafe, and a few of those will
@@ -670,10 +670,7 @@ audit work above.
   published, which the README's install table said and the quickstart did not;
   and step 5's `pip install mockagents` fails, so the page's entire payoff was
   unreachable. All three now tell the truth and hand the reader a route that
-  works. The real fix is R1 (publish the packages), which needs credentials.
-  Also corrected: the README advertised Windows arm64 binaries; there is no such
-  asset. Numbers and method in
-  [`docs/qa/adoption-results/2026-08-20/`](docs/qa/adoption-results/2026-08-20/TTFGT-measurement.md).
+  works. The README also corrected the list of supported Windows binaries.
 - **The Python SDK no longer resolves the pip console-script shim as the
   server binary on Windows.** `_looks_like_python_wrapper` only recognized the
   POSIX shebang form; a Windows console script is a small PE launcher with the
@@ -954,8 +951,7 @@ audit work above.
   silence window via the documented max timeouts (high 2 s, auto/medium 4 s,
   low 8 s); non-PCM payloads count as speech so synthetic test audio always
   "speaks". A stock GA voice client that only streams audio now gets the full
-  server-driven turn loop instead of hanging. Deviations (documented in
-  `docs/design/realtime-server-vad.md`): the session default remains
+  server-driven turn loop instead of hanging. The session default remains
   `turn_detection: null` (GA defaults VAD on — flipping would break
   manual-commit flows), and `interrupt_response` / `idle_timeout_ms` are
   accepted but inert until the Phase 2 deadline-driven model.
@@ -1252,18 +1248,9 @@ audit work above.
   definition is never mutated by this normalization.
 
 ### Documentation
-- **QA documentation set** — a manual test plan (100+ cases across the
-  protocol, control-plane, and tooling surfaces), a performance test plan, a
-  symptom-to-fix troubleshooting guide, and an execution tracker now live under
-  `docs/qa/`. The troubleshooting guide covers the traps that cost real time:
-  the misleading SQLite error above, `chaos:` nesting under `spec.behavior`
-  (a mis-nested block validates cleanly but never fires), Windows `localhost`
-  resolving IPv6-first against an IPv4-bound server (~200 ms per request), and
-  how to tell a client-side latency outlier from a server stall.
-- **Reusable load-test drivers** — `docs/qa/perf-tools/` ships k6 and
-  stdlib-only Python drivers for throughput, A2A, Batch fan-out, MCP, and chaos
-  isolation, so the published numbers can be reproduced without rebuilding
-  scripts.
+- Added troubleshooting guidance for container permissions, chaos configuration
+  and client latency. See the [troubleshooting guide](site/docs/guides/troubleshooting.md).
+- Added load tests for throughput, A2A, batch processing, MCP and chaos isolation.
 - **Performance characterized across three measurement cycles** (no code
   changes were needed to reach these numbers; they document existing behavior
   on laptop-class hardware): ~4,000 RPS non-streaming at p95 under 20 ms;
@@ -1821,9 +1808,8 @@ audit work above.
 - **Hot-path optimizations** — O(1) tenant→model index replacing a per-request
   O(n) scan, skipping the no-op tracing wrapper, coarsened auth `last_used`
   writes, a pooled response encoder, memoized match lowering, and single-copy
-  body capture. Each is benchmark-guarded and neuter-verified;
-  `docs/PERFORMANCE.md` is the handoff doc, `docs/benchmarks/latest.{json,md}`
-  the checked-in baseline. (§2.52, §2.54)
+  body capture. The [benchmark report](docs/benchmarks/latest.md) records
+  the baseline for these operations.
 - **`govulncheck` remediation** — `toolchain go1.26.4` + `golang.org/x/net`
   upgrade clear all reachable stdlib/net vulnerabilities.
 

@@ -1,8 +1,8 @@
 # API reference
 
 The contract is [`openapi.yaml`](../openapi.yaml) (OpenAPI 3.1). A running server serves it at
-`/openapi.yaml` and `/openapi.json`, and the UI's **API** tab renders it. A contract test keeps the
-document, the route table and the response shapes in sync (see [VERIFICATION.md](VERIFICATION.md)).
+`/openapi.yaml` and `/openapi.json`, and the UI's **API** tab renders it.
+[Contract tests](../internal/api/api_test.go) check the routes and response shapes against the spec.
 
 Base URL: `http://127.0.0.1:7070` (`playground serve --addr`).
 

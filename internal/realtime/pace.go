@@ -1,5 +1,4 @@
-// Deadline-driven pacing, cancellation, and idle timeout (Phase 2 of
-// docs/design/realtime-server-vad.md).
+// Deadline-driven pacing, cancellation, and idle timeout.
 //
 // The Session stays single-goroutine and deterministic: it never spawns a
 // goroutine or arms a timer itself. Instead it exposes NextDeadline() — the

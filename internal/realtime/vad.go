@@ -1,12 +1,11 @@
-// Server VAD / turn detection (Phase 1 of docs/design/realtime-server-vad.md).
+// Server-side voice activity detection (VAD) and turn detection.
 //
 // Real Realtime clients stream continuous mic audio — silence arrives as
 // low-energy PCM frames, not as an absence of frames — so the two core VAD
 // transitions (speech start, speech stop) are decidable synchronously inside
 // Handle("input_audio_buffer.append") with a plain energy detector, the same
 // detector family server_vad itself describes (threshold, "louder audio to
-// activate"). No timers, no goroutines: wall-clock behavior (idle_timeout_ms,
-// interrupting an in-flight response) is Phase 2.
+// activate"). See pace.go for idle timeouts and response interruption.
 package realtime
 
 import (

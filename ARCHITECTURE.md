@@ -3,12 +3,9 @@
 A map of the MockAgents codebase for contributors. For *using* the tool, see
 the [README](README.md) and the [docs site](site/docs/index.md).
 
-The [2026-09-18 developer handoff](docs/handoff/README.md) supplements this
-walkthrough with the current provider/route inventory, data-model dictionary,
-pipeline semantics, deployment constraints, and verification evidence at
-`5d5b5172dfd3c19854bcfb1db7d5215af711165e`. Its
-[architecture overview](docs/handoff/architecture.md) and
-[diagrams](docs/handoff/diagrams.md) cover the broader current system.
+Use the [route catalog](docs/reference/routes.md) to find the handler for an
+HTTP request and the [model field dictionary](docs/reference/model-fields.md)
+to match JSON and YAML fields to Go types.
 
 MockAgents is a Go server that impersonates several LLM-provider wire
 protocols — OpenAI Chat Completions, Responses, Conversations, Embeddings,
@@ -22,11 +19,6 @@ provider unless you're using record/replay against one on purpose.
 This document has two parts: a set of diagrams (System Context → Containers →
 two full request sequences → a cross-cutting fault-injection view → a
 deployment view), and a narrative that explains the seams between packages.
-The longer walkthrough originated at `aa049a8` on 2026-07-15. The
-[2026-09-18 documentation re-review](docs/reviews/2026-09-18-documentation-review-summary.md)
-cross-checks it with the current handoff at `5d5b5172dfd3c19854bcfb1db7d5215af711165e`
-and corrects identified drift. The report states the verification scope and
-remaining gaps; this walkthrough is not a claim of exhaustive defect discovery.
 
 ## Contents
 
@@ -667,7 +659,9 @@ the required tenancy store in multi-tenant mode fails startup.
 - **Types, runtime validation and authoring schema must agree.** The runtime
   executes Go validators, not `schema/mockagents-v1-agent.json`; schema-only
   constraints are not automatically enforced. Run `make validate` after
-  touching config/types and check the [documented gaps](docs/handoff/data-models.md).
+  changing configuration types and compare the result with the
+  [YAML schema guide](site/docs/guides/yaml-schema.md) and
+  [API validation rules](docs/api-contracts.md).
 - **Hot path is benchmarked.** `docs/benchmarks/latest.{json,md}` is checked
   in; rerun `make bench-report` for perf-affecting changes and don't regress
   it.

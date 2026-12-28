@@ -2,6 +2,13 @@
 .github
 .idea
 .claude
+.local-only
+AGENTS.md
+RUNBOOK.md
+**/*.local.md
+homelabsetup/.homelab-credentials
+tools/export-handoff-wiki.ps1
+demo/agent-playground/docs/VERIFICATION.md
 .tools
 .gocache*
 .tmp*

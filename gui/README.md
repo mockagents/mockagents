@@ -298,8 +298,6 @@ the Chromium layer instead, not waived.
   document; the guided form edits agents that already exist.
 - Guided editing of `spec.behavior.chaos`, `spec.tools`, streaming and other sections —
   the form names them as present and preserves them, but only YAML edits them.
-- Isolated/offline request preview, match explanation and suite history — these
-  are Release B in the [UI transformation epic](../docs/epics/UI_TRANSFORMATION_EPIC.md)
-  and have no backend contract yet.
+- Isolated or offline request preview, match explanation and suite history.
 - Self-service user signup. The admin pages drive the existing key-minting API;
   SSO provisions users just-in-time from the verified OIDC email.

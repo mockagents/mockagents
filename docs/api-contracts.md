@@ -15,9 +15,9 @@ validators remain authoritative for those rules.
 `go run ./tools/handoffcatalog -check` compares source mounts with OpenAPI methods
 and the **exact** entries in [api-exclusions.json](api-exclusions.json). It rejects
 new unmapped mounts, stale exclusions, duplicate operation IDs, and spec-only
-routes. It also rejects a committed catalog in
-[handoff/reference/](handoff/reference/routes.md) that differs from the generated
-output. Run without `-check` to regenerate the catalog.
+routes. It also checks that the [route catalog](reference/routes.md) and
+[model field dictionary](reference/model-fields.md) match the source.
+Run without `-check` to regenerate both files.
 
 All 119 source mounts are represented by 120 HTTP operations. The 65 former
 exclusions now have 66 operations. The standalone MCP mount at `/mcp` serves
@@ -31,15 +31,15 @@ schemas, validate examples, exercise live handlers and check route coverage.
 
 | Profile | Contract and executable evidence |
 | --- | --- |
-| Conversations | [Provider integration guide](handoff/integrations.md), [handler](../internal/adapter/conversations.go), [tests](../internal/adapter/conversations_test.go). Tenant-scoped items; polymorphic message/function items; process-local lifetime. |
-| Files and OpenAI batches | [Files](../internal/adapter/files.go), [batches](../internal/adapter/batches.go), [integration guide](handoff/integrations.md). Multipart upload and JSONL input/output; synchronous mock job execution. |
+| Conversations | [OpenAI guide](../site/docs/guides/providers/openai.md#responses-api), [handler](../internal/adapter/conversations.go), [tests](../internal/adapter/conversations_test.go). The server keeps message and function items in memory for each tenant. |
+| Files and OpenAI batches | [Files](../internal/adapter/files.go), [batches](../internal/adapter/batches.go), [integration guide](../site/docs/guides/providers/openai.md#files-and-batches). The mock accepts multipart uploads, uses JSONL for batch input and output, and runs jobs synchronously. |
 | Anthropic batches and token count | [Batch handler](../internal/adapter/anthropic_batches.go), [Anthropic handler](../internal/adapter/anthropic.go). Inline batch request arrays, JSONL results, estimated counts. |
-| Realtime | [Realtime implementation](../internal/adapter/realtime.go), [integration guide](handoff/integrations.md). WebSocket upgrade, bootstrap endpoints and deterministic text and audio sessions. |
-| Qdrant, Pinecone, Chroma | [Vector guide](handoff/integrations.md), [Qdrant](../internal/adapter/qdrant.go), [Pinecone](../internal/adapter/pinecone.go), [Chroma](../internal/adapter/chroma.go). SDK fixture profiles and filter validation, not exhaustive upstream products. |
-| MCP | [MCP guide](handoff/tools.md), [listener](../cmd/mockagents/mcp.go). Separate JSON-RPC transport, HTTP/SSE helpers and stdio. |
-| A2A | [A2A guide](handoff/integrations.md), [listener](../cmd/mockagents/a2a.go). Separate card discovery and JSON-RPC message/task lifecycle. |
+| Realtime | [Realtime implementation](../internal/adapter/realtime.go), [integration guide](../site/docs/guides/realtime.md). WebSocket upgrade, bootstrap endpoints and deterministic text and audio sessions. |
+| Qdrant, Pinecone, Chroma | [Vector guide](../site/docs/guides/vector-mock.md), [Qdrant](../internal/adapter/qdrant.go), [Pinecone](../internal/adapter/pinecone.go), [Chroma](../internal/adapter/chroma.go). Coverage is limited to SDK fixture profiles and filter validation. |
+| MCP | [MCP guide](../site/docs/guides/mcp.md), [listener](../cmd/mockagents/mcp.go). Separate JSON-RPC transport, HTTP/SSE helpers and stdio. |
+| A2A | [A2A guide](../site/docs/guides/a2a.md), [listener](../cmd/mockagents/a2a.go). Separate card discovery and JSON-RPC message/task lifecycle. |
 | Live interaction logs | [Handler and SSE framing](../internal/server/log_handlers.go), [route tests](../internal/server/stream_route_test.go). Events carry annotated interactions or dropped counts. |
-| Internal engine diagnostic | [API guide](handoff/api.md), [server](../internal/server/server.go). Optional engine-native endpoint; not a stable provider API. |
+| Internal engine diagnostic | [CLI reference](../site/docs/guides/cli-reference.md#mockagents-start), [server](../internal/server/server.go). The optional `--engine-endpoint` flag exposes a test endpoint outside the stable provider APIs. |
 
 Authentication is conditional on deployment mode. Management routes use the
 principal and role floor from `internal/server/route_authz.go`; provider endpoints

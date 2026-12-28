@@ -9,11 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestInventoryTarget(t *testing.T) {
-	require.Equal(t, "../../../docs/README.md", inventoryTarget("docs/README.md"))
-	require.Equal(t, "<../../../docs/Workbench Handoff.html>", inventoryTarget("docs/Workbench Handoff.html"))
-}
-
 // -check used to look only at route coverage, so the committed catalogs drifted
 // while `make docs-check` stayed green.
 func TestCheckRejectsStaleCatalogs(t *testing.T) {
@@ -24,7 +19,11 @@ func TestCheckRejectsStaleCatalogs(t *testing.T) {
 
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
-	require.Len(t, entries, 4)
+	names := make([]string, len(entries))
+	for i, entry := range entries {
+		names[i] = entry.Name()
+	}
+	require.Equal(t, []string{"model-fields.md", "routes.md"}, names)
 	const fix = "go run ./tools/handoffcatalog"
 	for _, entry := range entries {
 		t.Run(entry.Name(), func(t *testing.T) {

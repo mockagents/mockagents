@@ -115,12 +115,9 @@ expect(result).to_have_tool_call_count(2)
 
 See [Testing AI Agents](../site/docs/guides/testing-agents.md).
 
-**What MockAgents will not do, by design:** score outputs, judge quality,
-compare prompts, or tell you a model is good enough. Those are eval jobs. The
-README says the same thing in one line under
-[What it is *not*](../README.md#what-it-is-not), and the project roadmap lists
-"evaluating prompt/model quality" among the things it has explicitly
-[declined](ADOPTION_REQUIREMENTS.md#declined--from-both-documents-restated-so-they-stay-declined).
+Use evals to score outputs, compare prompts and decide whether a model is
+good enough for your application. See the [README](../README.md#what-it-is-not)
+for the limits of mock-based tests.
 
 ## A CI shape that works
 

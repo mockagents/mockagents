@@ -400,8 +400,8 @@ or [run the 12 exercises locally](demo/workshop/README.md#start-here) with three
 Use Python to reconcile a batch of invoices, TypeScript to validate tool calls,
 and Go to route alerts and recover from failures. The **Live server** view shows
 the real MockAgents interaction log alongside the client decisions.
-[Follow a request](demo/workshop/HOW_MOCKAGENTS_WORKS.md) or
-[explore the training plan](docs/design/sample-application-roadmap.md).
+[Follow a stock check](demo/workshop/HOW_MOCKAGENTS_WORKS.md) to see how the
+client handles a mismatched tool call ID.
 
 Explore the [hands-on guides](site/docs/getting-started/labs/index.md) for provider APIs,
 agent protocols, retrieval, testing and deployment. Start with a
@@ -808,13 +808,10 @@ of it. **See the [Multi-Tenant & Control-Plane guide](docs/guides/multi-tenant.m
 
 More:
 
-- [Developer handoff suite](docs/handoff/README.md) — product and architecture,
-  agent/tool behavior, orchestration, data models, deployment, and onboarding.
-- [Complete built-in route catalog](docs/handoff/reference/routes.md) ·
-  [API guide](docs/handoff/api.md) · [Model field dictionary](docs/handoff/reference/model-fields.md)
-- [System diagrams](docs/handoff/diagrams.md) ·
-  [Design decisions and trade-offs](docs/handoff/design-tradeoffs.md) ·
-  [Wiki export](docs/handoff/wiki.md)
+- [OpenAPI specification](docs/api-spec.yaml) · [API contract scope](docs/api-contracts.md)
+- [Complete built-in route catalog](docs/reference/routes.md) ·
+  [Model field dictionary](docs/reference/model-fields.md)
+- [Architecture and request flow](ARCHITECTURE.md)
 - [Drop-in Recipes (OpenAI/Anthropic/Gemini SDKs, Vercel AI, LangChain, LlamaIndex)](site/docs/guides/drop-in-recipes.md)
 - [Testing AI Agents (tool-calls + MCP)](site/docs/guides/testing-agents.md)
 - [Testing with Agent Frameworks (OpenAI Agents/Claude SDK/Google ADK/CrewAI/LangChain)](site/docs/guides/framework-testing.md)

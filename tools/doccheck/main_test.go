@@ -34,11 +34,16 @@ func TestTrackedMarkdownIncludesComponentGuides(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]bool{
-		"AGENTS.md":               false,
-		"sdk/python/README.md":    false,
-		"site/docs/guides/a2a.md": false,
+		"README.md":                            false,
+		"demo/agent-playground/docs/AGENTS.md": false,
+		"homelabsetup/DEPLOY_MOCKAGENTS.md":    false,
+		"sdk/python/README.md":                 false,
+		"site/docs/guides/a2a.md":              false,
 	}
 	for _, file := range files {
+		if file == "AGENTS.md" {
+			t.Error("root coding instructions should stay local")
+		}
 		if _, ok := want[file]; ok {
 			want[file] = true
 		}

@@ -1,4 +1,5 @@
-# Local coding-tool configuration. The root AGENTS.md is intentionally tracked.
+# Local coding-tool configuration. The playground has its own public agent guide.
+/AGENTS.md
 .claude/
 CLAUDE.md
 .cursor/
@@ -55,7 +56,17 @@ dist/
 # MkDocs build output
 site/site/
 
-# Multi-pass review scratch reports (local-only, never on public main)
+# Internal planning, reviews, test records and handoff material
+/.local-only/
+/docs/ADOPTION_REQUIREMENTS.md
+/docs/MOCKAGENTS_AIMOCK_PRD.md
+/docs/design/
+/docs/epics/
+/docs/handoff/
+/docs/qa/
+/docs/reviews/
+/tools/export-handoff-wiki.ps1
+/demo/agent-playground/docs/VERIFICATION.md
 review/
 
 # Local-only operational runbooks / notes (never on public main)
