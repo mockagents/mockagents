@@ -31,6 +31,9 @@ theme:
 extra_css:
   - stylesheets/accessibility.css
 
+extra_javascript:
+  - javascripts/newest-release.js
+
 nav:
   - Home: index.md
   - FAQ: faq.md
