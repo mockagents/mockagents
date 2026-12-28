@@ -11,7 +11,7 @@ npm install -D @mockagents/sdk @mockagents/vitest vitest openai
 
 The quick start below uses the `openai` package; leave it out if you don't need it.
 
-The first version on npm is 0.6.0-rc.2. To use builds from a checkout instead, keep the
+The first version on npm is 0.6.0-rc.3. To use builds from a checkout instead, keep the
 checkout outside your project. Build the SDK first because the helper depends on it.
 
 ```bash

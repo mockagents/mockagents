@@ -11,7 +11,7 @@ real LLM tokens.
 npm install -D @mockagents/sdk
 ```
 
-The first version on npm is 0.6.0-rc.2. To use a build from a checkout instead, keep
+The first version on npm is 0.6.0-rc.3. To use a build from a checkout instead, keep
 the checkout outside your project, pack the SDK and install the tarball:
 
 ```bash
