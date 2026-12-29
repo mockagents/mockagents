@@ -99,7 +99,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "20"
+          node-version: "22.12.0"
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -175,7 +175,10 @@ jobs:
 
           # The main entry imports vitest, which refuses to load outside a run.
           check npm-vitest "npm @mockagents/vitest" \
-            bash -c 'cd "$(mktemp -d)" && npm init -y >/dev/null && npm install --silent "@mockagents/sdk@$TARGET_VERSION" "@mockagents/vitest@$TARGET_VERSION" vitest@2 \
+            bash -c 'cd "$(mktemp -d)" && export npm_config_engine_strict=true && npm init -y >/dev/null \
+                     && npm install --strict-peer-deps --silent "@mockagents/sdk@$TARGET_VERSION" "@mockagents/vitest@$TARGET_VERSION" \
+                     && vitest_peer=$(node -p "require(\"./node_modules/@mockagents/vitest/package.json\").peerDependencies.vitest") \
+                     && npm install --strict-peer-deps --silent "vitest@$vitest_peer" \
                      && node --input-type=module -e "await import(\"@mockagents/vitest/jest\")" \
                      && printf "%s\n" "import { expect, test } from \"vitest\";" "import { setupMockAgents } from \"@mockagents/vitest\";" \
                           "test(\"imports\", () => expect(setupMockAgents).toBeTypeOf(\"function\"));" > probe.test.mjs \
