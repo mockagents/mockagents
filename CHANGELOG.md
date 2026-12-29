@@ -19,6 +19,10 @@ milestones that preceded it; all are on `main`.
   Python 3.10 and newer remain supported.
 - Require patched Alpine BusyBox, busybox-binsh and ssl_client packages in the
   runtime container (1.38.0-r13 or newer), retaining the upstream base digest.
+- Raise the optional LangChain provider minimums to OpenAI 1.1.14 and
+  Anthropic 1.4.6 (both below 2.0), and the optional Vitest peer to `^5.1.2`.
+  Prepared-wheel audits now include dev, LangChain and CrewAI graphs and their
+  declared direct minimums; packed consumer checks audit the minimum Vitest peer.
 
 ### Added
 
@@ -55,6 +59,12 @@ milestones that preceded it; all are on `main`.
   supported but now answer 405 instead of 404, or 401 in multi-tenant mode.
 
 ### Changed
+
+- The Vitest helper now supports Vitest 5.1.2+ within major 5, requiring
+  Node 22.12+ in the 22.x line, 24.x or 26+. Its `/jest` entry
+  point continues to support Node 18 without Vitest. Python's LangChain extra
+  now uses the provider 1.x APIs; Python 3.10 remains supported. See the
+  [Vitest](sdk/vitest/README.md) and [Python](sdk/python/README.md) migration notes.
 
 - The [HTTP route catalog](docs/reference/routes.md) and
   [Go model field dictionary](docs/reference/model-fields.md) now live in

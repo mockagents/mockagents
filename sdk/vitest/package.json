@@ -47,7 +47,7 @@
   "license": "Apache-2.0",
   "peerDependencies": {
     "@mockagents/sdk": "^0.6.0-rc.3",
-    "vitest": ">=1.0.0"
+    "vitest": "^5.1.2"
   },
   "peerDependenciesMeta": {
     "vitest": {

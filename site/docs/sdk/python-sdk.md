@@ -403,3 +403,11 @@ expect(result).to_have_node_sequence(["researcher", "summarizer"])
   [MCP guide](../guides/mcp.md). Pass
   `base_url="http://127.0.0.1:8081"`: the client defaults to port 8080, but
   `mockagents mcp` listens on 8081.
+
+The unreleased source `langchain` extra requires `langchain-openai>=1.1.14,<2`
+and `langchain-anthropic>=1.4.6,<2`. These providers support Python 3.10 at the
+declared minimums; newer releases may require Python 3.11. Existing projects
+pinned to the older provider or LangChain core 0.x series must update those
+constraints and regenerate their lockfiles. The MockAgents adapter API is
+unchanged. See the [Python package compatibility notes](https://github.com/mockagents/mockagents/blob/main/sdk/python/README.md#langchain-compatibility)
+for the tested interpreter matrix and upgrade command.

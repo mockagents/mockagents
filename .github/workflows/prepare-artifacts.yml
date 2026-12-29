@@ -70,8 +70,12 @@ jobs:
             fi
             (cd "sdk/$sdk" && npm sbom --omit=dev --package-lock-only --sbom-format=cyclonedx) > "candidate/clearance/npm-$sdk.cdx.json"
           done
-      - name: Audit resolved Python SDK runtime dependencies
-        run: bash scripts/audit-candidate-python.sh candidate
+      - name: Audit Python runtime, development and integration dependencies
+        run: |
+          set -euo pipefail
+          for extra in "" dev langchain crewai; do
+            bash scripts/audit-candidate-python.sh candidate "$extra"
+          done
       - name: Build reusable platform images
         # VERSION stamps the binary (--version) and the image's OCI version
         # label; without it the published image reported "docker" (review O-06).

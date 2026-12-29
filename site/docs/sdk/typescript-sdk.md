@@ -21,6 +21,20 @@ not search `PATH`, so after `go install` set
 To use the current `main` instead, build the packages yourself. The order matters,
 because the Vitest helper builds against the SDK:
 
+The current checkout tightens the optional Vitest peer to `^5.1.2` to exclude
+the vulnerable versions allowed by the previous broad peer range. These
+requirements apply to the checkout until a new package is published:
+
+| Entry point | Supported runtime |
+| --- | --- |
+| `@mockagents/sdk` | Node 18+ |
+| `@mockagents/vitest/jest` | Node 18+, Jest in ESM mode; Vitest is not required |
+| `@mockagents/vitest` | Vitest 5.1.2+ within major 5; Node 22.12+ in the 22.x line, 24.x or 26+ |
+
+Upgrade the test runner and Node together when moving from Vitest 1-4. The
+[helper README](https://github.com/mockagents/mockagents/blob/main/sdk/vitest/README.md)
+contains the migration commands and explains the optional peer.
+
 ```bash
 git clone https://github.com/mockagents/mockagents.git
 (cd mockagents/sdk/typescript && npm ci && npm run build && npm pack)

@@ -10,6 +10,13 @@ on:
       - ".github/workflows/third-party-monitoring.yml"
       - "scripts/audit-candidate-python.sh"
       - "scripts/python-audit-requirements.py"
+      - "sdk/python/pyproject.toml"
+      - "sdk/*/package.json"
+      - "sdk/*/package-lock.json"
+      - "gui/package.json"
+      - "gui/package-lock.json"
+      - "go.mod"
+      - "go.sum"
 
 permissions:
   contents: read
@@ -102,7 +109,10 @@ jobs:
       - run: |
           mkdir -p candidate/python
           python -m pip wheel --no-deps --wheel-dir candidate/python sdk/python
-          bash scripts/audit-candidate-python.sh candidate
+          set -euo pipefail
+          for extra in "" dev langchain crewai; do
+            bash scripts/audit-candidate-python.sh candidate "$extra"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

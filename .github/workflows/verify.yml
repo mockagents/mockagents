@@ -107,6 +107,77 @@ jobs:
           done
       - run: bash scripts/packed-js-consumer.test.sh
 
+  js-compatibility:
+    name: Packed helper (${{ matrix.mode }}, Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {node: "18.0.0", mode: jest}
+          - {node: "22.12.0", mode: vitest}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Build with the contributor toolchain before testing the published
+      # entry points on their actual minimum supported Node versions.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: |
+          set -euo pipefail
+          (cd sdk/typescript && npm ci --no-audit --no-fund && npm run build)
+          (cd sdk/vitest && npm ci --no-audit --no-fund && npm run build)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: bash scripts/packed-js-consumer.test.sh "${{ matrix.mode }}"
+
+  python-integrations:
+    name: Python LangChain (${{ matrix.python }}, ${{ matrix.resolution }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {python: "3.10", resolution: minimum}
+          - {python: "3.13", resolution: current}
+    env:
+      MOCKAGENTS_LANGCHAIN_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build the server and Python wheel
+        run: |
+          set -euo pipefail
+          go build -o "$RUNNER_TEMP/mockagents" ./cmd/mockagents
+          echo "MOCKAGENTS_BINARY=$RUNNER_TEMP/mockagents" >> "$GITHUB_ENV"
+          python -m pip install --disable-pip-version-check build
+          python -m build --wheel --outdir "$RUNNER_TEMP/python-dist" sdk/python
+      - name: Install the supported provider graph
+        env:
+          RESOLUTION: ${{ matrix.resolution }}
+        run: |
+          set -euo pipefail
+          wheels=("$RUNNER_TEMP/python-dist"/mockagents-*.whl)
+          [[ ${#wheels[@]} -eq 1 ]]
+          providers=()
+          if [[ "$RESOLUTION" == minimum ]]; then
+            providers=(langchain-openai==1.1.14 langchain-anthropic==1.4.6)
+          fi
+          python -m pip install --disable-pip-version-check "${wheels[0]}[dev,langchain]" "${providers[@]}"
+          python -m pip check
+      - name: Exercise the installed wheel and real provider clients
+        # Clear the source-tree pythonpath so these tests use the wheel.
+        # Required mode turns missing providers/binary into failures, not skips.
+        run: python -m pytest -o pythonpath= sdk/python/tests
+
   product:
     runs-on: ubuntu-latest
     timeout-minutes: 45

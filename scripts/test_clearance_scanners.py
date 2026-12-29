@@ -143,10 +143,35 @@ class PythonResolutionTests(unittest.TestCase):
             wheel = pathlib.Path(tmp) / "test.whl"
             with zipfile.ZipFile(wheel, "w") as archive:
                 archive.writestr("mockagents.dist-info/METADATA",
-                                 'Name: mockagents\nRequires-Dist: requests>=2.33.0\n'
+                                 'Name: mockagents\nProvides-Extra: dev\nRequires-Dist: requests>=2.33.0\n'
                                  'Requires-Dist: pyyaml>=6.0\nRequires-Dist: pytest>=7; extra == "dev"\n')
             self.assertEqual(python_audit.minimums(wheel), "pyyaml==6.0\nrequests==2.33.0\n")
             self.assertEqual(python_audit.minimums(wheel, "dev"), "pytest==7\npyyaml==6.0\nrequests==2.33.0\n")
+
+    def test_optional_minimums_include_both_provider_packages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wheel = pathlib.Path(tmp) / "test.whl"
+            with zipfile.ZipFile(wheel, "w") as archive:
+                archive.writestr("mockagents.dist-info/METADATA",
+                                 'Name: mockagents\nProvides-Extra: langchain\n'
+                                 'Requires-Dist: requests>=2.33.0\nRequires-Dist: pyyaml>=6.0\n'
+                                 'Requires-Dist: langchain-openai>=1.1.14,<2; extra == "langchain"\n'
+                                 'Requires-Dist: langchain-anthropic>=1.4.6,<2; extra == "langchain"\n')
+            self.assertEqual(python_audit.minimums(wheel, "langchain"),
+                             "langchain-anthropic==1.4.6\nlangchain-openai==1.1.14\n"
+                             "pyyaml==6.0\nrequests==2.33.0\n")
+
+    def test_missing_or_empty_extra_cannot_pass_as_runtime_only(self):
+        for declared in (False, True):
+            with self.subTest(declared=declared), tempfile.TemporaryDirectory() as tmp:
+                wheel = pathlib.Path(tmp) / "test.whl"
+                with zipfile.ZipFile(wheel, "w") as archive:
+                    metadata = 'Name: mockagents\nRequires-Dist: requests>=2.33.0\nRequires-Dist: pyyaml>=6.0\n'
+                    if declared:
+                        metadata += 'Provides-Extra: langchain\n'
+                    archive.writestr("mockagents.dist-info/METADATA", metadata)
+                with self.assertRaisesRegex(ValueError, "extra"):
+                    python_audit.minimums(wheel, "langchain")
 
     def test_injection_rejected(self):
         report = self.report()

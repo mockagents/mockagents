@@ -47,11 +47,16 @@ def minimums(wheel, extra=""):
         message = email.message_from_bytes(source.read(metadata[0]))
     if message["Name"].lower() != "mockagents":
         raise ValueError("unexpected wheel identity")
+    if extra and extra not in message.get_all("Provides-Extra", []):
+        raise ValueError(f"wheel does not provide requested extra: {extra}")
     packages = {}
+    extra_dependencies = 0
     for value in message.get_all("Requires-Dist", []):
         requirement = Requirement(value)
         if requirement.marker and not requirement.marker.evaluate({"extra": extra}):
             continue
+        if extra and requirement.marker and not requirement.marker.evaluate({"extra": ""}):
+            extra_dependencies += 1
         floors = [s.version for s in requirement.specifier if s.operator in (">=", "==")]
         if not floors or requirement.url or requirement.extras or any("*" in floor for floor in floors):
             raise ValueError(f"unsupported direct minimum: {requirement}")
@@ -64,6 +69,8 @@ def minimums(wheel, extra=""):
         packages[key] = minimum
     if not {"requests", "pyyaml"}.issubset(packages):
         raise ValueError("missing SDK runtime dependency minimum")
+    if extra and not extra_dependencies:
+        raise ValueError(f"no active dependencies for requested extra: {extra}")
     return "".join(f"{name}=={version}\n" for name, version in sorted(packages.items()))
 
 
