@@ -1,5 +1,6 @@
 import importlib.util
 import io
+import json
 import pathlib
 import subprocess
 import tarfile
@@ -44,6 +45,18 @@ class BinaryClearanceTests(unittest.TestCase):
         for os_name, arch in scanner.PLATFORMS:
             self.assertIn(f"{os_name}/{arch}", self.report.read_text())
         self.assertIn("All five", self.report.read_text())
+
+    def test_all_five_binary_sboms_generated(self):
+        def run(cmd, **kwargs):
+            for arg in cmd:
+                if arg.startswith("cyclonedx-json="):
+                    path = pathlib.Path(arg.split("=", 1)[1])
+                    path.write_text(json.dumps({"bomFormat": "CycloneDX", "components": [{"name": "fixture"}]}))
+        directory = self.root / "sboms"
+        with patch.object(scanner.subprocess, "run", side_effect=run) as mocked:
+            scanner.scan(self.root, "1.2.3", self.report, pathlib.Path("syft"), directory)
+        self.assertEqual(mocked.call_count, 10)
+        self.assertEqual(len(list(directory.glob("*.cdx.json"))), 5)
 
     def test_missing_archive_fails_closed(self):
         (self.root / "mockagents_1.2.3_linux_arm64.tar.gz").unlink()

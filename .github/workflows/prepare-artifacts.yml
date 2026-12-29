@@ -90,7 +90,12 @@ jobs:
       - name: Install checksum-pinned image scanners
         run: bash scripts/install-clearance-scanners.sh "$RUNNER_TEMP/clearance-scanners"
       - name: Generate SBOMs and scan both exact image archives
-        run: python scripts/scan-candidate-images.py candidate/images candidate/clearance "$RUNNER_TEMP/clearance-scanners"
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 --retry 3 -fsSL \
+            https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json \
+            -o candidate/clearance/kev-catalog.json
+          python scripts/scan-candidate-images.py candidate/images candidate/clearance "$RUNNER_TEMP/clearance-scanners" --kev candidate/clearance/kev-catalog.json
       - name: Record and scan exact candidate artifacts
         env:
           TAG: ${{ inputs.tag }}
@@ -106,7 +111,8 @@ jobs:
             echo "::error::the candidate binary reports '$observed'"; exit 1
           }
           go version -m candidate/inspect/mockagents > candidate/binary-toolchain.txt
-          if ! python scripts/scan-candidate-binaries.py candidate/binaries "$VERSION" candidate/binary-govulncheck.txt; then
+          if ! python scripts/scan-candidate-binaries.py candidate/binaries "$VERSION" candidate/binary-govulncheck.txt \
+              --syft "$RUNNER_TEMP/clearance-scanners/syft" --sbom-dir candidate/clearance; then
             cat candidate/binary-govulncheck.txt
             exit 1
           fi

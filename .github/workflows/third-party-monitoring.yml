@@ -1,0 +1,103 @@
+name: Third-party vulnerability monitoring
+
+on:
+  schedule:
+    - cron: "0 12 * * 1"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/third-party-monitoring.yml"
+      - "scripts/audit-candidate-python.sh"
+      - "scripts/python-audit-requirements.py"
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+      - name: Assess current source
+        run: |
+          set -euo pipefail
+          mkdir -p monitoring
+          go list -m -json all > monitoring/go-modules.json
+          govulncheck ./... 2>&1 | tee monitoring/go-vulnerabilities.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: monitoring-go-${{ github.sha }}
+          path: monitoring/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {directory: gui, name: gui}
+          - {directory: sdk/typescript, name: typescript}
+          - {directory: sdk/vitest, name: vitest}
+          - {directory: sdk/npx, name: npx}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Audit production and build-time dependencies
+        working-directory: ${{ matrix.directory }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/monitoring"
+          npm sbom --package-lock-only --sbom-format=cyclonedx > "$RUNNER_TEMP/monitoring/sbom.cdx.json"
+          status=0
+          npm audit --omit=dev --audit-level=high --json > "$RUNNER_TEMP/monitoring/runtime.json" || status=1
+          npm audit --audit-level=high --json > "$RUNNER_TEMP/monitoring/all.json" || status=1
+          exit "$status"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: monitoring-npm-${{ matrix.name }}-${{ github.sha }}
+          path: ${{ runner.temp }}/monitoring/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: |
+          mkdir -p candidate/python
+          python -m pip wheel --no-deps --wheel-dir candidate/python sdk/python
+          bash scripts/audit-candidate-python.sh candidate
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: monitoring-python-${{ matrix.python }}-${{ github.sha }}
+          path: candidate/clearance/
+          if-no-files-found: ignore
+          retention-days: 30

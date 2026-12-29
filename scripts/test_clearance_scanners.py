@@ -71,6 +71,30 @@ class ImageScannerTests(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 images.scan(self.root, self.out, self.root)
 
+    def test_kev_blocks_even_medium_findings(self):
+        catalog = self.root / "kev.json"
+        catalog.write_text(json.dumps({"catalogVersion": "test", "count": 1,
+                                       "vulnerabilities": [{"cveID": "CVE-2024-1234"}]}))
+        def match(cmd, **kwargs):
+            if len(cmd) > 1 and cmd[1].startswith("sbom:"):
+                kwargs["stdout"].write(json.dumps({"matches": [{"vulnerability":
+                    {"id": "CVE-2024-1234", "severity": "Medium"}}]}))
+            else:
+                self.fake_run(cmd, **kwargs)
+        with patch.object(images.subprocess, "run", side_effect=match):
+            with self.assertRaisesRegex(ValueError, "known-exploited"):
+                images.scan(self.root, self.out, self.root, catalog)
+        self.assertEqual(json.loads((self.out / "linux-amd64.kev.json").read_text())["matches"],
+                         ["CVE-2024-1234"])
+
+    def test_invalid_kev_catalog_fails_closed(self):
+        path = self.root / "kev.json"
+        path.write_text('{"catalogVersion":"test", "count":1,"vulnerabilities":[]}')
+        with patch.object(images.subprocess, "run") as run:
+            with self.assertRaises(ValueError):
+                images.scan(self.root, self.out, self.root, path)
+            run.assert_not_called()
+
     def test_empty_sbom_rejected(self):
         def empty(cmd, **kwargs):
             self.fake_run(cmd, **kwargs)
