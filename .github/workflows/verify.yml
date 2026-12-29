@@ -150,6 +150,7 @@ jobs:
           if helm template reject deploy/helm/mockagents --set serviceMonitor.enabled=true --set serviceMonitor.authorization.enabled=true >/dev/null 2>&1; then exit 1; fi
       - run: bash scripts/install-paths-report.test.sh
       - run: bash scripts/release-preflight.test.sh
+      - run: bash scripts/prepare-candidate-tag.test.sh
       - run: bash scripts/release-workflow.test.sh
       - run: bash scripts/candidate-artifacts.test.sh
       - run: python -m unittest discover -s scripts -p test_scan_candidate_binaries.py -v

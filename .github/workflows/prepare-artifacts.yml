@@ -38,16 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/release-preflight.sh "$TAG"
-          [[ "$TAG" == "v$VERSION" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
-          # Qualification creates only a local tag in the disposable checkout.
-          if [[ "$GITHUB_REF" != "refs/tags/$TAG" ]]; then
-            if git show-ref --verify --quiet "refs/tags/$TAG"; then
-              echo "::error::qualification tag already exists"
-              exit 1
-            fi
-            git tag "$TAG" "$GITHUB_SHA"
-          fi
-          [[ "$(git rev-list -n 1 "$TAG")" == "$GITHUB_SHA" ]]
+          bash scripts/prepare-candidate-tag.sh "$TAG" "$VERSION"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0

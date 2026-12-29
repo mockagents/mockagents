@@ -20,6 +20,8 @@ grep -q 'git merge-base --is-ancestor "$GITHUB_SHA" origin/main' "$release"
 grep -q 'name: release-candidate-${{ github.sha }}' "$release"
 grep -q 'version: "v2.15.4"' "$prepare"
 grep -q 'args: release --clean --skip=publish' "$prepare"
+grep -q 'bash scripts/prepare-candidate-tag.sh' "$prepare"
+bash scripts/prepare-candidate-tag.test.sh
 grep -q 'cd candidate/binaries && sha256sum -c checksums.txt' "$prepare"
 grep -q 'python scripts/scan-candidate-binaries.py candidate/binaries' "$prepare"
 grep -q 'npm audit --omit=dev --audit-level=high --json' "$prepare"
