@@ -58,6 +58,8 @@ jobs:
         run: npm ci --no-audit --no-fund && npm run build && npm pack --pack-destination ../../candidate/npm
       - working-directory: sdk/npx
         run: npm ci --no-audit --no-fund && npm test && npm pack --pack-destination ../../candidate/npm
+      - name: Use the reviewed npm SBOM implementation
+        run: npm install --global --ignore-scripts --no-audit --no-fund npm@11.21.3
       - name: Audit published SDK production dependency graphs
         run: |
           set -euo pipefail

@@ -17,6 +17,8 @@ milestones that preceded it; all are on `main`.
 - Raise the Python SDK Requests minimum to 2.33.0 to exclude the vulnerable
   dependency versions identified by the minimum-version advisory audit.
   Python 3.10 and newer remain supported.
+- Require patched Alpine BusyBox, busybox-binsh and ssl_client packages in the
+  runtime container (1.38.0-r13 or newer), retaining the upstream base digest.
 
 ### Added
 

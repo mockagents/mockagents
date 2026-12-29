@@ -40,7 +40,11 @@ LABEL org.opencontainers.image.title="MockAgents" \
 
 # A fixed, non-system UID/GID (10001) so the Helm chart's runAsUser and any
 # host volume permissions can rely on it; `adduser -S` picked an arbitrary one.
-RUN apk add --no-cache ca-certificates \
+# The pinned upstream 3.25 image still carries BusyBox 1.38.0-r9.
+# Both architectures have vendor-patched r13 packages in Alpine v3.25/main.
+# Keep the base digest pinned; fail the build rather than accepting an older
+# runtime if the patched packages are unavailable.
+RUN apk add --no-cache ca-certificates 'busybox>=1.38.0-r13' 'busybox-binsh>=1.38.0-r13' 'ssl_client>=1.38.0-r13' \
     && addgroup -S -g 10001 mockagents \
     && adduser -S -u 10001 -G mockagents mockagents
 

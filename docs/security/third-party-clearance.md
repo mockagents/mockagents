@@ -89,3 +89,15 @@ unreviewed exception remains blocking. Publish VEX only after applicability
 has been validated for an identified artifact; do not infer "not affected"
 from a clean scan alone. A separate policy change and approval are needed
 to introduce exception-based gate overrides.
+
+### Verified upstream base-image finding
+
+Both platform manifests of the pinned Alpine 3.25 runtime base were scanned
+with Grype 0.124.0. They contained BusyBox, busybox-binsh and ssl_client
+1.38.0-r9 affected by CVE-2026-124747, CVE-2026-38753, CVE-2026-38755
+(High) and CVE-2025-60876 (Medium). The current upstream 3.25 index still
+points to the same base digest. Alpine official repository indexes for
+x86_64 and aarch64 list 1.38.0-r13 for all three packages. The Dockerfile
+requires at least that version from the existing Alpine repository; both
+resulting complete runtime images must be rebuilt and rescanned before
+marking those findings fixed. No image was published or deployed.
