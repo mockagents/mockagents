@@ -98,6 +98,12 @@ jobs:
         run: npm ci --no-audit --no-fund && npm test
       - working-directory: sdk/vitest
         run: npm ci --no-audit --no-fund && npm test && npm run build
+      - name: Audit SDK production dependencies
+        run: |
+          set -euo pipefail
+          for sdk in typescript vitest npx; do
+            (cd "sdk/$sdk" && npm audit --omit=dev --audit-level=high)
+          done
       - run: bash scripts/packed-js-consumer.test.sh
 
   product:
@@ -145,6 +151,7 @@ jobs:
       - run: bash scripts/release-preflight.test.sh
       - run: bash scripts/release-workflow.test.sh
       - run: bash scripts/candidate-artifacts.test.sh
+      - run: python -m unittest discover -s scripts -p test_scan_candidate_binaries.py -v
       - run: python -m unittest discover -s demo/workshop/feature-guides -p "test_*.py" -v
       - run: python -m unittest discover -s scripts -p "test_qualify_candidate.py" -v
       - run: python demo/workshop/feature-guides/run.py all --bin ./mockagents --track main --report source-guide-results.json

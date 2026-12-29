@@ -56,7 +56,7 @@ jobs:
           args: release --clean --skip=publish
       - run: python -m pip install --disable-pip-version-check build twine
       - run: |
-          mkdir -p candidate/binaries candidate/python candidate/npm candidate/images
+          mkdir -p candidate/binaries candidate/python candidate/npm candidate/images candidate/clearance
           cp dist/*.tar.gz dist/*.zip dist/checksums.txt candidate/binaries/
           (cd candidate/binaries && sha256sum -c checksums.txt)
           python -m build --outdir candidate/python sdk/python
@@ -67,6 +67,15 @@ jobs:
         run: npm ci --no-audit --no-fund && npm run build && npm pack --pack-destination ../../candidate/npm
       - working-directory: sdk/npx
         run: npm ci --no-audit --no-fund && npm test && npm pack --pack-destination ../../candidate/npm
+      - name: Audit published SDK production dependency graphs
+        run: |
+          set -euo pipefail
+          for sdk in typescript vitest npx; do
+            if ! (cd "sdk/$sdk" && npm audit --omit=dev --audit-level=high --json) > "candidate/clearance/npm-$sdk.json"; then
+              cat "candidate/clearance/npm-$sdk.json"
+              exit 1
+            fi
+          done
       - name: Build reusable platform images
         # VERSION stamps the binary (--version) and the image's OCI version
         # label; without it the published image reported "docker" (review O-06).
@@ -90,7 +99,10 @@ jobs:
             echo "::error::the candidate binary reports '$observed'"; exit 1
           }
           go version -m candidate/inspect/mockagents > candidate/binary-toolchain.txt
-          govulncheck -mode=binary candidate/inspect/mockagents > candidate/binary-govulncheck.txt
+          if ! python scripts/scan-candidate-binaries.py candidate/binaries "$VERSION" candidate/binary-govulncheck.txt; then
+            cat candidate/binary-govulncheck.txt
+            exit 1
+          fi
           rm -rf candidate/inspect
           find candidate -type f ! -name SHA256SUMS ! -name candidate-manifest.txt -print0 \
             | sort -z | xargs -0 sha256sum > candidate/SHA256SUMS
