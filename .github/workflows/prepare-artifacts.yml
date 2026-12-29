@@ -16,7 +16,7 @@ jobs:
   prepare-artifacts:
     name: Prepare and inspect all artifacts
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,16 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/release-preflight.sh "$TAG"
-          [[ "$TAG" == "v$VERSION" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
-          # Qualification creates only a local tag in the disposable checkout.
-          if [[ "$GITHUB_REF" != "refs/tags/$TAG" ]]; then
-            if git show-ref --verify --quiet "refs/tags/$TAG"; then
-              echo "::error::qualification tag already exists"
-              exit 1
-            fi
-            git tag "$TAG" "$GITHUB_SHA"
-          fi
-          [[ "$(git rev-list -n 1 "$TAG")" == "$GITHUB_SHA" ]]
+          bash scripts/prepare-candidate-tag.sh "$TAG" "$VERSION"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
@@ -56,7 +47,7 @@ jobs:
           args: release --clean --skip=publish
       - run: python -m pip install --disable-pip-version-check build twine
       - run: |
-          mkdir -p candidate/binaries candidate/python candidate/npm candidate/images
+          mkdir -p candidate/binaries candidate/python candidate/npm candidate/images candidate/clearance
           cp dist/*.tar.gz dist/*.zip dist/checksums.txt candidate/binaries/
           (cd candidate/binaries && sha256sum -c checksums.txt)
           python -m build --outdir candidate/python sdk/python
@@ -67,6 +58,24 @@ jobs:
         run: npm ci --no-audit --no-fund && npm run build && npm pack --pack-destination ../../candidate/npm
       - working-directory: sdk/npx
         run: npm ci --no-audit --no-fund && npm test && npm pack --pack-destination ../../candidate/npm
+      - name: Use the reviewed npm SBOM implementation
+        run: npm install --global --ignore-scripts --no-audit --no-fund npm@11.21.3
+      - name: Audit published SDK production dependency graphs
+        run: |
+          set -euo pipefail
+          for sdk in typescript vitest npx; do
+            if ! (cd "sdk/$sdk" && npm audit --omit=dev --audit-level=high --json) > "candidate/clearance/npm-$sdk.json"; then
+              cat "candidate/clearance/npm-$sdk.json"
+              exit 1
+            fi
+            (cd "sdk/$sdk" && npm sbom --omit=dev --package-lock-only --sbom-format=cyclonedx) > "candidate/clearance/npm-$sdk.cdx.json"
+          done
+      - name: Audit Python runtime, development and integration dependencies
+        run: |
+          set -euo pipefail
+          for extra in "" dev langchain crewai; do
+            bash scripts/audit-candidate-python.sh candidate "$extra"
+          done
       - name: Build reusable platform images
         # VERSION stamps the binary (--version) and the image's OCI version
         # label; without it the published image reported "docker" (review O-06).
@@ -75,6 +84,15 @@ jobs:
         run: |
           docker buildx build --platform linux/amd64 --build-arg VERSION="$VERSION" --tag mockagents-candidate:${GITHUB_SHA}-amd64 --output type=docker,dest=candidate/images/linux-amd64.tar .
           docker buildx build --platform linux/arm64 --build-arg VERSION="$VERSION" --tag mockagents-candidate:${GITHUB_SHA}-arm64 --output type=docker,dest=candidate/images/linux-arm64.tar .
+      - name: Install checksum-pinned image scanners
+        run: bash scripts/install-clearance-scanners.sh "$RUNNER_TEMP/clearance-scanners"
+      - name: Generate SBOMs and scan both exact image archives
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 --retry 3 -fsSL \
+            https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json \
+            -o candidate/clearance/kev-catalog.json
+          python scripts/scan-candidate-images.py candidate/images candidate/clearance "$RUNNER_TEMP/clearance-scanners" --kev candidate/clearance/kev-catalog.json
       - name: Record and scan exact candidate artifacts
         env:
           TAG: ${{ inputs.tag }}
@@ -90,7 +108,11 @@ jobs:
             echo "::error::the candidate binary reports '$observed'"; exit 1
           }
           go version -m candidate/inspect/mockagents > candidate/binary-toolchain.txt
-          govulncheck -mode=binary candidate/inspect/mockagents > candidate/binary-govulncheck.txt
+          if ! python scripts/scan-candidate-binaries.py candidate/binaries "$VERSION" candidate/binary-govulncheck.txt \
+              --syft "$RUNNER_TEMP/clearance-scanners/syft" --sbom-dir candidate/clearance; then
+            cat candidate/binary-govulncheck.txt
+            exit 1
+          fi
           rm -rf candidate/inspect
           find candidate -type f ! -name SHA256SUMS ! -name candidate-manifest.txt -print0 \
             | sort -z | xargs -0 sha256sum > candidate/SHA256SUMS
@@ -101,8 +123,19 @@ jobs:
             echo "go_toolchain=$(sed -n 's/^toolchain //p' go.mod)"
             echo "goreleaser=v2.15.4"
             echo "govulncheck=v1.1.4"
+            echo "syft=v1.58.0"
+            echo "grype=v0.124.0"
+            echo "pip_audit=2.10.1"
           } > candidate/candidate-manifest.txt
           sha256sum candidate/SHA256SUMS candidate/candidate-manifest.txt >> candidate/SHA256SUMS.root
+      - name: Retain clearance diagnostics even when a scanner fails
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clearance-diagnostics-${{ github.sha }}
+          path: candidate/clearance/
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-candidate-${{ github.sha }}

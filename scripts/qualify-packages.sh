@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Install only the prepared package bytes; never publish or resolve mockagents from a registry.
 set -euo pipefail
+export npm_config_engine_strict=true
 candidate=$(cd "$1" && pwd)
 version="$2"
 tmp=$(mktemp -d)
@@ -22,7 +23,11 @@ printf '%s\n' '{"name":"mockagents-candidate-consumer","private":true,"type":"mo
 npm install --strict-peer-deps --no-audit --no-fund \
   "$candidate/npm/mockagents-$version.tgz" \
   "$candidate/npm/mockagents-sdk-$version.tgz" \
-  "$candidate/npm/mockagents-vitest-$version.tgz" vitest@2
+  "$candidate/npm/mockagents-vitest-$version.tgz"
+# Resolve the peer advertised by these exact package bytes. A separately pinned
+# framework version can drift from the package's supported compatibility range.
+vitest_peer=$(node -p 'require("./node_modules/@mockagents/vitest/package.json").peerDependencies.vitest')
+npm install --strict-peer-deps --no-audit --no-fund "vitest@$vitest_peer"
 node -e 'for(const p of ["mockagents","@mockagents/sdk","@mockagents/vitest"]) {
   const pkg = require("./node_modules/"+p+"/package.json");
   if(pkg.version !== process.argv[1]) process.exit(1);

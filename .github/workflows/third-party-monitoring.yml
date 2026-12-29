@@ -1,0 +1,141 @@
+name: Third-party vulnerability monitoring
+
+on:
+  schedule:
+    - cron: "0 12 * * 1"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/third-party-monitoring.yml"
+      - "scripts/audit-candidate-python.sh"
+      - "scripts/python-audit-requirements.py"
+      - "sdk/python/pyproject.toml"
+      - "sdk/*/package.json"
+      - "sdk/*/package-lock.json"
+      - "gui/package.json"
+      - "gui/package-lock.json"
+      - "go.mod"
+      - "go.sum"
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+      - name: Assess current source
+        run: |
+          set -euo pipefail
+          mkdir -p monitoring
+          go list -m -json all > monitoring/go-modules.json
+          govulncheck ./... 2>&1 | tee monitoring/go-vulnerabilities.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: monitoring-go-${{ github.sha }}
+          path: monitoring/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {directory: gui, name: gui}
+          - {directory: sdk/typescript, name: typescript}
+          - {directory: sdk/vitest, name: vitest}
+          - {directory: sdk/npx, name: npx}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Use the reviewed npm SBOM implementation
+        run: npm install --global --ignore-scripts --no-audit --no-fund npm@11.21.3
+      - name: Resolve linked SDK development graph
+        if: matrix.name == 'vitest'
+        working-directory: sdk/typescript
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Audit production and build-time dependencies
+        working-directory: ${{ matrix.directory }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/monitoring"
+          status=0
+          # A file-linked SDK has its own dev dependency graph. Install from
+          # lockfiles with lifecycle scripts disabled before inventorying it.
+          npm ci --ignore-scripts --no-audit --no-fund || status=1
+          npm sbom --sbom-format=cyclonedx > "$RUNNER_TEMP/monitoring/sbom.cdx.json" || status=1
+          npm audit --omit=dev --audit-level=high --json > "$RUNNER_TEMP/monitoring/runtime.json" || status=1
+          npm audit --audit-level=high --json > "$RUNNER_TEMP/monitoring/all.json" || status=1
+          exit "$status"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: monitoring-npm-${{ matrix.name }}-${{ github.sha }}
+          path: ${{ runner.temp }}/monitoring/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Audit supported Python dependency graphs
+        env:
+          PYTHON_VERSION: ${{ matrix.python }}
+        run: |
+          set -euo pipefail
+          mkdir -p candidate/python
+          python -m pip wheel --no-deps --wheel-dir candidate/python sdk/python
+          for extra in "" dev crewai; do
+            bash scripts/audit-candidate-python.sh candidate "$extra"
+          done
+          if [[ "$PYTHON_VERSION" != "3.10" ]]; then
+            bash scripts/audit-candidate-python.sh candidate langchain
+          else
+            # The LangChain extra requires a maintained LangSmith graph on
+            # Python 3.11+. Reject the older graph rather than ignoring its CVEs.
+            wheels=(candidate/python/mockagents-*.whl)
+            [[ ${#wheels[@]} -eq 1 ]]
+            log=candidate/clearance/langchain-unsupported-python.log
+            if python -m pip install --dry-run --ignore-installed --only-binary=:all: \
+              "${wheels[0]}[langchain]" > "$log" 2>&1; then
+              echo "::error::LangChain unexpectedly resolved on unsupported Python 3.10"
+              exit 1
+            fi
+            grep -q 'No matching distribution found for langsmith' "$log"
+            grep -q 'Requires-Python >=3.11' "$log"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: monitoring-python-${{ matrix.python }}-${{ github.sha }}
+          path: candidate/clearance/
+          if-no-files-found: ignore
+          retention-days: 30

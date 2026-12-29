@@ -21,14 +21,37 @@ git clone https://github.com/mockagents/mockagents.git
 
 # in your project
 npm install -D /path/to/mockagents/sdk/typescript/mockagents-sdk-*.tgz \
-  /path/to/mockagents/sdk/vitest/mockagents-vitest-*.tgz vitest openai
+  /path/to/mockagents/sdk/vitest/mockagents-vitest-*.tgz 'vitest@^5.1.2' openai
 ```
 
 On Windows, if `npm ci` fails to link the local SDK, follow the
 [installation fallback](https://mockagents.github.io/mockagents/sdk/typescript-sdk/#install)
-to install a local copy. Use a Node.js version supported by your Vitest release.
+to install a local copy.
 
-The helper requires Node.js **18+**. The `mockagents` Go binary must be installed in a
+### Runtime compatibility
+
+These requirements apply to the current checkout and its next package build;
+already published packages keep their original requirements.
+
+| Entry point | Supported runtime |
+| --- | --- |
+| `@mockagents/vitest` | Vitest **5.1.2 or later in major 5**, with Node **22 (from 22.12), 24, or 26 and newer**. |
+| `@mockagents/vitest/jest` | Node **18+**, plus the requirements of your Jest version; Vitest is optional and is not installed or imported for this entry point. |
+
+The precise Vitest Node range is `^22.12.0 || ^24.0.0 || >=26.0.0`.
+The package-level Node 18 floor preserves the independent Jest entry point;
+it does not make Vitest 5 work on Node 18 or 20. The helper remains ESM-only.
+
+**Upgrading from Vitest 1–4:** upgrade Node first, then install
+`vitest@^5.1.2` alongside the new helper. Do not bypass peer or engine checks.
+Review the [Vitest migration guide](https://vitest.dev/guide/migration/), especially
+the new default that clears mock call history before every test. Yarn users
+must also install a compatible `vite` peer explicitly (Vitest 5 accepts Vite
+6.4+, 7, or 8). The helper's setup and fixture APIs are unchanged. The minimum
+Vitest peer is audited and tested from the packed package, including lifecycle,
+fixture injection and TypeScript declarations.
+
+The `mockagents` Go binary must be installed in a
 standard system or Homebrew root, or pointed to by `binaryPath`,
 `MOCKAGENTS_BINARY`, or `MOCKAGENTS_BIN`. `PATH`, repository-local builds, and
 custom install roots are never selected implicitly. Download it from

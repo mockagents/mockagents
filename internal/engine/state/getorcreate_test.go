@@ -62,9 +62,16 @@ func TestGetOrCreateHitReturnsTheStoredSession(t *testing.T) {
 // TestGetOrCreateReplacesAnExpiredSession: an expired entry must not be
 // returned by the fast path — it has to fall through and build a fresh one.
 func TestGetOrCreateReplacesAnExpiredSession(t *testing.T) {
-	store := NewMemoryStore(time.Millisecond)
+	store := NewMemoryStore(time.Hour)
 	first := store.GetOrCreate("s1", "agent")
-	time.Sleep(5 * time.Millisecond)
+	// Age the first session explicitly. A 1 ms TTL makes the replacement
+	// assertion depend on Windows clock resolution and runner scheduling.
+	first.WithLocked(func() {
+		first.LastAccess = time.Now().Add(-2 * time.Hour)
+	})
+	if !first.IsExpired() {
+		t.Fatal("test fixture must be expired before replacement")
+	}
 
 	second := store.GetOrCreate("s1", "agent")
 	if second == first {

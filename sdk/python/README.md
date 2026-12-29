@@ -74,6 +74,43 @@ reports the error.
 The `mockagents` fixture redirects provider SDKs through environment variables, so
 create clients inside your functions rather than at import time.
 
+## LangChain compatibility
+
+The unreleased source version's `langchain` extra uses the following provider
+packages. The base SDK still supports Python 3.10 through 3.13 and does not
+import LangChain unless an adapter is called.
+
+| Package | Supported range |
+| --- | --- |
+| `langchain-openai` | `>=1.1.14,<2.0.0` |
+| `langchain-anthropic` | `>=1.4.6,<2.0.0` |
+| `langsmith` | `>=0.16.12,<1.0.0` |
+
+These minimums replace the older `0.2.0` provider floors. Upgrade application
+constraints and regenerate your lockfile together; a project pinned to
+`langchain-core<1` cannot use these providers. The adapter calls `chat_openai`,
+`chat_anthropic`, and `patched_env` keep their existing signatures and URL rules.
+Applications using other LangChain or LangGraph APIs should also follow their
+[upstream migration guide](https://docs.langchain.com/oss/python/migrate/langchain-v1)
+and run their own integration tests.
+
+Install this source version in a fresh Python 3.11+ virtual environment:
+
+```bash
+python -m pip install --upgrade "mockagents[langchain] @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"
+python -m pip check
+```
+
+The LangChain extra requires Python 3.11 or later. Python 3.10 resolves an older
+LangSmith dependency graph containing unfixed `orjson` advisories; the explicit
+LangSmith floor prevents that graph from being installed. The base SDK and its
+development extra still support Python 3.10. Compatibility CI checks that the
+LangChain extra rejects Python 3.10, installs the built wheel with exact provider
+and LangSmith minimums on Python 3.11, and tests the current supported provider
+versions on Python 3.13. It exercises real synchronous and asynchronous calls, streaming, tool
+binding, and environment-based client creation against a local MockAgents
+process, without provider credentials or live model calls.
+
 See the [Python SDK guide](https://github.com/mockagents/mockagents/blob/main/site/docs/sdk/python-sdk.md)
 for the full API, and the
 [user documentation](https://github.com/mockagents/mockagents/tree/main/site/docs)
