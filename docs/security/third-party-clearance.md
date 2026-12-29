@@ -18,13 +18,32 @@ This document describes an incremental release gate, not a security certificatio
 The SDK audits cover the current lockfiles, not every possible dependency
 resolution on a consumer machine or all build/development dependencies.
 
+## Phase 2: container and Python clearance
+
+- A prepared Python wheel is resolved without installing it. Audit its exact
+  representative runtime resolution and the direct declared minimum versions.
+  A known vulnerability or failed lookup blocks preparation (no severity bypass).
+  Generate a CycloneDX SBOM for the resolved dependencies.
+- Generate CycloneDX SBOMs from the three npm SDK lockfiles.
+- Scan both exact prepared Docker archives using Syft and Grype downloaded at
+  reviewed, checksum-pinned release versions. Grype updates and validates the
+  vulnerability DB; high/critical findings and scanner failures block preparation.
+- Preserve reports in the checksummed candidate bundle and upload diagnostic
+  evidence from failed preparation runs. Diagnostic artifacts are not clearance.
+
+The initial direct Requests minimum (2.28.0) returned four unique advisories
+(duplicate scanner entries deduplicated): CVE-2023-32681, CVE-2024-35195,
+CVE-2024-47081 and CVE-2026-25645. The verified 2.33.0 floor returned no
+known vulnerabilities in the same audit; the upstream metadata still supports
+Python >=3.10. This does not certify every consumer's transitive resolution.
+
 ## Remaining clearance requirements
 
-Before claiming complete clearance, scan both exact prepared Linux container
-archives (OS and embedded binaries), produce per-artifact SBOMs, audit the
-published Python SDK dependency bounds and representative resolved environments,
-review development/build dependencies and optional SDK integrations, and review
-current known-exploited advisories and existing security alerts. Inspect the
+Before claiming complete clearance, verify live scans of both candidate image
+archives, produce SBOMs for remaining release artifacts, audit Python transitive
+minimums and other supported Python/platform resolutions, review development/build
+dependencies and optional SDK integrations, and review current known-exploited
+advisories and existing security alerts. Inspect the
 Docker builder toolchain independently of the go.mod toolchain; they can differ.
 
 Record each finding with CVE/advisory, package/version, artifact digest, severity,

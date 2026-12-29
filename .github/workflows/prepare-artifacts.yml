@@ -16,7 +16,7 @@ jobs:
   prepare-artifacts:
     name: Prepare and inspect all artifacts
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,7 +75,10 @@ jobs:
               cat "candidate/clearance/npm-$sdk.json"
               exit 1
             fi
+            (cd "sdk/$sdk" && npm sbom --omit=dev --package-lock-only --sbom-format=cyclonedx) > "candidate/clearance/npm-$sdk.cdx.json"
           done
+      - name: Audit resolved Python SDK runtime dependencies
+        run: bash scripts/audit-candidate-python.sh candidate
       - name: Build reusable platform images
         # VERSION stamps the binary (--version) and the image's OCI version
         # label; without it the published image reported "docker" (review O-06).
@@ -84,6 +87,10 @@ jobs:
         run: |
           docker buildx build --platform linux/amd64 --build-arg VERSION="$VERSION" --tag mockagents-candidate:${GITHUB_SHA}-amd64 --output type=docker,dest=candidate/images/linux-amd64.tar .
           docker buildx build --platform linux/arm64 --build-arg VERSION="$VERSION" --tag mockagents-candidate:${GITHUB_SHA}-arm64 --output type=docker,dest=candidate/images/linux-arm64.tar .
+      - name: Install checksum-pinned image scanners
+        run: bash scripts/install-clearance-scanners.sh "$RUNNER_TEMP/clearance-scanners"
+      - name: Generate SBOMs and scan both exact image archives
+        run: python scripts/scan-candidate-images.py candidate/images candidate/clearance "$RUNNER_TEMP/clearance-scanners"
       - name: Record and scan exact candidate artifacts
         env:
           TAG: ${{ inputs.tag }}
@@ -113,8 +120,19 @@ jobs:
             echo "go_toolchain=$(sed -n 's/^toolchain //p' go.mod)"
             echo "goreleaser=v2.15.4"
             echo "govulncheck=v1.1.4"
+            echo "syft=v1.58.0"
+            echo "grype=v0.124.0"
+            echo "pip_audit=2.10.1"
           } > candidate/candidate-manifest.txt
           sha256sum candidate/SHA256SUMS candidate/candidate-manifest.txt >> candidate/SHA256SUMS.root
+      - name: Retain clearance diagnostics even when a scanner fails
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clearance-diagnostics-${{ github.sha }}
+          path: candidate/clearance/
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-candidate-${{ github.sha }}

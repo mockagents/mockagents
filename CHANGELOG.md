@@ -12,6 +12,12 @@ milestones that preceded it; all are on `main`.
 
 ## [Unreleased]
 
+### Security
+
+- Raise the Python SDK Requests minimum to 2.33.0 to exclude the vulnerable
+  dependency versions identified by the minimum-version advisory audit.
+  Python 3.10 and newer remain supported.
+
 ### Added
 
 - [OpenAPI coverage](docs/api-contracts.md) for all mounted HTTP routes, including
