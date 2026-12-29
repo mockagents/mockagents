@@ -98,7 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.12", "3.13"]
+        python: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,13 +106,32 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - run: |
+      - name: Audit supported Python dependency graphs
+        env:
+          PYTHON_VERSION: ${{ matrix.python }}
+        run: |
+          set -euo pipefail
           mkdir -p candidate/python
           python -m pip wheel --no-deps --wheel-dir candidate/python sdk/python
-          set -euo pipefail
-          for extra in "" dev langchain crewai; do
+          for extra in "" dev crewai; do
             bash scripts/audit-candidate-python.sh candidate "$extra"
           done
+          if [[ "$PYTHON_VERSION" != "3.10" ]]; then
+            bash scripts/audit-candidate-python.sh candidate langchain
+          else
+            # The LangChain extra requires a maintained LangSmith graph on
+            # Python 3.11+. Reject the older graph rather than ignoring its CVEs.
+            wheels=(candidate/python/mockagents-*.whl)
+            [[ ${#wheels[@]} -eq 1 ]]
+            log=candidate/clearance/langchain-unsupported-python.log
+            if python -m pip install --dry-run --ignore-installed --only-binary=:all: \
+              "${wheels[0]}[langchain]" > "$log" 2>&1; then
+              echo "::error::LangChain unexpectedly resolved on unsupported Python 3.10"
+              exit 1
+            fi
+            grep -q 'No matching distribution found for langsmith' "$log"
+            grep -q 'Requires-Python >=3.11' "$log"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

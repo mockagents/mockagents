@@ -84,6 +84,7 @@ import LangChain unless an adapter is called.
 | --- | --- |
 | `langchain-openai` | `>=1.1.14,<2.0.0` |
 | `langchain-anthropic` | `>=1.4.6,<2.0.0` |
+| `langsmith` | `>=0.16.12,<1.0.0` |
 
 These minimums replace the older `0.2.0` provider floors. Upgrade application
 constraints and regenerate your lockfile together; a project pinned to
@@ -93,18 +94,20 @@ Applications using other LangChain or LangGraph APIs should also follow their
 [upstream migration guide](https://docs.langchain.com/oss/python/migrate/langchain-v1)
 and run their own integration tests.
 
-Install this source version in a fresh virtual environment:
+Install this source version in a fresh Python 3.11+ virtual environment:
 
 ```bash
 python -m pip install --upgrade "mockagents[langchain] @ git+https://github.com/mockagents/mockagents.git#subdirectory=sdk/python"
 python -m pip check
 ```
 
-The declared provider minimums support Python 3.10. Newer provider releases can
-require Python 3.11 or later; pip selects versions compatible with the active
-interpreter. Compatibility CI installs the built wheel with exact provider
-minimums on Python 3.10 and the current supported provider versions on Python
-3.13. It exercises real synchronous and asynchronous calls, streaming, tool
+The LangChain extra requires Python 3.11 or later. Python 3.10 resolves an older
+LangSmith dependency graph containing unfixed `orjson` advisories; the explicit
+LangSmith floor prevents that graph from being installed. The base SDK and its
+development extra still support Python 3.10. Compatibility CI checks that the
+LangChain extra rejects Python 3.10, installs the built wheel with exact provider
+and LangSmith minimums on Python 3.11, and tests the current supported provider
+versions on Python 3.13. It exercises real synchronous and asynchronous calls, streaming, tool
 binding, and environment-based client creation against a local MockAgents
 process, without provider credentials or live model calls.
 

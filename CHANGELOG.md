@@ -23,6 +23,10 @@ milestones that preceded it; all are on `main`.
   Anthropic 1.4.6 (both below 2.0), and the optional Vitest peer to `^5.1.2`.
   Prepared-wheel audits now include dev, LangChain and CrewAI graphs and their
   declared direct minimums; packed consumer checks audit the minimum Vitest peer.
+- Require LangSmith 0.16.12 or newer below 1.0 for the LangChain extra, excluding
+  the legacy LangSmith dependency path to orjson 3.13.0 and its four unfixed
+  CVEs. The LangChain extra now requires Python 3.11 or newer; the base SDK,
+  dev extra and CrewAI extra retain Python 3.10 support.
 
 ### Added
 
@@ -63,7 +67,7 @@ milestones that preceded it; all are on `main`.
 - The Vitest helper now supports Vitest 5.1.2+ within major 5, requiring
   Node 22.12+ in the 22.x line, 24.x or 26+. Its `/jest` entry
   point continues to support Node 18 without Vitest. Python's LangChain extra
-  now uses the provider 1.x APIs; Python 3.10 remains supported. See the
+  now uses the provider 1.x APIs and requires Python 3.11 or newer. See the
   [Vitest](sdk/vitest/README.md) and [Python](sdk/python/README.md) migration notes.
 
 - The [HTTP route catalog](docs/reference/routes.md) and

@@ -68,8 +68,10 @@ commit and verify report contents, artifact identity and absence of publication.
 
 The read-only Third-party vulnerability monitoring workflow is scheduled each
 Monday at 12:00 UTC and can run manually. It checks Go source, all npm runtime
-and development graphs, and the Python wheel's runtime, dev, LangChain and
-CrewAI graphs on 3.10, 3.12 and 3.13. Dependency manifest and lockfile changes
+and development graphs, and the Python wheel's runtime, dev and CrewAI graphs
+on 3.10 through 3.13. The LangChain graph is audited on 3.11 through 3.13;
+the 3.10 job verifies that installing this unsupported extra fails with the
+declared LangSmith Python requirement. Dependency manifest and lockfile changes
 also trigger this workflow on pull requests. Evidence
 is retained for 30 days. A failed audit is a failed workflow, not a clearance.
 The schedule is active only once the workflow lands on the default branch.
@@ -120,11 +122,25 @@ or newer. The patched floor passed the audit and supports Python >=3.10.
 The optional LangChain 0.x floors and Vitest >=1.0.0 peer floor had verified
 advisory findings even though the resolved lockfiles passed. The current-main
 compatibility decision raises the provider floors to `langchain-openai>=1.1.14,<2`
-and `langchain-anthropic>=1.4.6,<2`, retaining Python 3.10 support. Verification
-installs the built SDK wheel and exercises real provider invocation, streaming,
-tool binding and async calls against the local MockAgents binary on Python 3.10
-with the exact provider floors, and Python 3.13 with the current compatible 1.x
-resolution. Required mode fails if providers or the binary are missing.
+and `langchain-anthropic>=1.4.6,<2`. The LangChain extra also requires
+`langsmith>=0.16.12,<1`, whose Python requirement makes this extra require
+Python 3.11 or newer. The base SDK, dev extra and CrewAI extra retain Python
+3.10 support. Verification installs the built SDK wheel and exercises real
+provider invocation, streaming, tool binding and async calls against the local
+MockAgents binary on Python 3.11 with the exact provider and LangSmith floors,
+and Python 3.13 with the current compatible resolution. Required mode fails if
+providers or the binary are missing.
+
+The initial compatibility PR head `5bbc281b6a3c52349a024b5e98659a7f02339dd3`
+passed local functional tests on Python 3.10, but its synthetic merge candidate
+`3cea259fcbc066af80508c0d4b80f0bc9dea4c37` failed the
+[Python 3.10 monitoring audit](https://github.com/mockagents/mockagents/actions/runs/52611726696/job/162803409840): LangSmith 0.14.17 resolved orjson 3.13.0 with four unique unfixed CVEs
+(eight advisory entries): CVE-2026-111186, CVE-2026-111189, CVE-2026-111182 and
+CVE-2026-120506. Upstream PyPI metadata identifies 0.14.17 as the latest
+non-yanked LangSmith release supporting Python 3.10. LangSmith 0.16.12 requires
+Python 3.11 and uses meteorjson instead. The new LangSmith constraint excludes
+that legacy dependency path; it does not patch orjson or waive its findings.
+Fresh exact-candidate audits and qualification are still required.
 
 The optional Vitest peer becomes `^5.1.2`. The Vitest entry point requires
 Node 22.12+ in the 22.x line, 24.x or 26+; the separate `/jest` entry point

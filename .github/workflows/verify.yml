@@ -141,7 +141,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {python: "3.10", resolution: minimum}
+          - {python: "3.11", resolution: minimum}
           - {python: "3.13", resolution: current}
     env:
       MOCKAGENTS_LANGCHAIN_REQUIRED: "1"
@@ -169,7 +169,7 @@ jobs:
           [[ ${#wheels[@]} -eq 1 ]]
           providers=()
           if [[ "$RESOLUTION" == minimum ]]; then
-            providers=(langchain-openai==1.1.14 langchain-anthropic==1.4.6)
+            providers=(langchain-openai==1.1.14 langchain-anthropic==1.4.6 langsmith==0.16.12)
           fi
           python -m pip install --disable-pip-version-check "${wheels[0]}[dev,langchain]" "${providers[@]}"
           python -m pip check
