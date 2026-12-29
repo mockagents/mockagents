@@ -36,7 +36,7 @@ def requirements(report):
     return "".join(f"{name}=={version}\n" for name, version in sorted(packages.items()))
 
 
-def minimums(wheel):
+def minimums(wheel, extra=""):
     from packaging.requirements import Requirement
     from packaging.version import Version
 
@@ -50,7 +50,7 @@ def minimums(wheel):
     packages = {}
     for value in message.get_all("Requires-Dist", []):
         requirement = Requirement(value)
-        if requirement.marker and not requirement.marker.evaluate({"extra": ""}):
+        if requirement.marker and not requirement.marker.evaluate({"extra": extra}):
             continue
         floors = [s.version for s in requirement.specifier if s.operator in (">=", "==")]
         if not floors or requirement.url or requirement.extras or any("*" in floor for floor in floors):
@@ -73,6 +73,7 @@ if __name__ == "__main__":
     parser.add_argument("requirements", type=pathlib.Path)
     parser.add_argument("--wheel", type=pathlib.Path, required=True)
     parser.add_argument("--minimums", type=pathlib.Path, required=True)
+    parser.add_argument("--extra", choices=["", "dev", "langchain", "crewai"], default="")
     args = parser.parse_args()
     args.requirements.write_text(requirements(json.loads(args.report.read_text())), encoding="utf-8")
-    args.minimums.write_text(minimums(args.wheel), encoding="utf-8")
+    args.minimums.write_text(minimums(args.wheel, args.extra), encoding="utf-8")

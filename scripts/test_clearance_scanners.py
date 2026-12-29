@@ -146,6 +146,7 @@ class PythonResolutionTests(unittest.TestCase):
                                  'Name: mockagents\nRequires-Dist: requests>=2.33.0\n'
                                  'Requires-Dist: pyyaml>=6.0\nRequires-Dist: pytest>=7; extra == "dev"\n')
             self.assertEqual(python_audit.minimums(wheel), "pyyaml==6.0\nrequests==2.33.0\n")
+            self.assertEqual(python_audit.minimums(wheel, "dev"), "pytest==7\npyyaml==6.0\nrequests==2.33.0\n")
 
     def test_injection_rejected(self):
         report = self.report()

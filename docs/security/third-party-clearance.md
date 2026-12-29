@@ -101,3 +101,17 @@ x86_64 and aarch64 list 1.38.0-r13 for all three packages. The Dockerfile
 requires at least that version from the existing Alpine repository; both
 resulting complete runtime images must be rebuilt and rescanned before
 marking those findings fixed. No image was published or deployed.
+
+### Optional integration and development graphs
+
+A Python 3.12 representative resolution of each of dev (15 packages),
+langchain (42 packages), and crewai (66 packages) returned no known findings.
+Direct declared minimums were also audited separately; the older pytest 7.0
+floor allowed CVE-2025-71176, so the development extra now requires 9.0.3
+or newer. The patched floor passed the audit and supports Python >=3.10.
+
+The optional LangChain 0.x floors and Vitest >=1.0.0 peer floor have verified
+advisory findings even though the current resolved lockfiles pass. A major
+version compatibility decision is required before tightening these optional
+consumer-side floors; until then they remain unresolved and are not cleared.
+No exception or waiver has been approved.
